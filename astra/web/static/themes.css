@@ -1,0 +1,57 @@
+/* Automatisch erzeugt von scripts/generate_assets.py – nicht von Hand ändern. */
+
+:root[data-theme="cyan"] {
+  --primary: #00E5FF;
+  --secondary: #0077FF;
+  --accent: #B8F7FF;
+  --bg: #020A12;
+  --bg2: #06202E;
+}
+
+:root[data-theme="gold"] {
+  --primary: #FFC233;
+  --secondary: #FF6A00;
+  --accent: #FFE9B0;
+  --bg: #0F0802;
+  --bg2: #2A1606;
+}
+
+:root[data-theme="violett"] {
+  --primary: #B47CFF;
+  --secondary: #5B2BFF;
+  --accent: #E6D6FF;
+  --bg: #08040F;
+  --bg2: #1C0D33;
+}
+
+:root[data-theme="rot"] {
+  --primary: #FF3D52;
+  --secondary: #A3001F;
+  --accent: #FFC2C9;
+  --bg: #100204;
+  --bg2: #2C060C;
+}
+
+:root[data-theme="smaragd"] {
+  --primary: #2BFF9E;
+  --secondary: #00996B;
+  --accent: #C4FFE4;
+  --bg: #020F09;
+  --bg2: #06291B;
+}
+
+:root[data-theme="eis"] {
+  --primary: #E6F2FF;
+  --secondary: #7F9CC4;
+  --accent: #FFFFFF;
+  --bg: #05080D;
+  --bg2: #141C29;
+}
+
+:root[data-theme="magenta"] {
+  --primary: #FF4FD8;
+  --secondary: #8A1FFF;
+  --accent: #FFD1F4;
+  --bg: #0E0310;
+  --bg2: #2A0830;
+}

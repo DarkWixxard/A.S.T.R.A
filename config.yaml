@@ -1,0 +1,63 @@
+# ============================================================
+#  A.S.T.R.A – Konfiguration
+#  Alles hier kann frei angepasst werden. Geheimnisse (API-Key)
+#  gehören NICHT hier rein, sondern in die Datei .env
+# ============================================================
+
+assistant:
+  name: "ASTRA"
+  # Wie ASTRA dich ansprechen soll (z. B. "Emil", "Chef", "Sir"). Leer = neutral.
+  user_name: ""
+  language: "de"
+  # Persönlichkeit – wird an den System-Prompt angehängt.
+  personality: |
+    Du bist ruhig, präzise, loyal und hast einen trockenen, feinen Humor.
+    Du sprichst natürlich und knapp – wie ein erfahrener persönlicher Assistent.
+
+claude:
+  # Standard: Claude Opus 5.5. Für schnellere/günstigere Antworten kannst du
+  # z. B. "claude-sonnet-5-5" oder "claude-haiku-5-5" eintragen.
+  model: "claude-opus-5-5"
+  # Denk-Tiefe: low | medium | high | xhigh | max
+  # "low" = schnelle Antworten für Gespräche, "high" für knifflige Aufgaben.
+  effort: "low"
+  max_tokens: 64000
+  # Eingebaute Websuche von Claude (läuft bei Anthropic, kein eigener Key nötig)
+  web_search: true
+  web_search_max_uses: 5
+  # Lehnt das Modell eine Anfrage ab, übernimmt automatisch ein Ersatzmodell.
+  fallbacks: true
+
+voice:
+  # Spracherkennung: "google" (online, kostenlos, einfach) oder "whisper" (lokal, offline)
+  stt_engine: "google"
+  whisper_model: "small"          # tiny | base | small | medium | large-v3
+  # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online) oder "pyttsx3" (offline)
+  tts_engine: "edge"
+  edge_voice: "de-DE-SeraphinaMultilingualNeural"   # Alternativen: de-DE-KatjaNeural, de-DE-ConradNeural, de-DE-FlorianMultilingualNeural
+  edge_rate: "+5%"
+  # Aktivierungswort – ASTRA reagiert nur, wenn der Satz dieses Wort enthält
+  wake_word: "astra"
+  # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
+  follow_up_seconds: 8
+
+tools:
+  # Darf ASTRA Terminal-Befehle ausführen? (immer mit Rückfrage, wenn confirm_shell: true)
+  shell: true
+  confirm_shell: true
+  # Dateien schreiben nur mit Rückfrage
+  confirm_file_write: true
+  # Wurzelordner, in dem ASTRA Dateien lesen/schreiben darf ("~" = dein Benutzerordner)
+  file_root: "~"
+  # Standort für das Wetter, wenn du keinen Ort nennst
+  default_location: "Berlin"
+
+memory:
+  # Langzeitgedächtnis (Fakten, die ASTRA sich merken soll)
+  path: "data/memory.json"
+
+web:
+  host: "127.0.0.1"      # nur lokal erreichbar – bewusst so lassen!
+  port: 8765
+  # Farbthema des HUD: cyan | gold | violett | rot | smaragd | eis | magenta
+  theme: "cyan"

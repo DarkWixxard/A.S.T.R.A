@@ -1,0 +1,67 @@
+# Architektur von A.S.T.R.A
+
+## Überblick
+
+```
+          ┌──────────────┐      ┌──────────────┐      ┌───────────────┐
+ Stimme → │  voice/stt   │      │  Web-HUD     │      │  Terminal     │
+          └──────┬───────┘      │ (Browser)    │      │  (cli.py)     │
+                 │              └──────┬───────┘      └──────┬────────┘
+                 │       WebSocket /ws │                     │
+                 ▼                     ▼                     ▼
+            ┌─────────────────────────────────────────────────────┐
+            │                  brain.py (AstraBrain)              │
+            │  Verlauf · System-Prompt · Werkzeug-Schleife        │
+            └───────┬───────────────────────────────┬─────────────┘
+                    │ Claude-API (Streaming)        │ lokale Aufrufe
+                    ▼                               ▼
+            ┌──────────────┐               ┌─────────────────┐
+            │   Claude     │               │ tools/builtin.py│ → System, Dateien,
+            │ (+ Websuche) │               │ memory.py       │   Timer, Gedächtnis
+            └──────────────┘               └─────────────────┘
+```
+
+## Der Ablauf einer Anfrage
+
+1. Die Oberfläche (Terminal, Sprache oder HUD) ruft `brain.ask(text, on_text, on_status, confirm)` auf.
+2. `AstraBrain` hängt die Nachricht an den Verlauf und schickt **alles** an Claude
+   (`client.beta.messages.stream(...)`). Die Antwort wird **gestreamt** – jedes Textstück geht
+   sofort an `on_text`, damit Text erscheint bzw. das HUD schon während der Antwort vorliest.
+3. Endet Claudes Antwort mit `stop_reason == "tool_use"`, werden die gewünschten Werkzeuge
+   ausgeführt:
+   - Eingaben werden gegen das Schema geprüft (`registry.validate`).
+   - Werkzeuge mit `confirm=True` rufen vorher `confirm(...)` auf → Dialog im HUD / Frage per Stimme.
+   - Das Ergebnis geht als `tool_result` zurück an Claude.
+4. Das wiederholt sich, bis Claude mit `end_turn` fertig ist (max. 25 Runden).
+5. `pause_turn` (lange Websuche) wird automatisch fortgesetzt.
+
+## Wichtige Details der Claude-Anbindung
+
+| Thema | Umsetzung |
+|---|---|
+| Modell | `claude-opus-5-5` (änderbar in `config.yaml`) |
+| Denken | `thinking: {"type": "adaptive"}` + `output_config.effort` (Standard `low` für schnelle Gespräche) |
+| Streaming | `max_tokens: 64000`, Text wird live weitergereicht |
+| Prompt-Caching | `cache_control: {"type": "ephemeral"}` – Systemprompt, Werkzeuge und Verlauf werden zwischengespeichert. Darum ist die Werkzeugliste sortiert und der Systemprompt pro Sitzung fest. |
+| Websuche | Server-Werkzeug `web_search_20260318` (läuft bei Anthropic) |
+| Ablehnungen | `fallbacks: "default"` (Beta `server-side-fallback-2026-07-01`): lehnt das Modell ab, beantwortet automatisch ein Ersatzmodell. Lehnt auch das ab (`stop_reason == "refusal"`), wird der Verlauf auf den Stand vor der Frage zurückgesetzt. |
+| Verlauf | Antworten werden **unverändert** (inkl. Denk-Blöcken) an den Verlauf angehängt – nur nach einem Modellwechsel mitten in der Antwort werden Denk-/Werkzeug-Blöcke vor dem `fallback`-Block entfernt, wie die API es verlangt. |
+| Werkzeug-Eingaben | `eager_input_streaming: true` → Eingaben kommen schneller; dafür prüft ASTRA sie selbst. Ungültiges JSON → Runde wird wiederholt. |
+| Fehler | `friendly_error()` übersetzt API-Fehler in verständliche Hinweise. Bei einem Fehler wird der Verlauf zurückgesetzt, damit er gültig bleibt. |
+
+## Warum kein „Managed Agent“?
+
+Anthropic bietet auch *Managed Agents* an, bei denen die Agenten-Schleife auf Anthropics Servern
+läuft. ASTRA steuert aber **deinen** Computer (Programme, Dateien, Mikrofon) und fragt bei
+heiklen Aktionen **dich** – deshalb läuft die Schleife bewusst lokal über die Messages-API.
+
+## Web-HUD
+
+- `astra/interfaces/web.py` – FastAPI-Server. Jede Browser-Verbindung bekommt ein eigenes
+  `AstraBrain` (eigener Verlauf), das Gedächtnis ist gemeinsam.
+- `brain.ask` läuft in einem Thread (`asyncio.to_thread`), Rückmeldungen gehen per
+  `run_coroutine_threadsafe` an den WebSocket.
+- Bestätigungen: Server sendet `confirm_request`, wartet (max. 120 s) auf `confirm` vom Browser.
+- Sprache im Browser: Web Speech API (Erkennung) + `speechSynthesis` (Ausgabe), satzweise
+  vorgelesen, während die Antwort noch läuft.
+- Farbthemen: CSS-Variablen aus `themes.css` (erzeugt aus `scripts/generate_assets.py`).

@@ -1,0 +1,134 @@
+"""Werkzeug-Registry: Funktionen, die Claude aufrufen darf.
+
+Ein Werkzeug besteht aus Name, Beschreibung, JSON-Schema und einer Python-
+Funktion. Neue Werkzeuge registrierst du mit dem Dekorator ``@registry.tool``.
+"""
+
+from __future__ import annotations
+
+import json
+import traceback
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+_JSON_TYPES: dict[str, tuple[type, ...]] = {
+    "string": (str,),
+    "integer": (int,),
+    "number": (int, float),
+    "boolean": (bool,),
+    "array": (list,),
+    "object": (dict,),
+}
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    properties: dict[str, Any]
+    required: list[str]
+    func: Callable[..., Any]
+    # True = vor jeder Ausführung nachfragen
+    confirm: bool = False
+    # Kurzer Text, der während der Ausführung angezeigt wird
+    status: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def input_schema(self) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "properties": self.properties,
+            "required": self.required,
+            "additionalProperties": False,
+        }
+
+    def definition(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "input_schema": self.input_schema,
+            # Eingaben werden beim Streamen sofort übertragen; wir prüfen sie
+            # deshalb selbst (siehe validate()).
+            "eager_input_streaming": True,
+        }
+
+
+class ToolRegistry:
+    def __init__(self) -> None:
+        self._tools: dict[str, Tool] = {}
+
+    # ------------------------------------------------------------ Registrierung
+    def tool(
+        self,
+        name: str,
+        description: str,
+        properties: dict[str, Any] | None = None,
+        required: list[str] | None = None,
+        confirm: bool = False,
+        status: str = "",
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+            self._tools[name] = Tool(
+                name=name,
+                description=description,
+                properties=properties or {},
+                required=required or [],
+                func=func,
+                confirm=confirm,
+                status=status,
+            )
+            return func
+
+        return decorator
+
+    def get(self, name: str) -> Tool | None:
+        return self._tools.get(name)
+
+    def names(self) -> list[str]:
+        return sorted(self._tools)
+
+    def definitions(self) -> list[dict[str, Any]]:
+        # Feste, sortierte Reihenfolge -> Prompt-Caching bleibt stabil
+        return [self._tools[n].definition() for n in self.names()]
+
+    # ------------------------------------------------------------- Validierung
+    def validate(self, name: str, data: Any) -> str | None:
+        """Prüft die Eingabe gegen das Schema. Gibt einen Fehlertext oder None zurück."""
+        tool = self._tools.get(name)
+        if tool is None:
+            return f"Unbekanntes Werkzeug: {name}"
+        if not isinstance(data, dict):
+            return "Eingabe muss ein JSON-Objekt sein."
+        for key in tool.required:
+            if key not in data:
+                return f"Pflichtfeld fehlt: {key}"
+        for key, value in data.items():
+            spec = tool.properties.get(key)
+            if spec is None:
+                return f"Unbekanntes Feld: {key}"
+            expected = spec.get("type")
+            if expected in _JSON_TYPES:
+                if isinstance(value, bool) and expected in ("integer", "number"):
+                    return f"Feld {key} muss vom Typ {expected} sein."
+                if not isinstance(value, _JSON_TYPES[expected]):
+                    return f"Feld {key} muss vom Typ {expected} sein."
+            if "enum" in spec and value not in spec["enum"]:
+                return f"Feld {key} muss einer von {spec['enum']} sein."
+        return None
+
+    # -------------------------------------------------------------- Ausführung
+    def execute(self, name: str, data: dict[str, Any]) -> tuple[str, bool]:
+        """Führt ein Werkzeug aus. Rückgabe: (Ergebnistext, ist_fehler)."""
+        error = self.validate(name, data)
+        if error:
+            return error, True
+        tool = self._tools[name]
+        try:
+            result = tool.func(**data)
+        except Exception as exc:  # Fehler gehen als Ergebnis zurück an Claude
+            traceback.print_exc()
+            return f"Fehler bei {name}: {exc}", True
+        if isinstance(result, str):
+            return result, False
+        return json.dumps(result, ensure_ascii=False, indent=2, default=str), False

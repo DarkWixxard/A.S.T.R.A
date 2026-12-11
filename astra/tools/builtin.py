@@ -1,0 +1,363 @@
+"""Eingebaute Werkzeuge von ASTRA.
+
+Jede Funktion hier kann Claude selbstständig aufrufen. Werkzeuge mit
+``confirm=True`` werden erst nach deiner Bestätigung ausgeführt.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.parse
+import urllib.request
+import webbrowser
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Callable
+
+from ..config import Config
+from ..memory import Memory
+from .registry import ToolRegistry
+
+WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+WEATHER_CODES = {
+    0: "klar", 1: "überwiegend klar", 2: "teilweise bewölkt", 3: "bedeckt",
+    45: "Nebel", 48: "Reifnebel", 51: "leichter Nieselregen", 53: "Nieselregen",
+    55: "starker Nieselregen", 61: "leichter Regen", 63: "Regen", 65: "starker Regen",
+    66: "gefrierender Regen", 67: "starker gefrierender Regen", 71: "leichter Schneefall",
+    73: "Schneefall", 75: "starker Schneefall", 77: "Schneegriesel", 80: "leichte Schauer",
+    81: "Schauer", 82: "heftige Schauer", 85: "Schneeschauer", 86: "starke Schneeschauer",
+    95: "Gewitter", 96: "Gewitter mit Hagel", 99: "schweres Gewitter mit Hagel",
+}
+
+MAX_READ_CHARS = 20_000
+MAX_SHELL_OUTPUT = 8_000
+
+
+def _http_json(url: str, timeout: float = 10) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": "astra-assistant/0.1"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def build_registry(
+    config: Config,
+    memory: Memory,
+    notify: Callable[[str], None] | None = None,
+) -> ToolRegistry:
+    """Erstellt die Registry mit allen eingebauten Werkzeugen."""
+    registry = ToolRegistry()
+    tools_cfg = config.tools
+    file_root = Path(tools_cfg.get("file_root", "~")).expanduser().resolve()
+    notify = notify or (lambda text: print(f"\n[ASTRA] {text}"))
+    timers: dict[int, threading.Timer] = {}
+    timer_counter = {"n": 0}
+
+    def _safe_path(path: str) -> Path:
+        """Erlaubt nur Pfade innerhalb von file_root (Schutz vor Zugriffen außerhalb)."""
+        candidate = Path(path).expanduser()
+        if not candidate.is_absolute():
+            candidate = file_root / candidate
+        resolved = candidate.resolve()
+        if resolved != file_root and file_root not in resolved.parents:
+            raise PermissionError(f"Zugriff außerhalb von {file_root} ist nicht erlaubt.")
+        return resolved
+
+    # ------------------------------------------------------------- Zeit & System
+    @registry.tool(
+        "get_datetime",
+        "Gibt aktuelles Datum, Uhrzeit, Wochentag und Kalenderwoche des Computers zurück.",
+        status="Schaue auf die Uhr",
+    )
+    def get_datetime() -> dict:
+        now = datetime.now().astimezone()
+        return {
+            "datum": now.strftime("%d.%m.%Y"),
+            "uhrzeit": now.strftime("%H:%M:%S"),
+            "wochentag": WEEKDAYS[now.weekday()],
+            "kalenderwoche": now.isocalendar().week,
+            "zeitzone": str(now.tzinfo),
+        }
+
+    @registry.tool(
+        "system_status",
+        "Liefert den Zustand des Computers: Betriebssystem, CPU-Last, Arbeitsspeicher, "
+        "Speicherplatz und Akku.",
+        status="Prüfe Systemstatus",
+    )
+    def system_status() -> dict:
+        info: dict = {
+            "betriebssystem": f"{platform.system()} {platform.release()}",
+            "rechnername": platform.node(),
+            "python": sys.version.split()[0],
+        }
+        disk = shutil.disk_usage(Path.home())
+        info["speicher_frei_gb"] = round(disk.free / 1e9, 1)
+        info["speicher_gesamt_gb"] = round(disk.total / 1e9, 1)
+        try:
+            import psutil
+
+            info["cpu_last_prozent"] = psutil.cpu_percent(interval=0.5)
+            mem = psutil.virtual_memory()
+            info["ram_belegt_prozent"] = mem.percent
+            info["ram_gesamt_gb"] = round(mem.total / 1e9, 1)
+            battery = psutil.sensors_battery()
+            if battery is not None:
+                info["akku_prozent"] = round(battery.percent)
+                info["netzteil"] = bool(battery.power_plugged)
+        except ImportError:
+            info["hinweis"] = "psutil nicht installiert – CPU/RAM nicht verfügbar"
+        return info
+
+    # ------------------------------------------------------------------- Wetter
+    @registry.tool(
+        "get_weather",
+        "Aktuelles Wetter und Vorhersage für die nächsten Tage an einem Ort "
+        "(Daten von open-meteo.com). Ohne Ort wird der Standardort verwendet.",
+        properties={
+            "location": {"type": "string", "description": "Stadt, z. B. 'Hamburg'"},
+            "days": {"type": "integer", "description": "Anzahl Vorhersagetage (1-7)"},
+        },
+        status="Rufe Wetterdaten ab",
+    )
+    def get_weather(location: str = "", days: int = 3) -> dict:
+        location = location or tools_cfg.get("default_location", "Berlin")
+        days = max(1, min(int(days), 7))
+        geo = _http_json(
+            "https://geocoding-api.open-meteo.com/v1/search?"
+            + urllib.parse.urlencode({"name": location, "count": 1, "language": "de"})
+        )
+        if not geo.get("results"):
+            return {"fehler": f"Ort '{location}' nicht gefunden."}
+        place = geo["results"][0]
+        data = _http_json(
+            "https://api.open-meteo.com/v1/forecast?"
+            + urllib.parse.urlencode({
+                "latitude": place["latitude"],
+                "longitude": place["longitude"],
+                "current": "temperature_2m,apparent_temperature,relative_humidity_2m,"
+                           "weather_code,wind_speed_10m",
+                "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
+                         "precipitation_probability_max",
+                "timezone": "auto",
+                "forecast_days": days,
+            })
+        )
+        cur = data["current"]
+        daily = data["daily"]
+        return {
+            "ort": f"{place['name']}, {place.get('country', '')}".strip(", "),
+            "jetzt": {
+                "temperatur_c": cur["temperature_2m"],
+                "gefuehlt_c": cur["apparent_temperature"],
+                "luftfeuchte_prozent": cur["relative_humidity_2m"],
+                "wind_kmh": cur["wind_speed_10m"],
+                "wetter": WEATHER_CODES.get(cur["weather_code"], "unbekannt"),
+            },
+            "vorhersage": [
+                {
+                    "datum": daily["time"][i],
+                    "min_c": daily["temperature_2m_min"][i],
+                    "max_c": daily["temperature_2m_max"][i],
+                    "regen_wahrscheinlichkeit": daily["precipitation_probability_max"][i],
+                    "wetter": WEATHER_CODES.get(daily["weather_code"][i], "unbekannt"),
+                }
+                for i in range(len(daily["time"]))
+            ],
+        }
+
+    # ---------------------------------------------------------- Öffnen & Starten
+    @registry.tool(
+        "open_url",
+        "Öffnet eine Webseite im Standardbrowser des Benutzers.",
+        properties={"url": {"type": "string", "description": "Vollständige URL mit https://"}},
+        required=["url"],
+        status="Öffne Webseite",
+    )
+    def open_url(url: str) -> str:
+        if not url.startswith(("http://", "https://")):
+            url = "https://" + url
+        webbrowser.open(url)
+        return f"Geöffnet: {url}"
+
+    @registry.tool(
+        "open_application",
+        "Startet ein Programm auf dem Computer, z. B. 'Spotify', 'Rechner', 'notepad', "
+        "'firefox'. Nutze den üblichen Programmnamen des Betriebssystems.",
+        properties={"name": {"type": "string", "description": "Programmname"}},
+        required=["name"],
+        status="Starte Programm",
+    )
+    def open_application(name: str) -> str:
+        system = platform.system()
+        if system == "Windows":
+            subprocess.Popen(["cmd", "/c", "start", "", name], shell=False)
+        elif system == "Darwin":
+            subprocess.Popen(["open", "-a", name])
+        else:
+            exe = shutil.which(name) or shutil.which(name.lower())
+            if exe is None:
+                return f"Programm '{name}' wurde nicht gefunden."
+            subprocess.Popen([exe], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return f"'{name}' wird gestartet."
+
+    # ------------------------------------------------------------------ Dateien
+    @registry.tool(
+        "list_directory",
+        "Listet Dateien und Ordner in einem Verzeichnis auf (relativ zum erlaubten Wurzelordner).",
+        properties={"path": {"type": "string", "description": "Ordnerpfad, z. B. 'Dokumente'"}},
+        status="Durchsuche Ordner",
+    )
+    def list_directory(path: str = ".") -> dict:
+        folder = _safe_path(path)
+        entries = []
+        for child in sorted(folder.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:200]:
+            entries.append(child.name + ("/" if child.is_dir() else ""))
+        return {"ordner": str(folder), "eintraege": entries}
+
+    @registry.tool(
+        "read_text_file",
+        "Liest den Inhalt einer Textdatei (max. 20.000 Zeichen).",
+        properties={"path": {"type": "string", "description": "Dateipfad"}},
+        required=["path"],
+        status="Lese Datei",
+    )
+    def read_text_file(path: str) -> str:
+        file = _safe_path(path)
+        text = file.read_text(encoding="utf-8", errors="replace")
+        if len(text) > MAX_READ_CHARS:
+            text = text[:MAX_READ_CHARS] + f"\n\n[... gekürzt, Datei hat {len(text)} Zeichen]"
+        return text
+
+    @registry.tool(
+        "write_text_file",
+        "Schreibt Text in eine Datei (legt sie an oder überschreibt sie). "
+        "Gut für Notizen, Listen, Entwürfe.",
+        properties={
+            "path": {"type": "string", "description": "Dateipfad"},
+            "content": {"type": "string", "description": "Inhalt"},
+            "append": {"type": "boolean", "description": "True = anhängen statt überschreiben"},
+        },
+        required=["path", "content"],
+        confirm=bool(tools_cfg.get("confirm_file_write", True)),
+        status="Schreibe Datei",
+    )
+    def write_text_file(path: str, content: str, append: bool = False) -> str:
+        file = _safe_path(path)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        with open(file, "a" if append else "w", encoding="utf-8") as fh:
+            fh.write(content)
+        return f"Gespeichert: {file}"
+
+    # ------------------------------------------------------------------ Terminal
+    if tools_cfg.get("shell", True):
+
+        @registry.tool(
+            "run_shell_command",
+            "Führt einen Terminal-Befehl auf dem Computer des Benutzers aus und gibt die "
+            "Ausgabe zurück. Nur für klar gewünschte Aktionen verwenden. Der Benutzer muss "
+            "jeden Befehl bestätigen.",
+            properties={
+                "command": {"type": "string", "description": "Der Befehl"},
+                "reason": {"type": "string", "description": "Kurze Begründung für den Benutzer"},
+            },
+            required=["command", "reason"],
+            confirm=bool(tools_cfg.get("confirm_shell", True)),
+            status="Führe Befehl aus",
+        )
+        def run_shell_command(command: str, reason: str) -> dict:
+            proc = subprocess.run(
+                command, shell=True, capture_output=True, text=True, timeout=60,
+                cwd=str(file_root),
+            )
+            out = (proc.stdout or "") + (("\n[stderr]\n" + proc.stderr) if proc.stderr else "")
+            if len(out) > MAX_SHELL_OUTPUT:
+                out = out[:MAX_SHELL_OUTPUT] + "\n[... gekürzt]"
+            return {"exit_code": proc.returncode, "ausgabe": out.strip()}
+
+    # -------------------------------------------------------------------- Timer
+    @registry.tool(
+        "set_timer",
+        "Stellt einen Timer/Erinnerung. Nach Ablauf meldet sich ASTRA mit der Nachricht.",
+        properties={
+            "minutes": {"type": "number", "description": "Dauer in Minuten (z. B. 0.5, 10)"},
+            "message": {"type": "string", "description": "Woran erinnert werden soll"},
+        },
+        required=["minutes", "message"],
+        status="Stelle Timer",
+    )
+    def set_timer(minutes: float, message: str) -> dict:
+        timer_counter["n"] += 1
+        timer_id = timer_counter["n"]
+
+        def fire() -> None:
+            timers.pop(timer_id, None)
+            notify(f"Erinnerung: {message}")
+
+        timer = threading.Timer(max(float(minutes), 0) * 60, fire)
+        timer.daemon = True
+        timer.start()
+        timers[timer_id] = timer
+        due = datetime.now() + timedelta(minutes=float(minutes))
+        return {"timer_id": timer_id, "faellig_um": due.strftime("%H:%M:%S")}
+
+    @registry.tool(
+        "cancel_timer",
+        "Bricht einen laufenden Timer ab.",
+        properties={"timer_id": {"type": "integer", "description": "ID des Timers"}},
+        required=["timer_id"],
+    )
+    def cancel_timer(timer_id: int) -> str:
+        timer = timers.pop(timer_id, None)
+        if timer is None:
+            return f"Kein laufender Timer mit ID {timer_id}."
+        timer.cancel()
+        return f"Timer {timer_id} abgebrochen."
+
+    # ---------------------------------------------------------------- Gedächtnis
+    @registry.tool(
+        "remember",
+        "Speichert eine Information dauerhaft im Langzeitgedächtnis (z. B. Vorlieben, "
+        "Geburtstage, Projekte). Nutze das, wenn der Benutzer etwas erzählt, das später "
+        "nützlich ist, oder ausdrücklich darum bittet.",
+        properties={
+            "fact": {"type": "string", "description": "Die Information als vollständiger Satz"},
+            "category": {"type": "string", "description": "z. B. person, vorliebe, termin, projekt"},
+        },
+        required=["fact"],
+        status="Speichere im Gedächtnis",
+    )
+    def remember(fact: str, category: str = "allgemein") -> dict:
+        return memory.remember(fact, category)
+
+    @registry.tool(
+        "recall",
+        "Durchsucht das Langzeitgedächtnis. Leere Suche = alle Einträge.",
+        properties={"query": {"type": "string", "description": "Suchbegriff"}},
+        status="Durchsuche Gedächtnis",
+    )
+    def recall(query: str = "") -> list:
+        return memory.search(query)
+
+    @registry.tool(
+        "forget",
+        "Löscht einen Eintrag aus dem Langzeitgedächtnis anhand seiner ID.",
+        properties={"fact_id": {"type": "integer", "description": "ID des Eintrags"}},
+        required=["fact_id"],
+    )
+    def forget(fact_id: int) -> str:
+        return "Gelöscht." if memory.forget(fact_id) else f"Kein Eintrag mit ID {fact_id}."
+
+    return registry
+
+
+def describe_environment() -> str:
+    """Kurze Info über das System für den System-Prompt."""
+    return f"{platform.system()} {platform.release()}, Benutzerordner: {Path.home()}, Shell: {os.environ.get('SHELL', os.environ.get('COMSPEC', 'unbekannt'))}"

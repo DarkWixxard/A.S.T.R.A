@@ -1,0 +1,114 @@
+"""Lädt config.yaml und .env und stellt die Einstellungen als Objekt bereit."""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.yaml"
+
+DEFAULTS: dict[str, Any] = {
+    "assistant": {
+        "name": "ASTRA",
+        "user_name": "",
+        "language": "de",
+        "personality": "",
+    },
+    "claude": {
+        "model": "claude-opus-5-5",
+        "effort": "low",
+        "max_tokens": 64000,
+        "web_search": True,
+        "web_search_max_uses": 5,
+        "fallbacks": True,
+    },
+    "voice": {
+        "stt_engine": "google",
+        "whisper_model": "small",
+        "tts_engine": "edge",
+        "edge_voice": "de-DE-SeraphinaMultilingualNeural",
+        "edge_rate": "+5%",
+        "wake_word": "astra",
+        "follow_up_seconds": 8,
+    },
+    "tools": {
+        "shell": True,
+        "confirm_shell": True,
+        "confirm_file_write": True,
+        "file_root": "~",
+        "default_location": "Berlin",
+    },
+    "memory": {"path": "data/memory.json"},
+    "web": {"host": "127.0.0.1", "port": 8765, "theme": "cyan"},
+}
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    result = copy.deepcopy(base)
+    for key, value in (override or {}).items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = _deep_merge(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+@dataclass
+class Config:
+    data: dict[str, Any] = field(default_factory=lambda: copy.deepcopy(DEFAULTS))
+
+    def section(self, name: str) -> dict[str, Any]:
+        return self.data.get(name, {})
+
+    @property
+    def assistant(self) -> dict[str, Any]:
+        return self.section("assistant")
+
+    @property
+    def claude(self) -> dict[str, Any]:
+        return self.section("claude")
+
+    @property
+    def voice(self) -> dict[str, Any]:
+        return self.section("voice")
+
+    @property
+    def tools(self) -> dict[str, Any]:
+        return self.section("tools")
+
+    @property
+    def memory(self) -> dict[str, Any]:
+        return self.section("memory")
+
+    @property
+    def web(self) -> dict[str, Any]:
+        return self.section("web")
+
+    def resolve_path(self, value: str) -> Path:
+        """Relative Pfade beziehen sich auf den Projektordner, ~ auf den Benutzerordner."""
+        path = Path(value).expanduser()
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+        return path
+
+
+def load_config(path: str | Path | None = None) -> Config:
+    """Liest die Konfiguration und lädt die .env-Datei (falls vorhanden)."""
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(PROJECT_ROOT / ".env")
+    except ImportError:  # python-dotenv ist optional
+        pass
+
+    config_path = Path(path) if path else DEFAULT_CONFIG_PATH
+    user_data: dict[str, Any] = {}
+    if config_path.exists():
+        with open(config_path, encoding="utf-8") as fh:
+            user_data = yaml.safe_load(fh) or {}
+    return Config(_deep_merge(DEFAULTS, user_data))
