@@ -4,7 +4,7 @@
    ========================================================= */
 
 :root {
-  --primary: #00E5FF; --secondary: #0077FF; --accent: #B8F7FF; --bg: #020A12; --bg2: #06202E;
+  --primary: #19F0E6; --secondary: #0A8FA8; --accent: #C9FFFB; --bg: #03080B; --bg2: #0A1C22;
   --glow: color-mix(in srgb, var(--primary) 55%, transparent);
   --line: color-mix(in srgb, var(--primary) 28%, transparent);
   --panel: color-mix(in srgb, var(--bg2) 55%, transparent);
@@ -88,42 +88,41 @@ body {
 
 /* ------------------------------------------------------------- Orb */
 .center { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
-.orb { position: relative; width: min(46vh, 440px); aspect-ratio: 1; cursor: pointer; }
-.ring { position: absolute; border-radius: 50%; inset: 0; }
-.r1 { border: 2px dashed var(--line); animation: spin 60s linear infinite; }
-.r1::before { content: ""; position: absolute; inset: -10px; border-radius: 50%;
-  background: repeating-conic-gradient(var(--primary) 0 .6deg, transparent .6deg 6deg);
-  -webkit-mask: radial-gradient(circle, transparent 69%, #000 69.5%, #000 71%, transparent 71.5%);
-          mask: radial-gradient(circle, transparent 69%, #000 69.5%, #000 71%, transparent 71.5%); opacity: .6; }
-.r2 { inset: 6%; border: 5px solid transparent;
-  border-top-color: var(--primary); border-bottom-color: var(--secondary);
-  filter: drop-shadow(0 0 8px var(--primary)); animation: spin 12s linear infinite; }
-.r3 { inset: 14%; border: 2px solid transparent; border-left-color: var(--accent); border-right-color: var(--primary);
-  animation: spin 8s linear infinite reverse; }
-.r4 { inset: 22%; border: 1px dotted var(--primary); opacity: .7; animation: spin 30s linear infinite; }
-.core { position: absolute; inset: 32%; border-radius: 50%;
-  background: radial-gradient(circle, var(--accent) 0%, var(--primary) 35%, color-mix(in srgb, var(--secondary) 40%, transparent) 65%, transparent 72%);
-  box-shadow: 0 0 60px var(--glow), 0 0 140px color-mix(in srgb, var(--primary) 30%, transparent);
-  animation: pulse 3.2s ease-in-out infinite; }
-.star { position: absolute; inset: 41%; fill: #fff; filter: drop-shadow(0 0 10px var(--accent)); animation: twinkle 6s ease-in-out infinite; }
-.wave { position: absolute; inset: 30%; border-radius: 50%; border: 2px solid var(--primary); opacity: 0; }
+.orb { position: relative; width: min(58vh, 560px); aspect-ratio: 1; cursor: pointer; }
+.orb-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 
-.orb[data-state="listening"] .core { animation-duration: 1s; }
-.orb[data-state="listening"] .wave { animation: ripple 1.4s ease-out infinite; }
-.orb[data-state="thinking"] .r2 { animation-duration: 2.5s; }
-.orb[data-state="thinking"] .r3 { animation-duration: 1.6s; }
-.orb[data-state="thinking"] .star { animation: spin 2s linear infinite; }
-.orb[data-state="speaking"] .core { animation: talk .35s ease-in-out infinite alternate; }
-.orb[data-state="speaking"] .wave { animation: ripple 2s ease-out infinite; }
+/* Alle drehenden Ebenen drehen sich um die Mitte des 512er-Rasters */
+.orb-svg .spin-a, .orb-svg .spin-b, .orb-svg .spin-c, .orb-svg .spin-d,
+.orb-svg .core-ring, .orb-svg .halo, .orb-svg .word-pulse {
+  transform-box: view-box; transform-origin: 256px 256px;
+}
+.orb-svg .spin-a { animation: spin 90s linear infinite; }
+.orb-svg .spin-b { animation: spin 24s linear infinite; }
+.orb-svg .spin-c { animation: spin 40s linear infinite reverse; }
+.orb-svg .spin-d { animation: spin 16s linear infinite; }
+.orb-svg .halo   { animation: breathe 4s ease-in-out infinite; }
 
-.state-label { margin-top: 26px; font-family: var(--font-title); letter-spacing: 6px; text-transform: uppercase;
+.wave { position: absolute; inset: 21%; border-radius: 50%; border: 2px solid var(--primary); opacity: 0; pointer-events: none; }
+
+/* Zustände */
+.orb[data-state="listening"] .halo { animation-duration: 1s; }
+.orb[data-state="listening"] .wave { animation: ripple 1.6s ease-out infinite; }
+.orb[data-state="listening"] .wave.w2 { animation-delay: .8s; }
+.orb[data-state="thinking"] .spin-b { animation-duration: 3s; }
+.orb[data-state="thinking"] .spin-c { animation-duration: 5s; }
+.orb[data-state="thinking"] .spin-d { animation-duration: 1.6s; }
+.orb[data-state="thinking"] .halo { animation-duration: 1.2s; }
+.orb[data-state="speaking"] .core-ring { animation: talk .32s ease-in-out infinite alternate; }
+.orb[data-state="speaking"] .halo { animation: breathe .64s ease-in-out infinite; }
+.orb[data-state="speaking"] .wave { animation: ripple 2.2s ease-out infinite; }
+
+.state-label { margin-top: 6px; font-family: var(--font-title); letter-spacing: 6px; text-transform: uppercase;
   color: var(--primary); text-shadow: 0 0 12px var(--glow); font-size: 15px; min-height: 20px; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes pulse { 0%, 100% { transform: scale(.94); opacity: .85; } 50% { transform: scale(1.04); opacity: 1; } }
-@keyframes talk { from { transform: scale(.92); } to { transform: scale(1.1); } }
-@keyframes twinkle { 0%, 100% { transform: rotate(0) scale(1); } 50% { transform: rotate(45deg) scale(.8); } }
-@keyframes ripple { from { transform: scale(1); opacity: .8; } to { transform: scale(2.2); opacity: 0; } }
+@keyframes breathe { 0%, 100% { opacity: .25; } 50% { opacity: .6; } }
+@keyframes talk { from { transform: scale(.985); } to { transform: scale(1.03); } }
+@keyframes ripple { from { transform: scale(1); opacity: .7; } to { transform: scale(1.9); opacity: 0; } }
 
 /* ------------------------------------------------------------- Protokoll */
 .log-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }

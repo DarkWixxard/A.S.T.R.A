@@ -2,64 +2,64 @@
   {
     "name": "cyan",
     "label": "Cyan (Klassisch)",
-    "primary": "#00E5FF",
-    "secondary": "#0077FF",
-    "accent": "#B8F7FF",
-    "bg": "#020A12",
-    "bg2": "#06202E"
+    "primary": "#19F0E6",
+    "secondary": "#0A8FA8",
+    "accent": "#C9FFFB",
+    "bg": "#03080B",
+    "bg2": "#0A1C22"
   },
   {
     "name": "gold",
     "label": "Gold",
     "primary": "#FFC233",
-    "secondary": "#FF6A00",
-    "accent": "#FFE9B0",
-    "bg": "#0F0802",
-    "bg2": "#2A1606"
+    "secondary": "#E0661A",
+    "accent": "#FFEFC2",
+    "bg": "#0B0703",
+    "bg2": "#241707"
   },
   {
     "name": "violett",
     "label": "Violett",
     "primary": "#B47CFF",
-    "secondary": "#5B2BFF",
-    "accent": "#E6D6FF",
-    "bg": "#08040F",
-    "bg2": "#1C0D33"
+    "secondary": "#6A35E8",
+    "accent": "#EBDDFF",
+    "bg": "#07040C",
+    "bg2": "#1A0F2E"
   },
   {
     "name": "rot",
     "label": "Rot",
     "primary": "#FF3D52",
-    "secondary": "#A3001F",
-    "accent": "#FFC2C9",
-    "bg": "#100204",
-    "bg2": "#2C060C"
+    "secondary": "#B3122C",
+    "accent": "#FFD0D5",
+    "bg": "#0C0304",
+    "bg2": "#26080D"
   },
   {
     "name": "smaragd",
     "label": "Smaragd",
     "primary": "#2BFF9E",
-    "secondary": "#00996B",
-    "accent": "#C4FFE4",
-    "bg": "#020F09",
-    "bg2": "#06291B"
+    "secondary": "#0B9E6A",
+    "accent": "#D1FFEA",
+    "bg": "#030B07",
+    "bg2": "#082418"
   },
   {
     "name": "eis",
     "label": "Eis / Silber",
-    "primary": "#E6F2FF",
+    "primary": "#DCEBFF",
     "secondary": "#7F9CC4",
     "accent": "#FFFFFF",
-    "bg": "#05080D",
-    "bg2": "#141C29"
+    "bg": "#05070B",
+    "bg2": "#131B27"
   },
   {
     "name": "magenta",
     "label": "Magenta",
     "primary": "#FF4FD8",
-    "secondary": "#8A1FFF",
-    "accent": "#FFD1F4",
-    "bg": "#0E0310",
-    "bg2": "#2A0830"
+    "secondary": "#9B2BE8",
+    "accent": "#FFD8F6",
+    "bg": "#0B030C",
+    "bg2": "#250A29"
   }
 ]

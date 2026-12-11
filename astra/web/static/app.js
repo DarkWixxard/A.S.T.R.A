@@ -258,8 +258,17 @@ function startListening() {
   try { recognition.start(); } catch { /* läuft schon */ }
 }
 
+/* ------------------------------------------------------------ HUD-Kern laden */
+async function loadOrb() {
+  try {
+    const svg = await (await fetch("/static/orb.svg")).text();
+    orb.insertAdjacentHTML("beforeend", svg);
+  } catch { /* ohne Kern geht es auch */ }
+}
+
 /* ------------------------------------------------------------ Start */
 async function init() {
+  await loadOrb();
   try {
     const cfg = await (await fetch("/api/config")).json();
     state.name = cfg.name || "ASTRA";

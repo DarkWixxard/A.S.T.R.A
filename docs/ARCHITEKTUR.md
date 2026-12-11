@@ -65,3 +65,7 @@ heiklen Aktionen **dich** – deshalb läuft die Schleife bewusst lokal über di
 - Sprache im Browser: Web Speech API (Erkennung) + `speechSynthesis` (Ausgabe), satzweise
   vorgelesen, während die Antwort noch läuft.
 - Farbthemen: CSS-Variablen aus `themes.css` (erzeugt aus `scripts/generate_assets.py`).
+- HUD-Kern: `orb.svg` wird vom Generator mit CSS-Variablen statt fester Farben erzeugt und per
+  `fetch` direkt ins HTML eingesetzt. Dadurch wechselt die Farbe live mit dem Thema, und die
+  Ebenen (`.spin-a` … `.spin-d`, `.core-ring`, `.halo`) lassen sich je nach Zustand per CSS
+  unterschiedlich schnell animieren.

@@ -54,8 +54,9 @@ starten, Dateien, Timer, Gedächtnis) passiert lokal bei dir.
   <img src="docs/screenshots/hud-gold.png" alt="Web-HUD in Gold" width="49%">
 </p>
 
-Der Kern in der Mitte zeigt, was ASTRA gerade tut: **ruhig pulsierend** (bereit), **Wellen**
-(hört zu), **schnell drehend** (denkt nach), **vibrierend** (spricht).
+Der HUD-Kern in der Mitte – leuchtender Ring, weißer Pinsel-Schriftzug, drehende Skalen –
+zeigt, was ASTRA gerade tut: **langsam drehend** (bereit), **Wellen** (hört zu),
+**schnell drehende Ringe** (denkt nach), **pulsierender Ring** (spricht).
 
 ---
 
@@ -86,6 +87,7 @@ Jede Grafik gibt es in **7 Farben** – als **SVG** (beliebig skalierbar) und **
 | `assets/wallpaper/` | Desktop-Hintergrund 1920×1080 (SVG) |
 | `assets/png/` | Alles oben als fertige PNG-Bilder |
 | `assets/vorschau/` | Farbübersicht (PNG + HTML) |
+| `assets/fonts/` | Die verwendeten Schriften (frei nutzbar, siehe `LIZENZEN.md`) |
 
 **Farbe im HUD wechseln:** oben rechts auf einen der farbigen Punkte klicken (wird gespeichert),
 oder dauerhaft in `config.yaml` → `web.theme`.
@@ -276,15 +278,16 @@ A.S.T.R.A/
 │   ├── interfaces/
 │   │   ├── cli.py            # Terminal: Text- und Sprachmodus
 │   │   └── web.py            # Web-Server + WebSocket fürs HUD
-│   └── web/static/           # HUD: index.html, style.css, app.js, themes.css
+│   └── web/static/           # HUD: index.html, style.css, app.js, orb.svg, themes.css
 ├── assets/                   # Alle Grafiken (SVG + PNG, 7 Farben)
-├── scripts/generate_assets.py# Erzeugt alle Grafiken + Farbthemen
+├── scripts/generate_assets.py# Erzeugt alle Grafiken, Farbthemen und den HUD-Kern
 ├── tests/                    # Automatische Tests (ohne API-Kosten)
 ├── docs/                     # Architektur, Erweitern, Screenshots
 ├── config.yaml               # Deine Einstellungen
 ├── .env.example              # Vorlage für den API-Schlüssel
 ├── requirements.txt          # Pakete (Basis)
 ├── requirements-voice.txt    # Pakete (Sprachmodus)
+├── requirements-dev.txt      # Pakete (Tests + Grafiken erzeugen)
 ├── start.bat / start.sh      # Startskripte
 └── data/                     # Gedächtnis (wird nicht hochgeladen)
 ```
@@ -296,10 +299,14 @@ A.S.T.R.A/
 Alle Grafiken werden per Code erzeugt – du kannst sie also beliebig anpassen.
 
 ```bash
-python scripts/generate_assets.py          # SVGs + HUD-Farbthemen
-python scripts/generate_assets.py --png    # zusätzlich PNGs + Farbübersicht
+pip install -r requirements-dev.txt         # einmalig (fonttools, playwright, pytest)
+playwright install chromium                 # einmalig, nur für --png
+python scripts/generate_assets.py           # SVGs + HUD-Farbthemen + HUD-Kern fürs Web
+python scripts/generate_assets.py --png     # zusätzlich PNGs + Farbübersicht
 ```
-Für `--png` einmalig: `pip install playwright && playwright install chromium`.
+Die Schriften werden dabei in Vektorpfade umgewandelt – die SVGs sehen daher überall gleich aus.
+Den Schriftzug im Kern kannst du in `emblem(..., word="ASTRA")` ändern, die Pinsel-Schrift über
+`BRUSH_FONT` austauschen (jede `.ttf`-Datei funktioniert).
 
 **Eigene Farbe** (z. B. Orange-Türkis): in `scripts/generate_assets.py` bei `PALETTES` eine Zeile
 ergänzen:
@@ -338,7 +345,7 @@ Aktuelle Preise: <https://platform.claude.com/docs/en/about-claude/pricing>
 | `PyAudio` lässt sich nicht installieren | Linux: `sudo apt install portaudio19-dev`, macOS: `brew install portaudio`, Windows: `pip install pipwin && pipwin install pyaudio` |
 | Sprachmodus versteht nichts | Mikrofon in den Systemeinstellungen prüfen; bei Lärm `voice.stt_engine: whisper` testen |
 | Port 8765 belegt | In `config.yaml` → `web.port` ändern |
-| Tests ausführen | `pip install pytest && python -m pytest -q` (kostet nichts, ruft keine API auf) |
+| Tests ausführen | `pip install -r requirements-dev.txt && python -m pytest -q` (kostet nichts, ruft keine API auf) |
 
 ---
 
