@@ -1,0 +1,8 @@
+# Kern (Text-Chat im Terminal + Web-HUD)
+anthropic>=2.20
+python-dotenv>=1.0
+pyyaml>=6.0
+rich>=13.0
+fastapi>=0.110
+uvicorn[standard]>=0.29
+psutil>=5.9

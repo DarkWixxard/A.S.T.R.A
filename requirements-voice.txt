@@ -1,0 +1,9 @@
+# Zusätzlich für den Sprachmodus (python -m astra --voice)
+-r requirements.txt
+SpeechRecognition>=3.10
+PyAudio>=0.2.14          # Mikrofon. Linux: vorher "sudo apt install portaudio19-dev"
+edge-tts>=6.1            # natürliche Stimmen
+pygame>=2.5              # Audio-Wiedergabe
+pyttsx3>=2.90            # Offline-Stimme (Fallback)
+# Optional, für lokale Spracherkennung ohne Internet (stt_engine: whisper):
+# faster-whisper>=1.0

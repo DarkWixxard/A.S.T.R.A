@@ -1,0 +1,5 @@
+# Nur für Entwicklung: Tests und Grafiken neu erzeugen
+-r requirements.txt
+pytest>=8.0
+fonttools>=4.40      # Schriften -> SVG-Pfade (scripts/generate_assets.py)
+playwright>=1.40     # PNG-Export (danach einmal: playwright install chromium)

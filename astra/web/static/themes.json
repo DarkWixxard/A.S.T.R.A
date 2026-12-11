@@ -1,0 +1,65 @@
+[
+  {
+    "name": "cyan",
+    "label": "Cyan (Klassisch)",
+    "primary": "#19F0E6",
+    "secondary": "#0A8FA8",
+    "accent": "#C9FFFB",
+    "bg": "#03080B",
+    "bg2": "#0A1C22"
+  },
+  {
+    "name": "gold",
+    "label": "Gold",
+    "primary": "#FFC233",
+    "secondary": "#E0661A",
+    "accent": "#FFEFC2",
+    "bg": "#0B0703",
+    "bg2": "#241707"
+  },
+  {
+    "name": "violett",
+    "label": "Violett",
+    "primary": "#B47CFF",
+    "secondary": "#6A35E8",
+    "accent": "#EBDDFF",
+    "bg": "#07040C",
+    "bg2": "#1A0F2E"
+  },
+  {
+    "name": "rot",
+    "label": "Rot",
+    "primary": "#FF3D52",
+    "secondary": "#B3122C",
+    "accent": "#FFD0D5",
+    "bg": "#0C0304",
+    "bg2": "#26080D"
+  },
+  {
+    "name": "smaragd",
+    "label": "Smaragd",
+    "primary": "#2BFF9E",
+    "secondary": "#0B9E6A",
+    "accent": "#D1FFEA",
+    "bg": "#030B07",
+    "bg2": "#082418"
+  },
+  {
+    "name": "eis",
+    "label": "Eis / Silber",
+    "primary": "#DCEBFF",
+    "secondary": "#7F9CC4",
+    "accent": "#FFFFFF",
+    "bg": "#05070B",
+    "bg2": "#131B27"
+  },
+  {
+    "name": "magenta",
+    "label": "Magenta",
+    "primary": "#FF4FD8",
+    "secondary": "#9B2BE8",
+    "accent": "#FFD8F6",
+    "bg": "#0B030C",
+    "bg2": "#250A29"
+  }
+]
