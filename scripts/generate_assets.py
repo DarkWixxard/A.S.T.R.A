@@ -312,7 +312,7 @@ def svg_wallpaper(name: str, p: dict[str, str]) -> str:
     t = tech()
     corner = "".join(
         f'<path d="{t.path(text, 15, x, y, anchor=a, spacing=4)}"/>'
-        for text, x, y, a in (("SYS.STATUS // ONLINE", 64, 76, "start"), ("CORE // CLAUDE", 64, 104, "start"),
+        for text, x, y, a in (("SYS.STATUS // ONLINE", 64, 76, "start"), ("CORE // ONLINE", 64, 104, "start"),
                               ("NEURAL LINK // STABLE", w - 64, 76, "end"), ("VOICE // READY", w - 64, 104, "end"),
                               ("A.S.T.R.A  v0.1", 64, h - 64, "start"), ("ALL SYSTEMS NOMINAL", w - 64, h - 64, "end"))
     )

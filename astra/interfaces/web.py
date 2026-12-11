@@ -27,7 +27,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..brain import AstraBrain, friendly_error
+from ..brain import AstraBrain, friendly_error, provider_of
 from ..config import PROJECT_ROOT, Config
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
@@ -67,6 +67,7 @@ def create_app(config: Config, brain_factory: Callable[[], AstraBrain], hub: Hub
             "theme": config.web.get("theme", "cyan"),
             "language": config.assistant.get("language", "de"),
             "wake_word": config.voice.get("wake_word", "astra"),
+            "provider": provider_of(config).capitalize(),
         })
 
     @app.websocket("/ws")

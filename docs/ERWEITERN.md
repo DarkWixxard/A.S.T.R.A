@@ -100,16 +100,17 @@ edge-tts --list-voices | grep de-
 ```
 Dann in `config.yaml` → `voice.edge_voice` eintragen.
 
-## 5. Anderes Modell
+## 5. Anderes Modell oder anderer Anbieter
 
-`config.yaml` → `claude.model`:
+`config.yaml` → `gemini.model`. Welche Modelle verfügbar sind, zeigt `python -m astra --models`.
 
 | Modell | Wann? |
 |---|---|
-| `claude-opus-5-5` | Standard – sehr klug, gutes Preis-Leistungs-Verhältnis |
-| `claude-sonnet-5-5` | Schneller und halb so teuer – für den Alltag völlig ausreichend |
-| `claude-haiku-5-5` | Sehr schnell und sehr günstig – für einfache Befehle |
-| `claude-fable-5-2` | Das stärkste Modell, deutlich teurer |
+| `gemini-flash-latest` | Standard – schnell und günstig |
+| `gemini-flash-lite-latest` | Noch günstiger, für einfache Befehle |
+| `gemini-pro-latest` | Klüger, teurer und langsamer |
+
+Zurück zu Claude oder einen weiteren Anbieter einbauen: [ANBIETER.md](ANBIETER.md)
 
 ## 6. Tests
 

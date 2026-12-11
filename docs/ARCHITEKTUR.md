@@ -1,5 +1,9 @@
 # Architektur von A.S.T.R.A
 
+> **Hinweis:** Aktiv ist inzwischen **Google Gemini** (`astra/brain_gemini.py`). Die Abschnitte
+> unten zu Claude beschreiben `astra/brain_claude.py`, das auskommentiert ist. Der Ablauf ist bei
+> beiden gleich; die Unterschiede stehen am Ende dieser Datei und in [ANBIETER.md](ANBIETER.md).
+
 ## Überblick
 
 ```
@@ -69,3 +73,16 @@ heiklen Aktionen **dich** – deshalb läuft die Schleife bewusst lokal über di
   `fetch` direkt ins HTML eingesetzt. Dadurch wechselt die Farbe live mit dem Thema, und die
   Ebenen (`.spin-a` … `.spin-d`, `.core-ring`, `.halo`) lassen sich je nach Zustand per CSS
   unterschiedlich schnell animieren.
+
+## Gemini-Gehirn (aktiv)
+
+| Thema | Umsetzung |
+|---|---|
+| Auswahl | `astra/brain.py` → `create_brain()` liest `provider` aus `config.yaml` |
+| SDK | `google-genai`, `client.models.generate_content_stream(...)` |
+| Werkzeuge | `registry.gemini_declarations()` → `FunctionDeclaration` mit JSON-Schema. Das automatische Ausführen des SDKs ist **aus**, weil ASTRA vor heiklen Aktionen nachfragt. |
+| Zahlen | Gemini liefert Ganzzahlen als `3.0` → `registry.coerce()` macht daraus wieder `3`. |
+| Verlauf | Die Antwort-Teile werden **unverändert** angehängt, inkl. *thought signatures*, die Gemini in Werkzeug-Runden zurückbekommen muss. |
+| Websuche | Eigenes Werkzeug `web_search`: eine separate Anfrage mit Google-Suche (funktioniert mit jedem Gemini-Modell). Liefert Text + Quellen. |
+| Sicherheitsfilter | Blockierte Antworten (`SAFETY`, `PROHIBITED_CONTENT`, …) → Verlauf wird auf den Stand vor der Frage zurückgesetzt. |
+| Fehler | `friendly_error()` übersetzt Schlüssel-, Limit- und Modellfehler. |

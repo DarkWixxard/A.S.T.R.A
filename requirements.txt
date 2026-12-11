@@ -1,5 +1,6 @@
 # Kern (Text-Chat im Terminal + Web-HUD)
-anthropic>=2.20
+google-genai>=1.50       # Google Gemini (aktives KI-Gehirn)
+# anthropic>=2.20        # Claude (auskommentiert – siehe docs/ANBIETER.md)
 python-dotenv>=1.0
 pyyaml>=6.0
 rich>=13.0
