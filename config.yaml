@@ -14,19 +14,36 @@ assistant:
     Du bist ruhig, präzise, loyal und hast einen trockenen, feinen Humor.
     Du sprichst natürlich und knapp – wie ein erfahrener persönlicher Assistent.
 
-claude:
-  # Standard: Claude Opus 5.5. Für schnellere/günstigere Antworten kannst du
-  # z. B. "claude-sonnet-5-5" oder "claude-haiku-5-5" eintragen.
-  model: "claude-opus-5-5"
-  # Denk-Tiefe: low | medium | high | xhigh | max
-  # "low" = schnelle Antworten für Gespräche, "high" für knifflige Aufgaben.
-  effort: "low"
-  max_tokens: 64000
-  # Eingebaute Websuche von Claude (läuft bei Anthropic, kein eigener Key nötig)
+# ------------------------------------------------------------
+#  Welches KI-Gehirn soll ASTRA benutzen?
+#    "gemini"  -> Google Gemini (aktiv)
+#    "claude"  -> Anthropic Claude (Code ist auskommentiert, siehe docs/ANBIETER.md)
+# ------------------------------------------------------------
+provider: "gemini"
+
+gemini:
+  # "gemini-flash-latest" zeigt immer auf das aktuelle, günstige Flash-Modell.
+  # Alle verfügbaren Modelle anzeigen:  python -m astra --models
+  # Beispiele: "gemini-flash-lite-latest" (noch günstiger), "gemini-pro-latest" (klüger, teurer)
+  model: "gemini-flash-latest"
+  max_output_tokens: 8192
+  # Websuche über Google (aktuelle Nachrichten, Preise, …)
   web_search: true
-  web_search_max_uses: 5
-  # Lehnt das Modell eine Anfrage ab, übernimmt automatisch ein Ersatzmodell.
-  fallbacks: true
+
+# --- CLAUDE (auskommentiert) --------------------------------
+# claude:
+#   # Standard: Claude Opus 5.5. Für schnellere/günstigere Antworten kannst du
+#   # z. B. "claude-sonnet-5-5" oder "claude-haiku-5-5" eintragen.
+#   model: "claude-opus-5-5"
+#   # Denk-Tiefe: low | medium | high | xhigh | max
+#   # "low" = schnelle Antworten für Gespräche, "high" für knifflige Aufgaben.
+#   effort: "low"
+#   max_tokens: 64000
+#   # Eingebaute Websuche von Claude (läuft bei Anthropic, kein eigener Key nötig)
+#   web_search: true
+#   web_search_max_uses: 5
+#   # Lehnt das Modell eine Anfrage ab, übernimmt automatisch ein Ersatzmodell.
+#   fallbacks: true
 
 voice:
   # Spracherkennung: "google" (online, kostenlos, einfach) oder "whisper" (lokal, offline)

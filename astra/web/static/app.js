@@ -274,6 +274,7 @@ async function init() {
     state.name = cfg.name || "ASTRA";
     state.lang = cfg.language === "en" ? "en-US" : "de-DE";
     state.wakeWord = (cfg.wake_word || "astra").toLowerCase();
+    $("sys-core").textContent = cfg.provider || "–";
     $("wake-word").textContent = state.wakeWord[0].toUpperCase() + state.wakeWord.slice(1);
     $("brand-name").textContent = state.name.split("").join(".").replace(/\.\./g, ".");
     await setupThemes(cfg.theme);

@@ -92,6 +92,30 @@ class ToolRegistry:
         # Feste, sortierte Reihenfolge -> Prompt-Caching bleibt stabil
         return [self._tools[n].definition() for n in self.names()]
 
+    def gemini_declarations(self) -> list[dict[str, Any]]:
+        """Werkzeug-Beschreibungen im Format für Google Gemini."""
+        out = []
+        for name in self.names():
+            tool = self._tools[name]
+            decl: dict[str, Any] = {"name": tool.name, "description": tool.description}
+            if tool.properties:
+                decl["parameters_json_schema"] = tool.input_schema
+            out.append(decl)
+        return out
+
+    def coerce(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Gemini liefert Zahlen immer als Kommazahl (3 -> 3.0). Für Felder vom Typ
+        "integer" werden ganze Kommazahlen hier wieder zu int."""
+        tool = self._tools.get(name)
+        if tool is None or not isinstance(data, dict):
+            return data
+        fixed = dict(data)
+        for key, value in data.items():
+            spec = tool.properties.get(key, {})
+            if spec.get("type") == "integer" and isinstance(value, float) and value.is_integer():
+                fixed[key] = int(value)
+        return fixed
+
     # ------------------------------------------------------------- Validierung
     def validate(self, name: str, data: Any) -> str | None:
         """Prüft die Eingabe gegen das Schema. Gibt einen Fehlertext oder None zurück."""

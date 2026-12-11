@@ -6,7 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from astra.brain import AstraBrain, _sanitize_after_fallback
+from google.genai import types
+
+from astra.brain import create_brain
+from astra.brain_gemini import GeminiBrain
 from astra.config import Config, load_config
 from astra.memory import Memory
 from astra.tools import build_registry
@@ -33,7 +36,8 @@ def registry(config, memory):
 
 # ------------------------------------------------------------------ Konfiguration
 def test_config_defaults(config):
-    assert config.claude["model"] == "claude-opus-5-5"
+    assert config.data["provider"] == "gemini"
+    assert config.section("gemini")["model"]
     assert config.web["host"] == "127.0.0.1"
 
 
@@ -79,102 +83,205 @@ def test_datetime_tool(registry):
     assert not err and "uhrzeit" in out
 
 
-# ------------------------------------------------------------------ Fallback-Bereinigung
-def test_sanitize_after_fallback():
-    blocks = [
-        SimpleNamespace(type="thinking"),
-        SimpleNamespace(type="text", text="Teil 1"),
-        SimpleNamespace(type="tool_use", id="t1"),
-        SimpleNamespace(type="fallback"),
-        SimpleNamespace(type="thinking"),
-        SimpleNamespace(type="text", text="Teil 2"),
-    ]
-    cleaned = [b.type for b in _sanitize_after_fallback(blocks)]
-    assert cleaned == ["text", "fallback", "thinking", "text"]
+# ------------------------------------------------------------------ Gemini-Hilfen
+def test_integer_coercion(registry):
+    # Gemini liefert 3 als 3.0
+    assert registry.coerce("cancel_timer", {"timer_id": 3.0}) == {"timer_id": 3}
+    assert registry.validate("cancel_timer", registry.coerce("cancel_timer", {"timer_id": 3.0})) is None
 
 
-# ------------------------------------------------------------------ Gehirn mit Fake-Client
-class FakeStream:
-    def __init__(self, message):
-        self.message = message
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def __iter__(self):
-        for block in self.message.content:
-            if block.type == "text":
-                yield SimpleNamespace(type="text", text=block.text)
-
-    def get_final_message(self):
-        return self.message
+def test_gemini_declarations(registry):
+    decls = {d["name"]: d for d in registry.gemini_declarations()}
+    assert "parameters_json_schema" not in decls["get_datetime"]       # ohne Parameter
+    assert decls["set_timer"]["parameters_json_schema"]["required"] == ["minutes", "message"]
+    types.FunctionDeclaration(**decls["set_timer"])                     # vom SDK akzeptiert
 
 
-class FakeMessages:
-    def __init__(self, replies):
-        self.replies = list(replies)
+def test_provider_switch(config, registry, memory):
+    config.data["provider"] = "claude"
+    with pytest.raises(SystemExit, match="auskommentiert"):
+        create_brain(config, registry, memory)
+
+
+# ------------------------------------------------------------------ Gemini mit Fake-Client
+def _chunk(*parts, finish=None, block=None):
+    return SimpleNamespace(
+        prompt_feedback=SimpleNamespace(block_reason=block) if block else None,
+        candidates=[SimpleNamespace(content=types.Content(role="model", parts=list(parts)),
+                                    finish_reason=finish)],
+    )
+
+
+class FakeModels:
+    def __init__(self, turns):
+        self.turns = list(turns)          # pro Anfrage: Liste von Chunks
         self.calls = []
 
-    def stream(self, **kwargs):
-        self.calls.append(kwargs)
-        return FakeStream(self.replies.pop(0))
+    def generate_content_stream(self, *, model, contents, config):
+        self.calls.append({"model": model, "contents": list(contents), "config": config})
+        return iter(self.turns.pop(0))
 
 
-class FakeClient:
-    def __init__(self, replies):
-        self.messages = FakeMessages(replies)
-        self.beta = SimpleNamespace(messages=self.messages)
+def fake_client(turns):
+    return SimpleNamespace(models=FakeModels(turns))
 
 
-def _msg(stop_reason, *blocks):
-    return SimpleNamespace(stop_reason=stop_reason, content=list(blocks))
+@pytest.fixture
+def gemini_config(config):
+    config.data["gemini"]["web_search"] = False
+    return config
 
 
-def test_brain_runs_tool_loop(config, registry, memory):
-    client = FakeClient([
-        _msg("tool_use",
-             SimpleNamespace(type="text", text="Ich merke es mir. "),
-             SimpleNamespace(type="tool_use", id="tu_1", name="remember",
-                             input={"fact": "Mag Tee", "category": "vorliebe"})),
-        _msg("end_turn", SimpleNamespace(type="text", text="Erledigt.")),
+def test_gemini_runs_tool_loop(gemini_config, registry, memory):
+    client = fake_client([
+        [_chunk(types.Part(text="Ich merke es mir. ")),
+         _chunk(types.Part(function_call=types.FunctionCall(
+             name="remember", args={"fact": "Mag Tee", "category": "vorliebe"})),
+             finish="STOP")],
+        [_chunk(types.Part(text="Erle")), _chunk(types.Part(text="digt."), finish="STOP")],
     ])
-    brain = AstraBrain(config, registry, memory, client=client)
+    brain = GeminiBrain(gemini_config, registry, memory, client=client)
     chunks: list[str] = []
     reply = brain.ask("Merk dir, dass ich Tee mag", on_text=chunks.append)
 
     assert reply == "Ich merke es mir. Erledigt."
+    assert chunks == ["Ich merke es mir. ", "Erle", "digt."]
     assert memory.search("tee")
-    # Anfrage enthält Fallbacks, Websuche und adaptives Denken
-    first = client.messages.calls[0]
-    assert first["fallbacks"] == "default"
-    assert first["thinking"] == {"type": "adaptive"}
-    assert any(t.get("type") == "web_search_20260318" for t in first["tools"])
-    # Verlauf: user, assistant(tool_use), user(tool_result), assistant
-    roles = [m["role"] for m in brain.messages]
-    assert roles == ["user", "assistant", "user", "assistant"]
-    assert brain.messages[2]["content"][0]["tool_use_id"] == "tu_1"
+    roles = [c.role for c in brain.messages]
+    assert roles == ["user", "model", "user", "model"]
+    fr = brain.messages[2].parts[0].function_response
+    assert fr.name == "remember" and "result" in fr.response
+    cfg = client.models.calls[0]["config"]
+    assert cfg.automatic_function_calling.disable is True
+    assert "Langzeitgedächtnis" in cfg.system_instruction
 
 
-def test_brain_respects_declined_confirmation(config, registry, memory):
-    client = FakeClient([
-        _msg("tool_use", SimpleNamespace(type="tool_use", id="tu_9", name="run_shell_command",
-                                         input={"command": "rm -rf /", "reason": "test"})),
-        _msg("end_turn", SimpleNamespace(type="text", text="Verstanden, abgebrochen.")),
+def test_gemini_declined_confirmation(gemini_config, registry, memory):
+    client = fake_client([
+        [_chunk(types.Part(function_call=types.FunctionCall(
+            name="run_shell_command", args={"command": "rm -rf /", "reason": "test"})), finish="STOP")],
+        [_chunk(types.Part(text="Verstanden, abgebrochen."), finish="STOP")],
     ])
-    brain = AstraBrain(config, registry, memory, client=client)
+    brain = GeminiBrain(gemini_config, registry, memory, client=client)
     asked = []
     brain.ask("Lösch alles", confirm=lambda name, data: asked.append(name) or False)
     assert asked == ["run_shell_command"]
-    result = brain.messages[2]["content"][0]
-    assert result["is_error"] and "abgelehnt" in result["content"]
+    assert "abgelehnt" in brain.messages[2].parts[0].function_response.response["error"]
 
 
-def test_brain_refusal_rolls_back(config, registry, memory):
-    client = FakeClient([_msg("refusal")])
-    brain = AstraBrain(config, registry, memory, client=client)
-    reply = brain.ask("...")
-    assert "nicht helfen" in reply
+def test_gemini_block_rolls_back(gemini_config, registry, memory):
+    client = fake_client([[_chunk(finish="SAFETY")]])
+    brain = GeminiBrain(gemini_config, registry, memory, client=client)
+    assert "nicht helfen" in brain.ask("...")
     assert brain.messages == []
+
+
+def test_gemini_web_search_tool_registered(config, registry, memory):
+    GeminiBrain(config, registry, memory, client=fake_client([]))
+    assert registry.get("web_search") is not None
+
+
+# =============================================================================
+#  CLAUDE-TESTS (auskommentiert – zusammen mit astra/brain_claude.py einkommentieren)
+# =============================================================================
+# from astra.brain_claude import ClaudeBrain as AstraBrain, _sanitize_after_fallback
+#
+# # ------------------------------------------------------------------ Fallback-Bereinigung
+# def test_sanitize_after_fallback():
+#     blocks = [
+#         SimpleNamespace(type="thinking"),
+#         SimpleNamespace(type="text", text="Teil 1"),
+#         SimpleNamespace(type="tool_use", id="t1"),
+#         SimpleNamespace(type="fallback"),
+#         SimpleNamespace(type="thinking"),
+#         SimpleNamespace(type="text", text="Teil 2"),
+#     ]
+#     cleaned = [b.type for b in _sanitize_after_fallback(blocks)]
+#     assert cleaned == ["text", "fallback", "thinking", "text"]
+#
+#
+# # ------------------------------------------------------------------ Gehirn mit Fake-Client
+# class FakeStream:
+#     def __init__(self, message):
+#         self.message = message
+#
+#     def __enter__(self):
+#         return self
+#
+#     def __exit__(self, *exc):
+#         return False
+#
+#     def __iter__(self):
+#         for block in self.message.content:
+#             if block.type == "text":
+#                 yield SimpleNamespace(type="text", text=block.text)
+#
+#     def get_final_message(self):
+#         return self.message
+#
+#
+# class FakeMessages:
+#     def __init__(self, replies):
+#         self.replies = list(replies)
+#         self.calls = []
+#
+#     def stream(self, **kwargs):
+#         self.calls.append(kwargs)
+#         return FakeStream(self.replies.pop(0))
+#
+#
+# class FakeClient:
+#     def __init__(self, replies):
+#         self.messages = FakeMessages(replies)
+#         self.beta = SimpleNamespace(messages=self.messages)
+#
+#
+# def _msg(stop_reason, *blocks):
+#     return SimpleNamespace(stop_reason=stop_reason, content=list(blocks))
+#
+#
+# def test_brain_runs_tool_loop(config, registry, memory):
+#     client = FakeClient([
+#         _msg("tool_use",
+#              SimpleNamespace(type="text", text="Ich merke es mir. "),
+#              SimpleNamespace(type="tool_use", id="tu_1", name="remember",
+#                              input={"fact": "Mag Tee", "category": "vorliebe"})),
+#         _msg("end_turn", SimpleNamespace(type="text", text="Erledigt.")),
+#     ])
+#     brain = AstraBrain(config, registry, memory, client=client)
+#     chunks: list[str] = []
+#     reply = brain.ask("Merk dir, dass ich Tee mag", on_text=chunks.append)
+#
+#     assert reply == "Ich merke es mir. Erledigt."
+#     assert memory.search("tee")
+#     # Anfrage enthält Fallbacks, Websuche und adaptives Denken
+#     first = client.messages.calls[0]
+#     assert first["fallbacks"] == "default"
+#     assert first["thinking"] == {"type": "adaptive"}
+#     assert any(t.get("type") == "web_search_20260318" for t in first["tools"])
+#     # Verlauf: user, assistant(tool_use), user(tool_result), assistant
+#     roles = [m["role"] for m in brain.messages]
+#     assert roles == ["user", "assistant", "user", "assistant"]
+#     assert brain.messages[2]["content"][0]["tool_use_id"] == "tu_1"
+#
+#
+# def test_brain_respects_declined_confirmation(config, registry, memory):
+#     client = FakeClient([
+#         _msg("tool_use", SimpleNamespace(type="tool_use", id="tu_9", name="run_shell_command",
+#                                          input={"command": "rm -rf /", "reason": "test"})),
+#         _msg("end_turn", SimpleNamespace(type="text", text="Verstanden, abgebrochen.")),
+#     ])
+#     brain = AstraBrain(config, registry, memory, client=client)
+#     asked = []
+#     brain.ask("Lösch alles", confirm=lambda name, data: asked.append(name) or False)
+#     assert asked == ["run_shell_command"]
+#     result = brain.messages[2]["content"][0]
+#     assert result["is_error"] and "abgelehnt" in result["content"]
+#
+#
+# def test_brain_refusal_rolls_back(config, registry, memory):
+#     client = FakeClient([_msg("refusal")])
+#     brain = AstraBrain(config, registry, memory, client=client)
+#     reply = brain.ask("...")
+#     assert "nicht helfen" in reply
+#     assert brain.messages == []

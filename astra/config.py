@@ -19,6 +19,12 @@ DEFAULTS: dict[str, Any] = {
         "language": "de",
         "personality": "",
     },
+    "provider": "gemini",
+    "gemini": {
+        "model": "gemini-flash-latest",
+        "max_output_tokens": 8192,
+        "web_search": True,
+    },
     "claude": {
         "model": "claude-opus-5-5",
         "effort": "low",

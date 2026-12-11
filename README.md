@@ -4,7 +4,7 @@
 
 <h1 align="center">A.S.T.R.A</h1>
 <p align="center"><b>Advanced System for Tactical Reasoning &amp; Assistance</b><br>
-Dein persönlicher KI-Assistent im Stil eines Film-Supercomputers – mit <b>Claude</b> als Gehirn.</p>
+Dein persönlicher KI-Assistent im Stil eines Film-Supercomputers – mit <b>Google Gemini</b> als Gehirn (Claude optional).</p>
 
 ---
 
@@ -14,7 +14,7 @@ Dein persönlicher KI-Assistent im Stil eines Film-Supercomputers – mit <b>Cla
 2. [Vorschau](#vorschau)
 3. [Farbvarianten – such dir eine aus](#farbvarianten--such-dir-eine-aus)
 4. [Schnellstart](#schnellstart)
-5. [Zugang zu Claude einrichten](#zugang-zu-claude-einrichten)
+5. [Zugang zu Gemini einrichten](#zugang-zu-gemini-einrichten)
 6. [Die drei Modi](#die-drei-modi)
 7. [Was ASTRA kann (Werkzeuge)](#was-astra-kann-werkzeuge)
 8. [Konfiguration](#konfiguration)
@@ -32,16 +32,16 @@ Weitere Dokumente: [Architektur](docs/ARCHITEKTUR.md) · [ASTRA erweitern](docs/
 ## Was ist ASTRA?
 
 ASTRA ist ein Sprach- und Text-Assistent, der **auf deinem eigenen Computer** läuft. Die
-Intelligenz kommt von Claude (Anthropic) – alles andere (Mikrofon, Lautsprecher, Programme
+Intelligenz kommt von **Google Gemini** – alles andere (Mikrofon, Lautsprecher, Programme
 starten, Dateien, Timer, Gedächtnis) passiert lokal bei dir.
 
 | Funktion | Beschreibung |
 |---|---|
-| 🧠 **Claude als Gehirn** | Standardmäßig *Claude Opus 5.5* mit adaptivem Denken |
+| 🧠 **Gemini als Gehirn** | Standardmäßig *Gemini Flash* (schnell, günstig). Claude ist eingebaut, aber auskommentiert – siehe [docs/ANBIETER.md](docs/ANBIETER.md) |
 | 🎙 **Sprachsteuerung** | Aktivierungswort „Astra …“, Spracherkennung und natürliche Stimme |
 | 🖥 **Web-HUD** | Futuristische Oberfläche im Browser mit animiertem Kern, 7 Farbthemen |
 | 🛠 **Werkzeuge** | Uhrzeit, Wetter, Systemstatus, Programme/Webseiten öffnen, Dateien, Terminal, Timer |
-| 🌐 **Websuche** | Aktuelle Infos über Claudes eingebaute Websuche |
+| 🌐 **Websuche** | Aktuelle Infos über die Google-Suche |
 | 💾 **Langzeitgedächtnis** | ASTRA merkt sich Vorlieben, Namen, Termine – auch nach einem Neustart |
 | 🔒 **Rückfrage bei heiklen Aktionen** | Terminal-Befehle und Datei-Schreiben nur nach deiner Bestätigung |
 
@@ -99,7 +99,7 @@ oder dauerhaft in `config.yaml` → `web.theme`.
 ### 1. Voraussetzungen
 - **Python 3.10 oder neuer** → <https://www.python.org/downloads/>
   (Windows: beim Installieren „Add Python to PATH“ anhaken!)
-- Ein **Anthropic-Konto** für die Claude-API (siehe nächster Abschnitt)
+- Ein **Google-Konto** für den Gemini-API-Schlüssel (siehe nächster Abschnitt)
 - Für Sprache im Browser: **Chrome** oder **Edge**
 
 ### 2. Projekt holen
@@ -130,29 +130,19 @@ python -m astra --web
 
 ---
 
-## Zugang zu Claude einrichten
+## Zugang zu Gemini einrichten
 
-> ⚠️ Ein **claude.ai-Abo (Pro/Max)** ist **nicht** dasselbe wie die **Claude-API**. ASTRA braucht
-> ein Konto in der **Claude Console** (<https://platform.claude.com>) mit Guthaben. Die Abrechnung
-> läuft dort nach Verbrauch. (Max-, Ultra- und Team-Abos enthalten teilweise monatliches
-> API-Guthaben, das man unter claude.ai → Einstellungen → Abrechnung einlösen kann.)
-
-**Variante A – Browser-Anmeldung (empfohlen, kein Schlüssel nötig)**
-
-Installiere die Anthropic-CLI `ant` (macOS: `brew install anthropics/tap/ant`, sonst
-siehe <https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart>) und führe einmal aus:
-```bash
-ant auth login
-```
-Im Browser anmelden, fertig – ASTRA findet die Anmeldung automatisch.
-
-**Variante B – API-Schlüssel (am einfachsten unter Windows)**
-
-1. Auf <https://platform.claude.com/keys/api-keys> einen Schlüssel erstellen.
-2. Die Datei `.env.example` kopieren und in `.env` umbenennen.
-3. Den Schlüssel eintragen: `ANTHROPIC_API_KEY=sk-ant-...`
+1. Auf <https://aistudio.google.com/apikey> mit deinem Google-Konto anmelden.
+2. **„API-Schlüssel erstellen“** klicken und den Schlüssel kopieren.
+3. Die Datei `.env.example` kopieren und in `.env` umbenennen.
+4. Den Schlüssel eintragen: `GEMINI_API_KEY=dein-schlüssel`
 
 Die `.env` steht in `.gitignore` und wird **nie** mit hochgeladen. Gib deinen Schlüssel niemals weiter.
+
+Welche Modelle dein Schlüssel nutzen kann, zeigt `python -m astra --models`.
+
+> Lieber wieder Claude? Der komplette Claude-Code ist noch da, nur auskommentiert.
+> Anleitung zum Wechseln: [docs/ANBIETER.md](docs/ANBIETER.md)
 
 ---
 
@@ -163,6 +153,7 @@ Die `.env` steht in `.gitignore` und wird **nie** mit hochgeladen. Gib deinen Sc
 | `python -m astra --web` | **Web-HUD** | Oberfläche im Browser. Sprache läuft über den Browser – keine Zusatzpakete nötig. |
 | `python -m astra --voice` | **Sprachmodus** | Reine Sprachsteuerung im Terminal (wie ein Smart-Speaker). |
 | `python -m astra` | **Text-Chat** | Klassischer Chat im Terminal. |
+| `python -m astra --models` | **Modelle** | Zeigt alle Gemini-Modelle, die du nutzen kannst. |
 
 Mit Startskript: `start.bat` / `./start.sh` (Web), `… voice`, `… text`.
 
@@ -203,7 +194,7 @@ Zum Beenden des Gesprächs: *„Stopp“*. Programm beenden: `Strg+C`.
 
 ## Was ASTRA kann (Werkzeuge)
 
-Claude entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
+Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 [`astra/tools/builtin.py`](astra/tools/builtin.py).
 
 | Werkzeug | Was es tut | Rückfrage? |
@@ -219,7 +210,7 @@ Claude entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `run_shell_command` | Terminal-Befehl ausführen | ✅ |
 | `set_timer` / `cancel_timer` | Timer & Erinnerungen | – |
 | `remember` / `recall` / `forget` | Langzeitgedächtnis | – |
-| `web_search` | Websuche (läuft bei Anthropic) | – |
+| `web_search` | Websuche über Google | – |
 
 Eigene Werkzeuge hinzufügen? → [docs/ERWEITERN.md](docs/ERWEITERN.md)
 
@@ -233,9 +224,9 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 |---|---|
 | `assistant.user_name` | Wie ASTRA dich nennt (z. B. „Emil“, „Chef“, „Sir“) |
 | `assistant.personality` | Charakter von ASTRA – frei formulierbar |
-| `claude.model` | Standard `claude-opus-5-5`. Schneller/günstiger: `claude-sonnet-5-5` oder `claude-haiku-5-5` |
-| `claude.effort` | Denk-Tiefe: `low` (schnell, gut für Gespräche) bis `max` |
-| `claude.web_search` | Websuche an/aus |
+| `provider` | KI-Gehirn: `gemini` (aktiv) oder `claude` (erst einkommentieren, siehe [docs/ANBIETER.md](docs/ANBIETER.md)) |
+| `gemini.model` | Standard `gemini-flash-latest`. Günstiger: `gemini-flash-lite-latest`, klüger: `gemini-pro-latest` |
+| `gemini.web_search` | Websuche an/aus |
 | `voice.tts_engine` | `edge` (natürliche Stimme) oder `pyttsx3` (offline) |
 | `voice.edge_voice` | Stimme, z. B. `de-DE-SeraphinaMultilingualNeural`, `de-DE-ConradNeural` |
 | `voice.stt_engine` | `google` (online) oder `whisper` (offline, `pip install faster-whisper`) |
@@ -256,7 +247,7 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
   erreichbar. Stell das **nicht** auf `0.0.0.0`, solange es keine Anmeldung gibt – sonst könnte
   jeder im Netzwerk ASTRA Befehle geben.
 - **Schlüssel geschützt**: `.env` und dein Gedächtnis (`data/`) sind in `.gitignore`.
-- Wenn Claude eine Anfrage ablehnt, springt automatisch ein Ersatzmodell ein (`claude.fallbacks`).
+- Blockiert Gemini eine Anfrage (Sicherheitsfilter), wird sie verworfen und der Verlauf bleibt sauber.
 
 ---
 
@@ -266,7 +257,10 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 A.S.T.R.A/
 ├── astra/                    # Der Python-Code
 │   ├── __main__.py           # Startpunkt (python -m astra)
-│   ├── brain.py              # Gehirn: Gespräch mit Claude + Werkzeug-Schleife
+│   ├── brain.py              # Wählt das Gehirn aus (provider in config.yaml)
+│   ├── brain_gemini.py       # Gemini: Gespräch + Werkzeug-Schleife (aktiv)
+│   ├── brain_claude.py       # Claude: Gespräch + Werkzeug-Schleife (auskommentiert)
+│   ├── brain_common.py       # Gemeinsamer System-Prompt
 │   ├── config.py             # Lädt config.yaml und .env
 │   ├── memory.py             # Langzeitgedächtnis (data/memory.json)
 │   ├── tools/
@@ -320,17 +314,18 @@ Skript ausführen → Logo, Icon, HUD-Kern, Banner, Wallpaper **und** das neue F
 
 ## Kosten
 
-Die Claude-API rechnet pro Token ab (grob: ~¾ Wort = 1 Token). Claude Opus 5.5 kostet
-$4 / Mio. Eingabe-Tokens und $20 / Mio. Ausgabe-Tokens. Eine typische kurze Sprachfrage liegt
-im Bereich von Bruchteilen eines Cents bis wenigen Cents; Websuchen und lange Gespräche kosten
-mehr. ASTRA nutzt **Prompt-Caching**, damit wiederholte Teile (Systemprompt, Verlauf) günstiger
-werden. Tipps zum Sparen:
-- `claude.effort: low` lassen
-- für den Alltag `claude.model: claude-sonnet-5-5` (halber Preis) oder `claude-haiku-5-5` (sehr günstig)
-- mit `/neu` bzw. „Neues Gespräch“ lange Verläufe beenden
-- in der Console ein **Ausgabenlimit** setzen
+Für den Gemini-API-Schlüssel gibt es eine **kostenlose Stufe** mit Limits (Anfragen pro Minute
+und pro Tag). Wer mehr braucht, schaltet im Google AI Studio die Abrechnung ein und zahlt nach
+Verbrauch. Die Flash-Modelle gehören dabei zu den günstigsten. Aktuelle Preise und Limits:
+<https://ai.google.dev/gemini-api/docs/pricing>
 
-Aktuelle Preise: <https://platform.claude.com/docs/en/about-claude/pricing>
+Tipps zum Sparen:
+- `gemini.model: gemini-flash-latest` oder `gemini-flash-lite-latest` verwenden
+- mit `/neu` bzw. „Neues Gespräch“ lange Verläufe beenden (der ganze Verlauf wird jedes Mal mitgeschickt)
+- `gemini.web_search: false`, wenn du keine Websuche brauchst
+
+> **Datenschutz:** Bei der kostenlosen Stufe können Googles Bedingungen erlauben, dass Eingaben
+> zur Produktverbesserung genutzt werden. Bitte die aktuellen Gemini-API-Bedingungen lesen.
 
 ---
 
@@ -338,8 +333,9 @@ Aktuelle Preise: <https://platform.claude.com/docs/en/about-claude/pricing>
 
 | Problem | Lösung |
 |---|---|
-| „Keine gültigen Zugangsdaten“ | `ant auth login` ausführen oder `ANTHROPIC_API_KEY` in `.env` prüfen |
-| „credit balance is too low“ | In der Claude Console unter *Billing* Guthaben aufladen |
+| „Kein Gemini-API-Schlüssel gefunden“ / „Schlüssel ungültig“ | `GEMINI_API_KEY` in `.env` prüfen (keine Leerzeichen, keine Anführungszeichen) |
+| „Gemini-Limit erreicht“ | Kostenloses Kontingent aufgebraucht – kurz warten, morgen weiter, oder Abrechnung im AI Studio aktivieren |
+| „Gemini-Modell nicht gefunden“ | `python -m astra --models` ausführen und eine ID davon in `config.yaml` eintragen |
 | Mikrofon-Knopf im HUD tut nichts | Chrome oder Edge verwenden, Mikrofon-Zugriff erlauben |
 | Keine deutsche Stimme im Browser | Unter Windows: Einstellungen → Zeit & Sprache → Sprache → Deutsch + Sprachpaket installieren |
 | `PyAudio` lässt sich nicht installieren | Linux: `sudo apt install portaudio19-dev`, macOS: `brew install portaudio`, Windows: `pip install pipwin && pipwin install pyaudio` |
@@ -354,7 +350,7 @@ Aktuelle Preise: <https://platform.claude.com/docs/en/about-claude/pricing>
 - 📅 Kalender (Google/Outlook) und E-Mails per MCP-Server anbinden
 - 🏠 Smart Home (Home Assistant, Philips Hue)
 - 🎵 Spotify-Steuerung
-- 👁 Bildschirm/Kamera an Claude zeigen („Was siehst du?“)
+- 👁 Bildschirm/Kamera an ASTRA zeigen („Was siehst du?“)
 - 🔊 Lokales Aktivierungswort ohne Dauer-Spracherkennung (z. B. openWakeWord)
 - 📱 Zugriff vom Handy (mit Passwortschutz!)
 - 🖥 Desktop-App mit Tray-Icon (die App-Icons liegen schon bereit)
@@ -364,4 +360,4 @@ Anleitung dazu: [docs/ERWEITERN.md](docs/ERWEITERN.md)
 ---
 
 <p align="center"><img src="assets/png/astra-icon-cyan-512.png" width="72"><br>
-<sub>A.S.T.R.A – gebaut mit Claude · Lizenz: MIT</sub></p>
+<sub>A.S.T.R.A – Gehirn: Gemini (oder Claude) · Lizenz: MIT</sub></p>
