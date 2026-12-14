@@ -53,6 +53,15 @@ voice:
   tts_engine: "edge"
   edge_voice: "de-DE-SeraphinaMultilingualNeural"   # Alternativen: de-DE-KatjaNeural, de-DE-ConradNeural, de-DE-FlorianMultilingualNeural
   edge_rate: "+5%"
+  # Wie viele Sekunden Stille, bis dein Satz als fertig gilt (HUD + Sprachmodus).
+  # Schickt ASTRA zu früh ab? Höher stellen (z. B. 2). Wartet es zu lange? Niedriger (z. B. 1).
+  pause_seconds: 1.5
+  # --- Stimme im Web-HUD (Browser-Stimmen) ---
+  # Teil des Namens, z. B. "Katja", "Conrad", "Seraphina", "Florian". Leer = automatisch.
+  # Einfacher: im HUD links unter "Optionen -> Stimme" auswählen (wird im Browser gemerkt).
+  web_voice: ""
+  web_rate: 1.05                  # Sprechtempo: 0.5 (langsam) – 2.0 (schnell)
+  web_pitch: 1.0                  # Tonhöhe:     0.5 (tief)    – 1.5 (hoch)
   # Aktivierungswort – ASTRA reagiert nur, wenn der Satz dieses Wort enthält
   wake_word: "hey astra"
   # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
@@ -94,12 +103,15 @@ web:
 #  Dashboard mit Textkarten, Kennzahlen, Diagrammen, Bildern, Videos
 # ------------------------------------------------------------
 research:
-  # Leer = dasselbe Modell wie oben bei gemini.model
+  # Leer = dasselbe Modell wie oben bei gemini.model.
+  # Jedes Modell hat ein EIGENES Gratis-Limit. Ein anderes Modell hier (z. B. ein
+  # "flash-lite") schont das Limit des Chat-Modells. Liste: python -m astra --models
   model: ""
-  # Wie viele Unterfragen der Agent recherchiert (mehr = gründlicher, dauert länger)
-  unterthemen: 5
-  # Wie viele Suchen gleichzeitig laufen (bei "Limit erreicht"-Fehlern auf 1 stellen)
-  parallel: 2
+  # Wie viele Unterfragen der Agent recherchiert (mehr = gründlicher, dauert länger).
+  # Eine Recherche braucht etwa unterthemen + 3 Gemini-Anfragen.
+  unterthemen: 4
+  # Wie viele Suchen gleichzeitig laufen. 1 = langsamer, aber schont das Minutenlimit.
+  parallel: 1
   # Fotos von Wikimedia Commons (frei, kein Schlüssel nötig)
   bilder: true
   bilder_anzahl: 3

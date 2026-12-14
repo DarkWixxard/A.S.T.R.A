@@ -21,6 +21,11 @@ const state = {
   voice: null,
   recognizing: false,
   followUpUntil: 0,
+  // Stimme & Spracheingabe – Standardwerte, werden aus config.yaml überschrieben
+  voicePref: "",        // Teil des Stimmennamens, z. B. "Katja" oder "Conrad"
+  rate: 1.05,           // Sprechtempo (0.5 – 2)
+  pitch: 1.0,           // Tonhöhe (0 – 2)
+  pauseMs: 1500,        // so lange Stille, bis ein Satz als fertig gilt
 };
 
 /* ------------------------------------------------------------ Hilfen */
@@ -74,11 +79,32 @@ function tick() {
 }
 
 /* ------------------------------------------------------------ Sprachausgabe */
+function germanVoices() {
+  return speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.lang.slice(0, 2)));
+}
+
+function voiceLabel(v) {
+  return v.name.replace(/Microsoft |Online \(Natural\) - .*/g, "").trim();
+}
+
 function pickVoice() {
-  const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.lang.slice(0, 2)));
-  const prefer = ["Seraphina", "Katja", "Google Deutsch", "Amala", "Anna", "Hedda"];
-  state.voice = prefer.map((p) => voices.find((v) => v.name.includes(p))).find(Boolean) || voices[0] || null;
-  $("sys-voice").textContent = state.voice ? state.voice.name.replace(/Microsoft |Online \(Natural\) - .*/g, "") : "Standard";
+  const voices = germanVoices();
+  const saved = localStorage.getItem("astra.voice");
+  const prefer = [saved, state.voicePref, "Seraphina", "Katja", "Google Deutsch", "Amala", "Anna", "Hedda"].filter(Boolean);
+  state.voice = prefer.map((p) => voices.find((v) => v.name === p || v.name.toLowerCase().includes(p.toLowerCase()))).find(Boolean) || voices[0] || null;
+  $("sys-voice").textContent = state.voice ? voiceLabel(state.voice) : "Standard";
+
+  // Auswahlliste im HUD füllen
+  const sel = $("opt-voice");
+  if (!sel) return;
+  sel.innerHTML = "";
+  for (const v of voices) {
+    const o = document.createElement("option");
+    o.value = v.name;
+    o.textContent = voiceLabel(v) + (v.localService ? "" : " (online)");
+    if (state.voice && v.name === state.voice.name) o.selected = true;
+    sel.appendChild(o);
+  }
 }
 
 function speak(text) {
@@ -88,7 +114,8 @@ function speak(text) {
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = state.lang;
   if (state.voice) u.voice = state.voice;
-  u.rate = 1.05;
+  u.rate = state.rate;
+  u.pitch = state.pitch;
   u.onstart = () => setOrb("speaking");
   u.onend = () => {
     if (!speechSynthesis.speaking && !speechSynthesis.pending) {
@@ -202,42 +229,90 @@ function setupRecognition() {
   recognition = new SR();
   recognition.lang = state.lang;
   recognition.interimResults = true;
-  recognition.continuous = false;
+  // Dauerhaft zuhören: Der Satz gilt erst als fertig, wenn du state.pauseMs lang
+  // nichts mehr sagst. So schickt ASTRA nicht schon bei einer kurzen Denkpause ab.
+  recognition.continuous = true;
+  recognition.maxAlternatives = 3;
+
+  let finalText = "";
+  let interimText = "";
+  let pauseTimer = null;
+
+  const resetUtterance = () => { finalText = ""; interimText = ""; clearTimeout(pauseTimer); pauseTimer = null; };
+
+  const finish = () => {
+    clearTimeout(pauseTimer);
+    pauseTimer = null;
+    const text = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
+    resetUtterance();
+    if (!text) return;
+    handleUtterance(text);
+  };
 
   recognition.onstart = () => {
     state.recognizing = true;
+    resetUtterance();
     $("btn-mic").classList.add("active");
     if (!$("opt-wake").checked || Date.now() < state.followUpUntil) setOrb("listening");
   };
   recognition.onresult = (ev) => {
-    const res = ev.results[ev.results.length - 1];
-    const text = res[0].transcript;
-    $("transcript").textContent = text;
-    if (!$("opt-wake").checked) input.value = text;
-    if (!res.isFinal) return;
-
-    if ($("opt-wake").checked && Date.now() > state.followUpUntil) {
-      const re = new RegExp(`\\b(${state.wakeWord}|aster|astro|estra)\\b[,.!?]?`, "i");
-      const m = text.match(re);
-      if (!m) return;
-      const cmd = (text.slice(0, m.index) + text.slice(m.index + m[0].length)).trim();
-      if (!cmd) { speak("Ja?"); state.followUpUntil = Date.now() + 8000; return; }
-      send(cmd);
-    } else {
-      input.value = "";
-      send(text);
+    interimText = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const res = ev.results[i];
+      if (res.isFinal) finalText += " " + bestAlternative(res);
+      else interimText += " " + res[0].transcript;
     }
+    const shown = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
+    $("transcript").textContent = shown;
+    if (!$("opt-wake").checked) input.value = shown;
+    // Bei jedem neuen Wort die Pausen-Uhr neu starten
+    clearTimeout(pauseTimer);
+    pauseTimer = setTimeout(() => {
+      finish();
+      // ohne Aktivierungswort: nach dem Satz aufhören zuzuhören
+      if (!$("opt-wake").checked) recognition.stop();
+    }, state.pauseMs);
   };
   recognition.onerror = (ev) => {
     if (ev.error === "not-allowed") $("sys-mic").textContent = "blockiert";
   };
   recognition.onend = () => {
     state.recognizing = false;
+    if (finalText || interimText) finish();   // Browser hat selbst beendet – Rest nicht verlieren
     $("btn-mic").classList.remove("active");
     if (orb.dataset.state === "listening") setOrb("idle");
     // Im Aktivierungswort-Modus dauerhaft weiter zuhören
     if ($("opt-wake").checked) setTimeout(startListening, 300);
   };
+}
+
+// Unter den Alternativen der Erkennung die passendste nehmen: im Aktivierungswort-
+// Modus bevorzugt eine, die das Aktivierungswort enthält, sonst die sicherste.
+function bestAlternative(res) {
+  const alts = Array.from(res);
+  if ($("opt-wake").checked) {
+    const re = wakeRegex();
+    const hit = alts.find((a) => re.test(a.transcript));
+    if (hit) return hit.transcript;
+  }
+  return alts[0].transcript;
+}
+
+function wakeRegex() {
+  return new RegExp(`\\b(${state.wakeWord}|aster|astro|estra|astrah|austra)\\b[,.!?]?`, "i");
+}
+
+function handleUtterance(text) {
+  if ($("opt-wake").checked && Date.now() > state.followUpUntil) {
+    const m = text.match(wakeRegex());
+    if (!m) return;
+    const cmd = (text.slice(0, m.index) + text.slice(m.index + m[0].length)).replace(/^[\s,.!?]+/, "").trim();
+    if (!cmd) { speak("Ja?"); state.followUpUntil = Date.now() + 8000; return; }
+    send(cmd);
+  } else {
+    input.value = "";
+    send(text);
+  }
 }
 
 function startListening() {
@@ -590,6 +665,10 @@ async function init() {
     state.name = cfg.name || "ASTRA";
     state.lang = cfg.language === "en" ? "en-US" : "de-DE";
     state.wakeWord = (cfg.wake_word || "astra").toLowerCase();
+    if (cfg.web_voice) state.voicePref = cfg.web_voice;
+    if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
+    if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
+    if (cfg.pause_seconds) state.pauseMs = Math.max(500, Number(cfg.pause_seconds) * 1000) || state.pauseMs;
     $("sys-core").textContent = cfg.provider || "–";
     $("wake-word").textContent = state.wakeWord[0].toUpperCase() + state.wakeWord.slice(1);
     $("brand-name").textContent = state.name.split("").join(".").replace(/\.\./g, ".");
@@ -614,6 +693,11 @@ async function init() {
     log.innerHTML = "";
     addMsg("system", "Neues Gespräch gestartet.");
   };
+  $("opt-voice")?.addEventListener("change", (e) => {
+    localStorage.setItem("astra.voice", e.target.value);
+    pickVoice();
+    speak("So klinge ich jetzt.");
+  });
   $("opt-wake").onchange = (e) => { if (e.target.checked) startListening(); else recognition?.stop(); };
   document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => send(c.textContent)));
   $("btn-mute").onclick = () => Meter.toggleMute();

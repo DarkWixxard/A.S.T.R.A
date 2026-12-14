@@ -91,6 +91,10 @@ def create_app(
             "theme": config.web.get("theme", "violett"),
             "language": config.assistant.get("language", "de"),
             "wake_word": config.voice.get("wake_word", "astra"),
+            "web_voice": config.voice.get("web_voice", ""),
+            "web_rate": config.voice.get("web_rate", 1.05),
+            "web_pitch": config.voice.get("web_pitch", 1.0),
+            "pause_seconds": config.voice.get("pause_seconds", 1.5),
             "provider": provider_of(config).capitalize(),
         })
 

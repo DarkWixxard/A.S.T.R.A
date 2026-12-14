@@ -12,6 +12,7 @@ API-Schlüssel: Umgebungsvariable GEMINI_API_KEY (z. B. in der Datei .env).
 from __future__ import annotations
 
 import threading
+import time
 from typing import Any
 
 from google import genai
@@ -41,6 +42,67 @@ def _reason(value: Any) -> str:
     if value is None:
         return ""
     return getattr(value, "name", None) or str(value).split(".")[-1]
+
+
+# ------------------------------------------------------------------ Limits (429)
+def quota_info(exc: BaseException) -> dict[str, Any]:
+    """Liest aus einem 429-Fehler, welches Limit greift und wann es weitergeht.
+
+    Ergebnis: {"daily": bool, "model": str, "limit": str, "retry": float | None}
+    """
+    info: dict[str, Any] = {"daily": False, "model": "", "limit": "", "retry": None}
+    details = getattr(exc, "details", None)
+    err = details.get("error", details) if isinstance(details, dict) else {}
+    for d in (err.get("details") or []) if isinstance(err, dict) else []:
+        if not isinstance(d, dict):
+            continue
+        for v in d.get("violations") or []:
+            qid = str(v.get("quotaId", "")) + str(v.get("quotaMetric", ""))
+            if "PerDay" in qid or "per_day" in qid.lower():
+                info["daily"] = True
+            info["model"] = info["model"] or (v.get("quotaDimensions") or {}).get("model", "")
+            info["limit"] = info["limit"] or str(v.get("quotaValue", ""))
+        delay = d.get("retryDelay")
+        if isinstance(delay, str) and delay.endswith("s"):
+            try:
+                info["retry"] = float(delay[:-1])
+            except ValueError:
+                pass
+    return info
+
+
+def is_rate_limit(exc: BaseException) -> bool:
+    return isinstance(exc, errors.ClientError) and exc.code == 429
+
+
+def wait_for_retry(exc: BaseException, attempt: int, max_wait: float = 60.0) -> bool:
+    """Wartet nach einem 429-Fehler, wenn sich ein neuer Versuch lohnt.
+
+    Tageslimits lohnen keinen neuen Versuch (False). Minutenlimits schon:
+    gewartet wird so lange, wie Google vorgibt (höchstens max_wait Sekunden).
+    """
+    if not is_rate_limit(exc) or attempt >= 3:
+        return False
+    info = quota_info(exc)
+    if info["daily"]:
+        return False
+    delay = info["retry"] if info["retry"] is not None else 10.0 * (attempt + 1)
+    if delay > max_wait:
+        return False
+    time.sleep(delay + 1)
+    return True
+
+
+def generate_with_retry(client: Any, **kwargs: Any) -> Any:
+    """client.models.generate_content mit automatischem Warten bei Minutenlimits."""
+    attempt = 0
+    while True:
+        try:
+            return client.models.generate_content(**kwargs)
+        except errors.ClientError as exc:
+            if not wait_for_retry(exc, attempt):
+                raise
+            attempt += 1
 
 
 class GeminiBrain:
@@ -91,7 +153,8 @@ class GeminiBrain:
             status="sucht im Web",
         )
         def web_search(query: str) -> dict:
-            response = self.client.models.generate_content(
+            response = generate_with_retry(
+                self.client,
                 model=self.model,
                 contents=query,
                 config=types.GenerateContentConfig(
@@ -137,7 +200,21 @@ class GeminiBrain:
             try:
                 for _round in range(MAX_TOOL_ROUNDS):
                     on_status("denkt nach")
-                    parts, finish, blocked = self._stream_turn(on_text, on_status, answer_parts)
+                    attempt = 0
+                    while True:
+                        streamed_before = len(answer_parts)
+                        try:
+                            parts, finish, blocked = self._stream_turn(on_text, on_status, answer_parts)
+                            break
+                        except errors.ClientError as exc:
+                            # Minutenlimit: kurz warten und neu versuchen – aber nur,
+                            # solange noch kein Text dieser Runde ausgegeben wurde.
+                            if len(answer_parts) != streamed_before or not is_rate_limit(exc):
+                                raise
+                            on_status("wartet auf Gemini-Limit")
+                            if not wait_for_retry(exc, attempt):
+                                raise
+                            attempt += 1
 
                     if blocked:
                         # Gespräch auf den Stand vor der Anfrage zurücksetzen
@@ -251,8 +328,16 @@ def friendly_error(exc: BaseException) -> str:
         if exc.code == 404:
             return "Gemini-Modell nicht gefunden – prüfe 'gemini.model' in config.yaml (python -m astra --models)."
         if exc.code == 429:
-            return ("Gemini-Limit erreicht (zu viele Anfragen oder Kontingent aufgebraucht). "
-                    "Kurz warten oder Kontingent im Google AI Studio prüfen.")
+            info = quota_info(exc)
+            modell = f" für {info['model']}" if info["model"] else ""
+            grenze = f" ({info['limit']} Anfragen)" if info["limit"] else ""
+            if info["daily"]:
+                return (f"Gemini-Tageslimit{modell} aufgebraucht{grenze}. Es setzt sich um 9 Uhr "
+                        "morgens (deutsche Zeit) zurück. Bis dahin hilft ein anderes Modell in "
+                        "config.yaml (jedes Modell hat ein eigenes Limit) oder Abrechnung im "
+                        "Google AI Studio aktivieren.")
+            return (f"Gemini-Minutenlimit{modell} erreicht{grenze}. Kurz warten und erneut "
+                    "versuchen. Bei Recherchen hilft research.parallel: 1 in config.yaml.")
         return f"Ungültige Anfrage an Gemini: {exc.message}"
     if isinstance(exc, errors.ServerError):
         return f"Gemini-Server meldet Fehler {exc.code}. Bitte später erneut versuchen."

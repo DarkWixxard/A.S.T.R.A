@@ -54,8 +54,8 @@ DEFAULTS: dict[str, Any] = {
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {
         "model": "",
-        "unterthemen": 5,
-        "parallel": 2,
+        "unterthemen": 4,
+        "parallel": 1,
         "bilder": True,
         "bilder_anzahl": 3,
         "videos": True,

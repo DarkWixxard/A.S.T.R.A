@@ -452,3 +452,48 @@ def test_comfort_notes():
     assert any("ideal" in n for n in comfort_notes({"temperatur_c": 21, "luftfeuchte_prozent": 50}))
     assert any("warm" in n for n in comfort_notes({"temperatur_c": 27, "luftfeuchte_prozent": 70}))
     assert comfort_notes(None) == []
+
+
+# ------------------------------------------------------------------ Gemini-Limits
+def _quota_error(quota_id: str, delay: str = "2s"):
+    from google.genai import errors
+    return errors.ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota", "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+            {"quotaId": quota_id, "quotaValue": "20", "quotaDimensions": {"model": "gemini-x-flash"}}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay},
+    ]}})
+
+
+def test_quota_info_and_messages():
+    from astra.brain_gemini import friendly_error, quota_info
+    daily = _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+    minute = _quota_error("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")
+    assert quota_info(daily)["daily"] and quota_info(daily)["model"] == "gemini-x-flash"
+    assert not quota_info(minute)["daily"] and quota_info(minute)["retry"] == 2.0
+    assert "Tageslimit" in friendly_error(daily)
+    assert "Minutenlimit" in friendly_error(minute)
+
+
+def test_generate_with_retry(monkeypatch):
+    from astra import brain_gemini
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    calls = []
+
+    def fake(**_kw):
+        calls.append(1)
+        if len(calls) < 3:
+            raise _quota_error("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")
+        return "ok"
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
+    assert brain_gemini.generate_with_retry(client, model="m") == "ok"
+    assert len(calls) == 3
+
+    calls.clear()
+    def daily(**_kw):
+        calls.append(1)
+        raise _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=daily))
+    with pytest.raises(Exception):
+        brain_gemini.generate_with_retry(client, model="m")
+    assert len(calls) == 1   # Tageslimit: kein sinnloses Warten
