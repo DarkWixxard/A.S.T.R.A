@@ -83,6 +83,31 @@ Regeln:
   Schätzungen der Quellen als solche kennzeichnen.
 - Sprache: Deutsch. Kurz und dicht, wie auf einem Lagebildschirm."""
 
+SPAR_PROMPT = """Recherchiere mit der Google-Suche das Thema "{thema}" für ein Dashboard.
+Heute ist der {heute}. Decke in EINER Antwort mehrere Blickwinkel ab (aktueller Stand,
+Zahlen/Marktdaten, wichtigste Akteure oder Produkte, Trends, Ausblick – je nach Thema).
+
+Antworte AUSSCHLIESSLICH mit einem JSON-Objekt (kein Text davor oder danach) in dieser Form:
+{{"titel": "KURZER TITEL",
+  "bloecke": [
+    {{"art": "text", "label": "KURZES STICHWORT", "titel": "Überschrift", "text": "2–4 Sätze mit konkreten Fakten"}},
+    {{"art": "zahl", "label": "KURZES STICHWORT", "titel": "Was die Zahl bedeutet", "wert": "≈20 Mio.", "text": "1–2 Sätze Kontext und Quelle"}},
+    {{"art": "diagramm", "label": "KURZES STICHWORT", "titel": "Diagrammtitel", "labels": ["A", "B", "C"], "werte": [12.5, 8, 3], "einheit": "Mio. Stück", "text": "1 Satz: was gezeigt wird und woher die Zahlen stammen"}}
+  ],
+  "bildsuche": ["english search term", "..."],
+  "videosuche": ["Suchbegriff", "..."],
+  "fazit": "2–3 natürlich gesprochene Sätze als Zusammenfassung (wird vorgelesen: keine Listen, kein Markdown)"}}
+
+Regeln:
+- "titel": sehr kurz, GROSSBUCHSTABEN, max. 4 Wörter.
+- {anzahl} bis {max_bloecke} Blöcke, davon mindestens {anzahl} "text"-Blöcke zu verschiedenen Blickwinkeln.
+- "zahl" nur für wirklich aussagekräftige Kennzahlen aus den Suchergebnissen.
+- "diagramm" nur, wenn du mindestens 3 vergleichbare Zahlen mit derselben Einheit gefunden hast.
+- Nur Zahlen verwenden, die in den Suchergebnissen stehen – nichts schätzen oder erfinden.
+- "bildsuche": {bilder} kurze ENGLISCHE Suchbegriffe für passende Fotos (konkrete Dinge,
+  Produkte, Orte – keine abstrakten Begriffe). "videosuche": {videos} kurze Suchbegriffe für YouTube.
+- Sprache: Deutsch (außer bildsuche). Kurz und dicht, wie auf einem Lagebildschirm."""
+
 SUMMARY_PROMPT = """Hier sind die Ergebnisse einer Recherche zum Thema "{thema}":
 
 {inhalt}
@@ -270,9 +295,16 @@ class ResearchManager:
         return self.config.section("research")
 
     @property
+    def models(self) -> list[str]:
+        """Recherche-Modell, dann Chat-Modell, dann die Reservemodelle."""
+        from .gemini_models import model_chain
+        gemini = self.config.section("gemini")
+        first = self.settings.get("model") or gemini.get("model") or "gemini-flash-latest"
+        return model_chain(first, [gemini.get("model", ""), *(gemini.get("reserve_modelle") or [])])
+
+    @property
     def model(self) -> str:
-        return (self.settings.get("model") or self.config.section("gemini").get("model")
-                or "gemini-flash-latest")
+        return self.models[0]
 
     @property
     def client(self) -> Any:
@@ -347,6 +379,7 @@ class ResearchManager:
 
     # ------------------------------------------------------------ Ablauf
     def _status(self, job: dict[str, Any], text: str, progress: float) -> None:
+        job["_fortschritt"] = progress
         self.emit({"type": "research_status", "id": job["id"], "text": text,
                    "fortschritt": round(max(0.0, min(progress, 1.0)), 3),
                    "quellen": len(job["quellen"]), "bloecke": len(job["bloecke"])})
@@ -365,6 +398,9 @@ class ResearchManager:
         self.emit({"type": "research_start", "id": job["id"], "thema": job["thema"], "titel": job["titel"]})
         try:
             self._status(job, "Starte Recherche-Agent", 0.02)
+            if str(self.settings.get("modus", "spar")).lower().startswith("spar"):
+                self._run_spar(job)
+                return
             plan = self._plan(job)
             job["titel"] = _clip(plan.get("titel") or job["titel"], 40).upper()
             self.emit({"type": "research_start", "id": job["id"], "thema": job["thema"], "titel": job["titel"]})
@@ -430,6 +466,73 @@ class ResearchManager:
             self._save(job)
             self.emit({"type": "research_error", "id": job["id"], "text": _friendly(exc)})
 
+    def _run_spar(self, job: dict[str, Any]) -> None:
+        """Spar-Modus: EINE Gemini-Anfrage mit Google-Suche liefert Titel, alle
+        Blöcke, Suchbegriffe für Medien und das Fazit. Schont das Gratis-Limit."""
+        from google.genai import types
+
+        anzahl = max(2, int(self.settings.get("unterthemen", 4)))
+        self._status(job, "Recherchiere (Spar-Modus, eine Anfrage)", 0.1)
+        response = self._generate(
+            job,
+            contents=SPAR_PROMPT.format(
+                thema=job["thema"], heute=_now_text(), anzahl=anzahl, max_bloecke=anzahl + 4,
+                bilder=int(self.settings.get("bilder_anzahl", 3)),
+                videos=int(self.settings.get("videos_anzahl", 2)),
+            ),
+            config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]),
+        )
+        sources = _grounding_sources(response)
+        text = response.text or ""
+        try:
+            data = parse_json_text(text)
+        except (json.JSONDecodeError, ValueError):
+            data = None
+        if not isinstance(data, dict):
+            # Kein JSON -> Antwort als einfache Textkarte zeigen
+            data = {"bloecke": [{"art": "text", "titel": job["thema"], "text": text}]}
+
+        if data.get("titel"):
+            job["titel"] = _clip(data["titel"], 40).upper()
+            self.emit({"type": "research_start", "id": job["id"], "thema": job["thema"], "titel": job["titel"]})
+        self._add_sources(job, sources)
+        for raw in (data.get("bloecke") or [])[: anzahl + 4]:
+            block = normalize_block(raw)
+            if block:
+                block["quellen"] = sources[:4]
+                self._add_block(job, block)
+        self._status(job, "Ergebnisse ausgewertet", 0.6)
+
+        media_terms = self._media_jobs(data)
+        for n, (kind, term) in enumerate(media_terms, 1):
+            if self._cancel.is_set():
+                break
+            self._status(job, f"Suche {'Videos' if kind == 'video' else 'Bilder'}: {term}",
+                         0.6 + 0.3 * n / max(1, len(media_terms)))
+            try:
+                if kind == "video":
+                    found = self._video_search(term, os.environ["YOUTUBE_API_KEY"], 1)
+                else:
+                    found = self._image_search(term, 1)
+            except Exception as exc:  # Medien sind nur Beiwerk
+                print(f"[Recherche] Mediensuche fehlgeschlagen ({term}): {exc}")
+                continue
+            for block in found:
+                self._add_block(job, block)
+
+        if self._cancel.is_set():
+            job["status"] = "abgebrochen"
+            job["fazit"] = "Die Recherche wurde abgebrochen."
+        else:
+            fazit = data.get("fazit")
+            job["fazit"] = (fazit.strip() if isinstance(fazit, str) and fazit.strip()
+                            else "Die Recherche ist fertig.")
+            job["status"] = "fertig"
+        self._save(job)
+        self.emit({"type": "research_done", "id": job["id"], "fazit": job["fazit"],
+                   "quellen": len(job["quellen"]), "bloecke": len(job["bloecke"]),
+                   "status": job["status"]})
+
     # --------------------------------------------------------- Einzelschritte
     def _media_jobs(self, plan: dict[str, Any]) -> list[tuple[str, str]]:
         jobs: list[tuple[str, str]] = []
@@ -451,7 +554,7 @@ class ResearchManager:
             videos=int(self.settings.get("videos_anzahl", 2)),
         )
         response = self._generate(
-            model=self.model, contents=prompt,
+            job, contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json", response_json_schema=PLAN_SCHEMA),
         )
@@ -460,19 +563,26 @@ class ResearchManager:
             raise ValueError("Der Rechercheplan hat ein unerwartetes Format.")
         return plan
 
-    def _generate(self, **kwargs: Any) -> Any:
-        """Gemini-Anfrage; bei Minutenlimits wird automatisch gewartet und neu versucht."""
+    def _generate(self, job: dict[str, Any] | None = None, **kwargs: Any) -> Any:
+        """Gemini-Anfrage. Bei Minutenlimits wird gewartet, bei vollem Tageslimit
+        automatisch auf ein Reservemodell gewechselt."""
+        kwargs.pop("model", None)
         try:
-            from .brain_gemini import generate_with_retry
+            from .brain_gemini import generate_with_fallback
         except ImportError:  # pragma: no cover
-            return self.client.models.generate_content(**kwargs)
-        return generate_with_retry(self.client, **kwargs)
+            return self.client.models.generate_content(model=self.model, **kwargs)
+
+        def switched(model: str) -> None:
+            if job is not None:
+                self._status(job, f"Limit voll – wechsle zu {model}", job.get("_fortschritt", 0.1))
+
+        return generate_with_fallback(self.client, self.models, on_switch=switched, **kwargs)
 
     def _search(self, job: dict[str, Any], question: str) -> tuple[list[dict], list[dict]]:
         from google.genai import types
 
         response = self._generate(
-            model=self.model,
+            job,
             contents=SEARCH_PROMPT.format(frage=question, thema=job["thema"], heute=_now_text()),
             config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]),
         )
@@ -496,7 +606,7 @@ class ResearchManager:
         if not lines:
             return "Ich habe dazu leider keine verwertbaren Ergebnisse gefunden."
         response = self._generate(
-            model=self.model,
+            job,
             contents=SUMMARY_PROMPT.format(thema=job["thema"], inhalt="\n".join(lines)[:12000]),
         )
         return (response.text or "").strip() or "Die Recherche ist fertig."

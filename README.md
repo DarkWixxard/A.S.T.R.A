@@ -256,7 +256,12 @@ live, was erkannt wurde.
 **Videos:** Dafür brauchst du einen kostenlosen Schlüssel für die *YouTube Data API v3*. Trag
 ihn als `YOUTUBE_API_KEY` in die `.env` ein. Ohne Schlüssel gibt es nur Bilder.
 **Einstellungen** (Anzahl der Unterfragen, Bilder, Videos, parallele Suchen) findest du in
-`config.yaml` unter `research`. Bekommst du „Limit erreicht“-Fehler, stell `parallel: 1` ein.
+`config.yaml` unter `research`. Standard ist der **Spar-Modus** (`modus: "spar"`): eine einzige
+Gemini-Anfrage pro Recherche, das schont das Gratis-Limit. Mit `modus: "gruendlich"` bekommt jedes
+Unterthema eine eigene Suche (ausführlicher, braucht aber mehr Anfragen).
+
+**Gratis-Limit voll?** Unter `gemini.reserve_modelle` stehen Reservemodelle. Ist das Tageslimit
+eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes Modell hat ein eigenes Limit.
 
 Eigene Werkzeuge hinzufügen? → [docs/ERWEITERN.md](docs/ERWEITERN.md)
 

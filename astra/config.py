@@ -22,6 +22,7 @@ DEFAULTS: dict[str, Any] = {
     "provider": "gemini",
     "gemini": {
         "model": "gemini-flash-latest",
+        "reserve_modelle": [],
         "max_output_tokens": 8192,
         "web_search": True,
     },
@@ -54,6 +55,7 @@ DEFAULTS: dict[str, Any] = {
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {
         "model": "",
+        "modus": "spar",
         "unterthemen": 4,
         "parallel": 1,
         "bilder": True,

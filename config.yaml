@@ -25,7 +25,17 @@ gemini:
   # "gemini-flash-latest" zeigt immer auf das aktuelle, günstige Flash-Modell.
   # Alle verfügbaren Modelle anzeigen:  python -m astra --models
   # Beispiele: "gemini-flash-lite-latest" (noch günstiger), "gemini-pro-latest" (klüger, teurer)
-  model: "gemini-flash-latest"
+  model: "gemini-3.8-flash"
+  # Reservemodelle: Ist das Tageslimit eines Modells aufgebraucht, nimmt ASTRA
+  # automatisch das nächste. Jedes Modell hat ein EIGENES Gratis-Limit.
+  # Nur Namen aus "python -m astra --models" eintragen. Leer lassen = keine Reserve.
+  reserve_modelle:
+    - "gemini-3.8-flash"
+    - "gemini-3.5-flash"
+    - "gemini-2.5-flash"
+    - "gemini-3.5-flash-lite"
+    - "gemini-3.1-flash-lite"
+    - "gemini-2.5-flash-lite"
   max_output_tokens: 8192
   # Websuche über Google (aktuelle Nachrichten, Preise, …)
   web_search: true
@@ -103,12 +113,14 @@ web:
 #  Dashboard mit Textkarten, Kennzahlen, Diagrammen, Bildern, Videos
 # ------------------------------------------------------------
 research:
+  # "spar"       = EINE Gemini-Anfrage pro Recherche (schont das Gratis-Limit, Standard)
+  # "gruendlich" = eigene Suche pro Unterthema (ausführlicher, braucht unterthemen + 3 Anfragen)
+  modus: "spar"
   # Leer = dasselbe Modell wie oben bei gemini.model.
   # Jedes Modell hat ein EIGENES Gratis-Limit. Ein anderes Modell hier (z. B. ein
   # "flash-lite") schont das Limit des Chat-Modells. Liste: python -m astra --models
   model: ""
-  # Wie viele Unterfragen der Agent recherchiert (mehr = gründlicher, dauert länger).
-  # Eine Recherche braucht etwa unterthemen + 3 Gemini-Anfragen.
+  # Wie viele Blickwinkel/Unterfragen der Agent recherchiert (mehr = gründlicher).
   unterthemen: 4
   # Wie viele Suchen gleichzeitig laufen. 1 = langsamer, aber schont das Minutenlimit.
   parallel: 1
