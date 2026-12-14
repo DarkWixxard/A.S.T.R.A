@@ -61,6 +61,10 @@ body {
 
 .toggle { display: flex; align-items: center; gap: 10px; margin: 8px 0; cursor: pointer; user-select: none; }
 .toggle input { display: none; }
+.select-row { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-size: 0.85em; opacity: 0.9; }
+.select-row select { background: color-mix(in srgb, var(--primary) 10%, transparent); color: inherit; border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  border-radius: 6px; padding: 5px 6px; font: inherit; }
+.select-row select option { background: #111; color: #eee; }
 .toggle span { width: 38px; height: 20px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 15%, transparent);
   border: 1px solid var(--line); position: relative; transition: .25s; flex-shrink: 0; }
 .toggle span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;

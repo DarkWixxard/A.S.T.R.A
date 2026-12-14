@@ -24,7 +24,9 @@ class Listener:
         )
         self.recognizer = sr.Recognizer()
         self.recognizer.dynamic_energy_threshold = True
-        self.recognizer.pause_threshold = 0.8
+        # Wie lange Stille, bis ein Satz als fertig gilt (config.yaml: voice.pause_seconds)
+        self.recognizer.pause_threshold = float(voice.get("pause_seconds", 1.5))
+        self.recognizer.non_speaking_duration = min(0.5, self.recognizer.pause_threshold)
         self.microphone = sr.Microphone()
         self._whisper = None
         if self.engine == "whisper":
