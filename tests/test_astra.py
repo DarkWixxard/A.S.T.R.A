@@ -358,3 +358,97 @@ def test_research_tools_registered(config, memory):
     assert registry.get("stop_research") is not None
     out, is_error = registry.execute("stop_research", {})
     assert not is_error and "keine Recherche" in out
+
+
+# ------------------------------------------------------------------ Schreibtischsensor
+import json as _json  # noqa: E402
+import threading as _threading  # noqa: E402
+from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: E402
+
+from astra.tools.desk_sensor import comfort_notes  # noqa: E402
+
+
+class FakeEsp32(BaseHTTPRequestHandler):
+    """Antwortet wie firmware/schreibtisch_sensor."""
+    state = {"aktiv": False}
+
+    def do_GET(self):  # noqa: N802
+        if self.headers.get("X-Token") != "geheim":
+            return self._send(401, {"ok": False, "fehler": "Falsches oder fehlendes Token"})
+        messung = {"temperatur_c": 22.4, "luftfeuchte_prozent": 28.0, "luftdruck_hpa": 1013.2, "alter_sekunden": 0}
+        if self.path == "/messen":
+            return self._send(200, {"ok": True, "messung": messung})
+        if self.path == "/start":
+            self.state["aktiv"] = True
+            return self._send(200, {"ok": True, "aktiv": True, "messung": messung})
+        if self.path == "/stop":
+            self.state["aktiv"] = False
+            return self._send(200, {"ok": True, "aktiv": False})
+        if self.path == "/status":
+            return self._send(200, {"ok": True, "aktiv": self.state["aktiv"], "letzte_messung": messung})
+        return self._send(404, {"ok": False, "fehler": "Unbekannte Adresse"})
+
+    def _send(self, code, data):
+        body = _json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def esp32():
+    server = HTTPServer(("127.0.0.1", 0), FakeEsp32)
+    _threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+
+
+def _sensor_registry(config, memory, url, monkeypatch, token="geheim"):
+    monkeypatch.setenv("ESP32_TOKEN", token)
+    config.data["schreibtisch"]["url"] = url
+    return build_registry(config, memory, notify=lambda _t: None)
+
+
+def test_desk_sensor_actions(config, memory, esp32, monkeypatch):
+    registry = _sensor_registry(config, memory, esp32, monkeypatch)
+    out, is_error = registry.execute("desk_sensor", {"action": "messen"})
+    data = _json.loads(out)
+    assert not is_error and data["messung"]["temperatur_c"] == 22.4
+    assert any("trocken" in n for n in data["einordnung"])
+
+    out, _ = registry.execute("desk_sensor", {"action": "start"})
+    assert _json.loads(out)["aktiv"] is True
+    out, _ = registry.execute("desk_sensor", {"action": "status"})
+    assert _json.loads(out)["aktiv"] is True and _json.loads(out)["einordnung"]
+    out, _ = registry.execute("desk_sensor", {"action": "stop"})
+    assert _json.loads(out)["aktiv"] is False
+
+    assert registry.validate("desk_sensor", {"action": "explodieren"})
+
+
+def test_desk_sensor_wrong_token(config, memory, esp32, monkeypatch):
+    registry = _sensor_registry(config, memory, esp32, monkeypatch, token="falsch")
+    out, is_error = registry.execute("desk_sensor", {"action": "messen"})
+    assert is_error and "ESP32_TOKEN" in out
+
+
+def test_desk_sensor_offline(config, memory, monkeypatch):
+    registry = _sensor_registry(config, memory, "http://127.0.0.1:9", monkeypatch)
+    out, is_error = registry.execute("desk_sensor", {"action": "messen"})
+    assert is_error and "antwortet nicht" in out
+
+
+def test_desk_sensor_can_be_disabled(config, memory):
+    config.data["schreibtisch"]["aktiv"] = False
+    assert build_registry(config, memory, notify=lambda _t: None).get("desk_sensor") is None
+
+
+def test_comfort_notes():
+    assert any("ideal" in n for n in comfort_notes({"temperatur_c": 21, "luftfeuchte_prozent": 50}))
+    assert any("warm" in n for n in comfort_notes({"temperatur_c": 27, "luftfeuchte_prozent": 70}))
+    assert comfort_notes(None) == []

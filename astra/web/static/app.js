@@ -3,7 +3,7 @@
    - WebSocket-Verbindung zum Python-Server
    - Spracheingabe (Web Speech API, am besten in Chrome/Edge)
    - Sprachausgabe (speechSynthesis des Browsers)
-   - Farbthemen
+   - Farbthema (aus config.yaml)
    ========================================================= */
 
 const $ = (id) => document.getElementById(id);
@@ -58,27 +58,12 @@ function toast(text, ms = 6000) {
 }
 
 /* ------------------------------------------------------------ Themen */
-async function setupThemes(defaultTheme) {
-  let themes = [];
-  try { themes = await (await fetch("/static/themes.json")).json(); } catch { /* egal */ }
-  const saved = localStorage.getItem("astra-theme") || defaultTheme || "cyan";
-  const box = $("themes");
-  const apply = (name) => {
-    document.documentElement.dataset.theme = name;
-    localStorage.setItem("astra-theme", name);
-    [...box.children].forEach((b) => b.classList.toggle("active", b.dataset.name === name));
-    document.querySelector("link[rel=icon]").href = `/assets/icon/astra-icon-${name}.svg`;
-  };
-  themes.forEach((t) => {
-    const b = document.createElement("button");
-    b.dataset.name = t.name;
-    b.title = t.label;
-    b.style.setProperty("--c1", t.primary);
-    b.style.setProperty("--c2", t.secondary);
-    b.onclick = () => apply(t.name);
-    box.appendChild(b);
-  });
-  apply(saved);
+/* Farbthema kommt ausschließlich aus config.yaml -> web.theme */
+function applyTheme(name) {
+  name = name || "violett";
+  document.documentElement.dataset.theme = name;
+  localStorage.removeItem("astra-theme");   // alte Auswahl aus dem Browser verwerfen
+  document.querySelector("link[rel=icon]").href = `/assets/icon/astra-icon-${name}.svg`;
 }
 
 /* ------------------------------------------------------------ Uhr */
@@ -608,11 +593,11 @@ async function init() {
     $("sys-core").textContent = cfg.provider || "–";
     $("wake-word").textContent = state.wakeWord[0].toUpperCase() + state.wakeWord.slice(1);
     $("brand-name").textContent = state.name.split("").join(".").replace(/\.\./g, ".");
-    await setupThemes(cfg.theme);
+    applyTheme(cfg.theme);
     const greet = cfg.user_name ? `Willkommen zurück, ${cfg.user_name}.` : "Systeme online.";
     addMsg("system", `${greet} Schreib mir oder klick auf den Kern, um zu sprechen.`);
   } catch {
-    await setupThemes("cyan");
+    applyTheme("violett");
   }
 
   tick(); setInterval(tick, 1000);

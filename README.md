@@ -89,8 +89,8 @@ Jede Grafik gibt es in **7 Farben** – als **SVG** (beliebig skalierbar) und **
 | `assets/vorschau/` | Farbübersicht (PNG + HTML) |
 | `assets/fonts/` | Die verwendeten Schriften (frei nutzbar, siehe `LIZENZEN.md`) |
 
-**Farbe im HUD wechseln:** oben rechts auf einen der farbigen Punkte klicken (wird gespeichert),
-oder dauerhaft in `config.yaml` → `web.theme`.
+**Farbe des HUD wechseln:** in `config.yaml` bei `web.theme` eintragen (Standard: `violett`)
+und die Seite neu laden.
 
 ---
 
@@ -162,7 +162,7 @@ Mit Startskript: `start.bat` / `./start.sh` (Web), `… voice`, `… text`.
 - **Sprechen**: auf den Kern oder das Mikrofon klicken, oder **Leertaste** drücken.
 - **Aktivierungswort**: Schalter „Aktivierungswort“ an → ASTRA hört dauerhaft zu und reagiert
   auf „**Astra**, …“. Nach einer Antwort kannst du ~8 Sekunden ohne Aktivierungswort weiterreden.
-- **Vorlesen** an/aus, **Neues Gespräch**, **Farbthema** oben rechts.
+- **Vorlesen** an/aus, **Neues Gespräch**. Das Farbthema stellst du in `config.yaml` ein.
 
 ### Sprachmodus (Terminal)
 ```bash
@@ -212,6 +212,23 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `remember` / `recall` / `forget` | Langzeitgedächtnis | – |
 | `web_search` | Websuche über Google | – |
 | `start_research` / `stop_research` | Recherche-Agent mit Live-Dashboard im HUD (siehe unten) | – |
+| `desk_sensor` | Schreibtischsensor (ESP32 + BME280): messen, starten, stoppen, Status | – |
+
+### Schreibtischsensor (ESP32 + BME280)
+
+Die Firmware und die Bauanleitung liegen in [`firmware/schreibtisch_sensor`](firmware/schreibtisch_sensor/README.md).
+So verbindest du den Sensor mit ASTRA:
+
+1. In der `.env` eintragen: `ESP32_TOKEN=…`. Es muss dasselbe Token sein wie `API_TOKEN` in `secrets.h`.
+2. In `config.yaml` bei `schreibtisch.url` die Adresse prüfen. Standard ist `http://schreibtisch.local`,
+   alternativ die IP-Adresse des ESP32.
+3. ASTRA neu starten und fragen:
+   - *„Astra, wie warm ist es an meinem Schreibtisch?“*
+   - *„Astra, ist die Luft zu trocken?“*
+   - *„Astra, mach den Schreibtischsensor an“* (startet das regelmäßige Messen)
+   - *„Astra, schalte den Sensor aus“*
+
+Hast du keinen Sensor, stell `schreibtisch.aktiv: false` ein.
 
 ### Recherche-Agent mit Dashboard
 
