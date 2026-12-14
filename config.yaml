@@ -103,12 +103,15 @@ web:
 #  Dashboard mit Textkarten, Kennzahlen, Diagrammen, Bildern, Videos
 # ------------------------------------------------------------
 research:
-  # Leer = dasselbe Modell wie oben bei gemini.model
+  # Leer = dasselbe Modell wie oben bei gemini.model.
+  # Jedes Modell hat ein EIGENES Gratis-Limit. Ein anderes Modell hier (z. B. ein
+  # "flash-lite") schont das Limit des Chat-Modells. Liste: python -m astra --models
   model: ""
-  # Wie viele Unterfragen der Agent recherchiert (mehr = gründlicher, dauert länger)
-  unterthemen: 5
-  # Wie viele Suchen gleichzeitig laufen (bei "Limit erreicht"-Fehlern auf 1 stellen)
-  parallel: 2
+  # Wie viele Unterfragen der Agent recherchiert (mehr = gründlicher, dauert länger).
+  # Eine Recherche braucht etwa unterthemen + 3 Gemini-Anfragen.
+  unterthemen: 4
+  # Wie viele Suchen gleichzeitig laufen. 1 = langsamer, aber schont das Minutenlimit.
+  parallel: 1
   # Fotos von Wikimedia Commons (frei, kein Schlüssel nötig)
   bilder: true
   bilder_anzahl: 3

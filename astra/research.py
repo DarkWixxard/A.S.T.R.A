@@ -450,7 +450,7 @@ class ResearchManager:
             bilder=int(self.settings.get("bilder_anzahl", 3)),
             videos=int(self.settings.get("videos_anzahl", 2)),
         )
-        response = self.client.models.generate_content(
+        response = self._generate(
             model=self.model, contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json", response_json_schema=PLAN_SCHEMA),
@@ -460,10 +460,18 @@ class ResearchManager:
             raise ValueError("Der Rechercheplan hat ein unerwartetes Format.")
         return plan
 
+    def _generate(self, **kwargs: Any) -> Any:
+        """Gemini-Anfrage; bei Minutenlimits wird automatisch gewartet und neu versucht."""
+        try:
+            from .brain_gemini import generate_with_retry
+        except ImportError:  # pragma: no cover
+            return self.client.models.generate_content(**kwargs)
+        return generate_with_retry(self.client, **kwargs)
+
     def _search(self, job: dict[str, Any], question: str) -> tuple[list[dict], list[dict]]:
         from google.genai import types
 
-        response = self.client.models.generate_content(
+        response = self._generate(
             model=self.model,
             contents=SEARCH_PROMPT.format(frage=question, thema=job["thema"], heute=_now_text()),
             config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]),
@@ -487,7 +495,7 @@ class ResearchManager:
                 lines.append(f"- {b['titel']}{extra}: {b['text']}")
         if not lines:
             return "Ich habe dazu leider keine verwertbaren Ergebnisse gefunden."
-        response = self.client.models.generate_content(
+        response = self._generate(
             model=self.model,
             contents=SUMMARY_PROMPT.format(thema=job["thema"], inhalt="\n".join(lines)[:12000]),
         )
