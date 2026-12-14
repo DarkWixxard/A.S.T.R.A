@@ -53,6 +53,15 @@ voice:
   tts_engine: "edge"
   edge_voice: "de-DE-SeraphinaMultilingualNeural"   # Alternativen: de-DE-KatjaNeural, de-DE-ConradNeural, de-DE-FlorianMultilingualNeural
   edge_rate: "+5%"
+  # Wie viele Sekunden Stille, bis dein Satz als fertig gilt (HUD + Sprachmodus).
+  # Schickt ASTRA zu früh ab? Höher stellen (z. B. 2). Wartet es zu lange? Niedriger (z. B. 1).
+  pause_seconds: 1.5
+  # --- Stimme im Web-HUD (Browser-Stimmen) ---
+  # Teil des Namens, z. B. "Katja", "Conrad", "Seraphina", "Florian". Leer = automatisch.
+  # Einfacher: im HUD links unter "Optionen -> Stimme" auswählen (wird im Browser gemerkt).
+  web_voice: ""
+  web_rate: 1.05                  # Sprechtempo: 0.5 (langsam) – 2.0 (schnell)
+  web_pitch: 1.0                  # Tonhöhe:     0.5 (tief)    – 1.5 (hoch)
   # Aktivierungswort – ASTRA reagiert nur, wenn der Satz dieses Wort enthält
   wake_word: "astra"
   # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
