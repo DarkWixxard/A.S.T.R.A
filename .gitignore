@@ -16,3 +16,6 @@ venv/
 # System
 .DS_Store
 Thumbs.db
+
+# ESP32-Zugangsdaten
+firmware/**/secrets.h
