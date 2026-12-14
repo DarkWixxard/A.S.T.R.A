@@ -89,8 +89,8 @@ Jede Grafik gibt es in **7 Farben** – als **SVG** (beliebig skalierbar) und **
 | `assets/vorschau/` | Farbübersicht (PNG + HTML) |
 | `assets/fonts/` | Die verwendeten Schriften (frei nutzbar, siehe `LIZENZEN.md`) |
 
-**Farbe im HUD wechseln:** oben rechts auf einen der farbigen Punkte klicken (wird gespeichert),
-oder dauerhaft in `config.yaml` → `web.theme`.
+**Farbe des HUD wechseln:** in `config.yaml` bei `web.theme` eintragen (Standard: `violett`)
+und die Seite neu laden.
 
 ---
 
@@ -162,7 +162,7 @@ Mit Startskript: `start.bat` / `./start.sh` (Web), `… voice`, `… text`.
 - **Sprechen**: auf den Kern oder das Mikrofon klicken, oder **Leertaste** drücken.
 - **Aktivierungswort**: Schalter „Aktivierungswort“ an → ASTRA hört dauerhaft zu und reagiert
   auf „**Astra**, …“. Nach einer Antwort kannst du ~8 Sekunden ohne Aktivierungswort weiterreden.
-- **Vorlesen** an/aus, **Neues Gespräch**, **Farbthema** oben rechts.
+- **Vorlesen** an/aus, **Neues Gespräch**. Das Farbthema stellst du in `config.yaml` ein.
 
 ### Sprachmodus (Terminal)
 ```bash

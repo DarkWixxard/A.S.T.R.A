@@ -50,7 +50,7 @@ DEFAULTS: dict[str, Any] = {
         "default_location": "Berlin",
     },
     "memory": {"path": "data/memory.json"},
-    "web": {"host": "127.0.0.1", "port": 8765, "theme": "cyan"},
+    "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett"},
     "research": {
         "model": "",
         "unterthemen": 5,

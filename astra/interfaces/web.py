@@ -88,7 +88,7 @@ def create_app(
         return JSONResponse({
             "name": config.assistant.get("name", "ASTRA"),
             "user_name": config.assistant.get("user_name", ""),
-            "theme": config.web.get("theme", "cyan"),
+            "theme": config.web.get("theme", "violett"),
             "language": config.assistant.get("language", "de"),
             "wake_word": config.voice.get("wake_word", "astra"),
             "provider": provider_of(config).capitalize(),

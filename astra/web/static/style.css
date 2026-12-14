@@ -44,14 +44,6 @@ body {
 .clock { display: flex; flex-direction: column; align-items: flex-end; font-family: var(--font-title); }
 #clock-time { font-size: 24px; color: var(--primary); letter-spacing: 3px; }
 #clock-date { font-size: 11px; color: var(--muted); letter-spacing: 2px; }
-.themes { display: flex; gap: 8px; }
-.themes button {
-  width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0;
-  background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 0 8px var(--c1);
-  transition: transform .2s;
-}
-.themes button:hover { transform: scale(1.2); }
-.themes button.active { border-color: #fff; }
 
 /* ---------------------------------------------------------- Layout */
 .layout { flex: 1; display: grid; grid-template-columns: 280px 1fr 420px; gap: 24px;

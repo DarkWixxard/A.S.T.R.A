@@ -77,7 +77,7 @@ web:
   host: "127.0.0.1"      # nur lokal erreichbar – bewusst so lassen!
   port: 8765
   # Farbthema des HUD: cyan | gold | violett | rot | smaragd | eis | magenta
-  theme: "cyan"
+  theme: "violett"
 
 # ------------------------------------------------------------
 #  Recherche-Agent ("Astra, recherchiere …") – baut im HUD ein
