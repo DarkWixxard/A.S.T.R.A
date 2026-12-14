@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/png/astra-banner-cyan.png" alt="A.S.T.R.A Banner" width="100%">
+  <img src="assets/png/astra-banner-violett.png" alt="A.S.T.R.A Banner" width="100%">
 </p>
 
 <h1 align="center">A.S.T.R.A</h1>
@@ -50,8 +50,8 @@ starten, Dateien, Timer, Gedächtnis) passiert lokal bei dir.
 ## Vorschau
 
 <p align="center">
-  <img src="docs/screenshots/hud-start.png" alt="Web-HUD in Cyan" width="49%">
-  <img src="docs/screenshots/hud-gold.png" alt="Web-HUD in Gold" width="49%">
+  <img src="docs/screenshots/hud-start.png" alt="Web-HUD in Violett" width="49%">
+  <img src="docs/screenshots/hud-recherche.png" alt="Recherche-Dashboard in Violett (Beispieldaten)" width="49%">
 </p>
 
 Der HUD-Kern in der Mitte – leuchtender Ring, weißer Pinsel-Schriftzug, drehende Skalen –
@@ -68,9 +68,9 @@ Jede Grafik gibt es in **7 Farben** – als **SVG** (beliebig skalierbar) und **
 
 | Farbe | Logo | App-Icon | Wallpaper (1920×1080) |
 |---|---|---|---|
-| **cyan** (Klassisch) | <img src="assets/png/astra-logo-cyan-512.png" width="80"> | <img src="assets/png/astra-icon-cyan-512.png" width="60"> | [ansehen](assets/png/astra-wallpaper-cyan-1920x1080.png) |
+| **cyan** | <img src="assets/png/astra-logo-cyan-512.png" width="80"> | <img src="assets/png/astra-icon-cyan-512.png" width="60"> | [ansehen](assets/png/astra-wallpaper-cyan-1920x1080.png) |
 | **gold** | <img src="assets/png/astra-logo-gold-512.png" width="80"> | <img src="assets/png/astra-icon-gold-512.png" width="60"> | [ansehen](assets/png/astra-wallpaper-gold-1920x1080.png) |
-| **violett** | <img src="assets/png/astra-logo-violett-512.png" width="80"> | <img src="assets/png/astra-icon-violett-512.png" width="60"> | [ansehen](assets/png/astra-wallpaper-violett-1920x1080.png) |
+| **violett** (Standard) | <img src="assets/png/astra-logo-violett-512.png" width="80"> | <img src="assets/png/astra-icon-violett-512.png" width="60"> | [ansehen](assets/png/astra-wallpaper-violett-1920x1080.png) |
 | **rot** | <img src="assets/png/astra-logo-rot-512.png" width="80"> | <img src="assets/png/astra-icon-rot-512.png" width="60"> | [ansehen](assets/png/astra-wallpaper-rot-1920x1080.png) |
 | **smaragd** | <img src="assets/png/astra-logo-smaragd-512.png" width="80"> | <img src="assets/png/astra-icon-smaragd-512.png" width="60"> | [ansehen](assets/png/astra-wallpaper-smaragd-1920x1080.png) |
 | **eis** (Silber) | <img src="assets/png/astra-logo-eis-512.png" width="80"> | <img src="assets/png/astra-icon-eis-512.png" width="60"> | [ansehen](assets/png/astra-wallpaper-eis-1920x1080.png) |
@@ -405,5 +405,5 @@ Anleitung dazu: [docs/ERWEITERN.md](docs/ERWEITERN.md)
 
 ---
 
-<p align="center"><img src="assets/png/astra-icon-cyan-512.png" width="72"><br>
+<p align="center"><img src="assets/png/astra-icon-violett-512.png" width="72"><br>
 <sub>A.S.T.R.A – Gehirn: Gemini (oder Claude) · Lizenz: MIT</sub></p>

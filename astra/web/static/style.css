@@ -4,7 +4,7 @@
    ========================================================= */
 
 :root {
-  --primary: #19F0E6; --secondary: #0A8FA8; --accent: #C9FFFB; --bg: #03080B; --bg2: #0A1C22;
+  --primary: #B47CFF; --secondary: #6A35E8; --accent: #EBDDFF; --bg: #07040C; --bg2: #1A0F2E;
   --glow: color-mix(in srgb, var(--primary) 55%, transparent);
   --line: color-mix(in srgb, var(--primary) 28%, transparent);
   --panel: color-mix(in srgb, var(--bg2) 55%, transparent);
