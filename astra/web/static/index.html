@@ -20,6 +20,11 @@
       <span class="brand-sub">Advanced System for Tactical Reasoning &amp; Assistance</span>
     </div>
     <div class="top-right">
+      <nav class="toolbar" id="toolbar">
+        <button class="tb" id="tb-history" title="Frühere Recherchen">Verlauf</button>
+        <button class="tb" id="tb-tidy" title="Dashboard nach Art sortieren" disabled>Aufräumen</button>
+        <button class="tb" id="tb-clear" title="Dashboard aus-/einblenden" disabled>Freie Sicht</button>
+      </nav>
       <div class="clock"><span id="clock-time">--:--</span><span id="clock-date">--</span></div>
       <div class="themes" id="themes" title="Farbthema wählen"></div>
     </div>
@@ -48,6 +53,7 @@
         <button class="chip">Wie geht es meinem Computer?</button>
         <button class="chip">Stell einen Timer auf 5 Minuten für den Tee</button>
         <button class="chip">Was gibt es Neues in der Technik-Welt?</button>
+        <button class="chip">Recherchiere den aktuellen Stand von VR-Brillen</button>
       </div>
     </section>
 
@@ -66,6 +72,33 @@
       </div>
     </section>
   </main>
+
+  <!-- Recherche: Karte (groß in der Mitte, später oben angedockt) + Dashboard -->
+  <section class="board" id="board" hidden>
+    <div class="board-grid" id="board-grid"></div>
+  </section>
+
+  <div class="rcard" id="rcard" hidden>
+    <div class="rc-top"><span class="rc-kind">RECHERCHE // <b id="rc-state">AKTIV</b></span><span id="rc-time">00:00</span></div>
+    <div class="rc-title" id="rc-title">–</div>
+    <div class="rc-status" id="rc-status">Starte Recherche-Agent</div>
+    <div class="rc-bar" id="rc-bar"></div>
+    <div class="rc-counts"><span><b id="rc-blocks">0</b> BLÖCKE</span><span><b id="rc-sources">0</b> QUELLEN</span></div>
+    <div class="rc-foot"><span id="rc-added">GERADE HINZUGEFÜGT</span><span class="hex" id="rc-hex">0x0000</span></div>
+  </div>
+
+  <div class="history-pop" id="history" hidden>
+    <h3>Verlauf</h3>
+    <div id="history-list"></div>
+  </div>
+
+  <div class="voicebar">
+    <div class="meter"><div class="meter-fill" id="meter-fill"></div></div>
+    <span class="db">LVL <b id="lvl">–</b> dB</span>
+    <span class="db">PK <b id="pk">–</b> dB</span>
+    <button class="tb" id="btn-mute" title="Mikrofon stummschalten">Mute</button>
+    <span class="transcript" id="transcript"></span>
+  </div>
 
   <footer class="inputbar">
     <button class="mic" id="btn-mic" title="Sprechen (Leertaste halten)">

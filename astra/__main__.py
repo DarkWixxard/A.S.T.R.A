@@ -57,13 +57,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.web:
         from .interfaces.web import Hub, run_web
+        from .research import ResearchManager
 
         hub = Hub()
+        # Ein gemeinsamer Recherche-Agent für alle offenen HUD-Fenster
+        research = ResearchManager(config, emit=hub.broadcast) if provider == "gemini" else None
 
         def brain_factory() -> AstraBrain:
-            return create_brain(config, build_registry(config, memory, notify=hub.notify), memory)
+            registry = build_registry(config, memory, notify=hub.notify, research=research)
+            return create_brain(config, registry, memory)
 
-        run_web(config, brain_factory, hub)
+        run_web(config, brain_factory, hub, research)
         return 0
 
     if args.voice:

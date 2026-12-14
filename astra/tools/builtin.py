@@ -18,11 +18,14 @@ import urllib.request
 import webbrowser
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from ..config import Config
 from ..memory import Memory
 from .registry import ToolRegistry
+
+if TYPE_CHECKING:
+    from ..research import ResearchManager
 
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -50,8 +53,12 @@ def build_registry(
     config: Config,
     memory: Memory,
     notify: Callable[[str], None] | None = None,
+    research: "ResearchManager | None" = None,
 ) -> ToolRegistry:
-    """Erstellt die Registry mit allen eingebauten Werkzeugen."""
+    """Erstellt die Registry mit allen eingebauten Werkzeugen.
+
+    research: gemeinsamer Recherche-Agent (Web-HUD). Fehlt er, wird einer erstellt,
+    der sein Ergebnis über notify meldet (Terminal- und Sprachmodus)."""
     registry = ToolRegistry()
     tools_cfg = config.tools
     file_root = Path(tools_cfg.get("file_root", "~")).expanduser().resolve()
@@ -355,7 +362,46 @@ def build_registry(
     def forget(fact_id: int) -> str:
         return "Gelöscht." if memory.forget(fact_id) else f"Kein Eintrag mit ID {fact_id}."
 
+    # ---------------------------------------------------------------- Recherche
+    if str(config.data.get("provider", "gemini")).lower() == "gemini":
+        if research is None:
+            from ..research import ResearchManager, text_emitter
+
+            research = ResearchManager(config, emit=text_emitter(notify))
+        _register_research_tools(registry, research)
+
     return registry
+
+
+def _register_research_tools(registry: ToolRegistry, research: "ResearchManager") -> None:
+    @registry.tool(
+        "start_research",
+        "Startet eine ausführliche Recherche zu einem Thema im Hintergrund. Ein Recherche-Agent "
+        "durchsucht das Web und baut im HUD ein Dashboard mit Textkarten, Kennzahlen, Diagrammen, "
+        "Bildern und Videos auf; am Ende wird ein Fazit vorgelesen. Benutze das, wenn der "
+        "Benutzer etwas recherchiert, analysiert, verglichen oder einen Überblick haben möchte – "
+        "für eine kurze Faktenfrage reicht die normale Websuche.",
+        properties={"topic": {"type": "string", "description": "Thema der Recherche, möglichst konkret"}},
+        required=["topic"],
+        status="startet Recherche",
+    )
+    def start_research(topic: str) -> dict:
+        info = research.start(topic)
+        return {
+            "status": "gestartet",
+            "id": info["id"],
+            "hinweis": "Die Recherche läuft jetzt im Hintergrund (etwa eine Minute). Die Ergebnisse "
+                       "erscheinen nach und nach im HUD, das Fazit wird danach automatisch vorgelesen. "
+                       "Sag dem Benutzer nur in einem kurzen Satz, dass du loslegst – nenne noch keine Ergebnisse.",
+        }
+
+    @registry.tool(
+        "stop_research",
+        "Bricht die laufende Recherche ab.",
+        status="stoppt Recherche",
+    )
+    def stop_research() -> str:
+        return "Recherche wird abgebrochen." if research.stop() else "Es läuft gerade keine Recherche."
 
 
 def describe_environment() -> str:

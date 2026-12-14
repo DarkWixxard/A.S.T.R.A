@@ -78,3 +78,23 @@ web:
   port: 8765
   # Farbthema des HUD: cyan | gold | violett | rot | smaragd | eis | magenta
   theme: "cyan"
+
+# ------------------------------------------------------------
+#  Recherche-Agent ("Astra, recherchiere …") – baut im HUD ein
+#  Dashboard mit Textkarten, Kennzahlen, Diagrammen, Bildern, Videos
+# ------------------------------------------------------------
+research:
+  # Leer = dasselbe Modell wie oben bei gemini.model
+  model: ""
+  # Wie viele Unterfragen der Agent recherchiert (mehr = gründlicher, dauert länger)
+  unterthemen: 5
+  # Wie viele Suchen gleichzeitig laufen (bei "Limit erreicht"-Fehlern auf 1 stellen)
+  parallel: 2
+  # Fotos von Wikimedia Commons (frei, kein Schlüssel nötig)
+  bilder: true
+  bilder_anzahl: 3
+  # YouTube-Videos – nur wenn YOUTUBE_API_KEY in der .env steht
+  videos: true
+  videos_anzahl: 2
+  # Hier werden fertige Recherchen gespeichert (HUD -> "Verlauf")
+  path: "data/research"
