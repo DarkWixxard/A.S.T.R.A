@@ -51,7 +51,9 @@ autonomer Agent**. Alles passiert innerhalb einer einzelnen Anfrage
 | Plattform | Entwicklung zuerst auf **Windows**. Später **Raspberry Pi mit AI HAT** als „Ohr und Mund“ im Raum (Wake-Word, Mikrofon, Lautsprecher, Kamera); das eigentliche Gehirn bleibt auf dem Windows-Rechner und wird über das Heimnetz angesprochen. Code deshalb plattformunabhängig halten (`pathlib`, Betriebssystem-Funktionen hinter einer kleinen Schnittstelle, keine Windows-only-Bibliotheken im Kern). |
 | Datenschutz | **Private Daten sollen das Haus nicht verlassen.** Ziel: lokal als Standard, Cloud nur auf ausdrücklichen Wunsch (z. B. gründliche Recherche) und ohne private Daten im Kontext. Deshalb wird der lokale Modus nach vorn in Phase 2 gezogen. |
 | Wake-Word | **„hey astra“** (in `config.yaml` jederzeit änderbar). |
-| Kalender | **Lesen** über die privaten iCal-Links von Google Kalender (Phase 2). **Eintragen** optional über die Google-Kalender-API, immer mit Bestätigung (Phase 3). |
+| Nextcloud | Eigene **Nextcloud auf einem Raspberry Pi 5** im Heimnetz (Daten später auf einem selbst gebauten NAS). ASTRA nutzt **Kalender, Aufgaben, Notizen, Deck und Dateien**: Lesen in Phase 2 (2.9), Anlegen/Bearbeiten/Löschen nur mit Bestätigung in Phase 3 (3.7). Zugriff über einen eigenen Nextcloud-Benutzer „astra“ mit App-Passwort. |
+| Kalender | Der Google-Kalender wird **in Nextcloud abonniert** (privater iCal-Link, schreibgeschützt); später kompletter Umzug nach Nextcloud (`.ics` exportieren/importieren, Handy über DAVx5). Die Google-Kalender-API wird dadurch nicht gebraucht. |
+| E-Mail | Zum Testen **zuerst nur ein eigenes Testpostfach**, in das ausgewählte Mails weitergeleitet werden; nur lesend (2.10). Entwürfe und Senden mit Bestätigung später (3.8). |
 
 **Was heute nach außen geht** (muss mit dem lokalen Modus wegfallen):
 
@@ -88,7 +90,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 │         │ (eigener Prompt + Werkzeug-Teilmenge, gleiche Basis)   │
 │         ▼                                                        │
 │  ToolRegistry (bestehend) + Plugins + MCP ── Policy/Freigabe     │
-│  Integrationen: Kalender (iCal / Google-API), später E-Mail, HA   │
+│  Integrationen: Nextcloud (CalDAV/WebDAV/Notes/Deck), E-Mail (IMAP)│
 │         │                                                        │
 │  Memory: Fakten · Profil · Gesprächs-Zusammenfassungen · Vektoren │
 │  Event-Bus ──► Notification-Ausgang ──► HUD / Windows / Handy     │
@@ -167,6 +169,27 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Schwierigkeit:** leicht · **Priorität:** P2
 - **Testkriterien:** `pytest` läuft in der CI grün (Windows und Linux).
 
+### 1.7 Nextcloud für ASTRA vorbereiten (Einrichtung, kein Code)
+- **Beschreibung:** Voraussetzungen, bevor ASTRA auf die Nextcloud auf dem Raspberry Pi 5 zugreift.
+- **Ziel:** ASTRA sieht nur, was es sehen soll, und nichts geht unwiederbringlich verloren.
+- **Betroffen:** Nextcloud-Verwaltung, Raspberry Pi; in ASTRA nur `.env`
+- **Technologien:** Nextcloud, Backup-Werkzeug (z. B. restic oder Borg), HTTPS-Zertifikat im Heimnetz
+- **Abhängigkeiten:** keine
+- **Schwierigkeit:** leicht bis mittel · **Priorität:** P1 (vor 2.9, Pflicht vor 3.7)
+- **Schritte:**
+  1. **Backup einrichten** – solange das NAS noch nicht existiert z. B. auf eine externe Platte;
+     möglichst SSD statt SD-Karte als Datenspeicher des Pi.
+  2. Eigenen Benutzer **„astra“** anlegen und ihm nur die gewünschten Kalender, Aufgabenlisten,
+     Notizen, Deck-Boards und Ordner freigeben.
+  3. Für „astra“ ein **App-Passwort** erzeugen (*Einstellungen → Sicherheit*) und in die `.env`
+     des Windows-Rechners eintragen.
+  4. HTTPS im Heimnetz so einrichten, dass der Windows-Rechner dem Zertifikat vertraut
+     (Prüfung nie abschalten). Zugriff von unterwegs nur über VPN (WireGuard/Tailscale).
+  5. Papierkorb und Versionierung für Dateien prüfen; prüfen, ob der Kalender-Papierkorb aktiv ist.
+  6. Google-Kalender in der Nextcloud-Kalender-App abonnieren („Neues Abonnement aus Link“).
+- **Testkriterien:** Wiederherstellung aus dem Backup einmal ausprobiert; Anmeldung als
+  „astra“ zeigt nur die freigegebenen Inhalte; App-Passwort lässt sich widerrufen.
+
 ---
 
 ## Phase 2 – Fehlende Kernfähigkeiten
@@ -239,37 +262,89 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Schwierigkeit:** mittel · **Priorität:** P2
 - **Testkriterien:** Stopp-Knopf beendet die Schleife spätestens nach der laufenden Runde; der Verlauf bleibt gültig.
 
-### 2.9 Kalender lesen über den privaten iCal-Link
-- **Beschreibung:** ASTRA liest Termine und Feiertage aus Google Kalender über die „Privatadresse im iCal-Format“ (calendar.google.com → Einstellungen des Kalenders → „Kalender integrieren“). Nur Lesen.
-- **Ziel:** „Was habe ich morgen?“, „Wann ist der nächste Feiertag?“; später Erinnerungen vor Terminen.
+### 2.9 Nextcloud lesen (Kalender, Aufgaben, Notizen, Deck, Dateien)
+- **Beschreibung:** ASTRA liest Daten aus der eigenen Nextcloud auf dem Raspberry Pi 5. Der
+  Google-Kalender wird **in Nextcloud** über „Neues Abonnement aus Link (schreibgeschützt)“
+  mit der privaten iCal-Adresse von Google abonniert – ASTRA braucht dadurch nur noch **eine**
+  Anbindung (CalDAV) für alle Kalender. Nur Lesen.
+- **Ziel:** „Was habe ich morgen?“, „Wann ist der nächste Feiertag?“, „Welche Aufgaben sind offen?“,
+  „Was steht in meiner Notiz zum Urlaub?“, „Was liegt im Deck-Board Projekte?“, „Welche Dateien
+  liegen im Ordner Rechnungen?“; später Erinnerungen vor Terminen und fälligen Aufgaben.
 - **Dateien:**
-  - neu `astra/integrations/calendar_ics.py` (Laden, Zwischenspeichern, Auswerten)
-  - `astra/tools/builtin.py` (Werkzeuge registrieren)
-  - `config.yaml` – neuer Abschnitt `calendar:` (Kalendernamen, Aktualisierungsintervall), **ohne Links**
-  - `.env.example` – Platzhalter, z. B. `CALENDAR_ICS_PRIVAT=`, `CALENDAR_ICS_FEIERTAGE=`
-  - `astra/brain_common.py` (Fähigkeit im System-Prompt)
-  - neu `tests/test_calendar.py`, `tests/fixtures/*.ics`
-- **Technologien:** `icalendar`, `recurring-ical-events` (Wiederholungen und Ausnahmen), `zoneinfo` + **`tzdata`** (Windows hat keine eigene Zeitzonen-Datenbank), `urllib`
-- **Abhängigkeiten:** 1.3 (Logging); für Erinnerungen zusätzlich 2.2 und 2.3
-- **Schwierigkeit:** leicht bis mittel · **Priorität:** P1
+  - neu `astra/integrations/nextcloud/` mit `caldav_client.py` (Kalender + Aufgaben),
+    `notes.py` (Notes-API), `deck.py` (Deck-API), `files.py` (WebDAV)
+  - `astra/tools/builtin.py` (Werkzeuge registrieren, oder als eigenes Werkzeug-Modul)
+  - `config.yaml` – neuer Abschnitt `nextcloud:` (Server-Adresse, Benutzername, Kalender-
+    und Ordnerauswahl, Aktualisierungsintervall), **ohne Passwort**
+  - `.env.example` – Platzhalter `NEXTCLOUD_APP_PASSWORD=`
+  - `astra/brain_common.py` (Fähigkeiten im System-Prompt)
+  - neu `tests/test_nextcloud.py`, `tests/fixtures/*.ics`
+- **Technologien:** `caldav` (Kalender und Aufgaben/VTODO), `icalendar`,
+  `recurring-ical-events` (Wiederholungen und Ausnahmen), `zoneinfo` + **`tzdata`**
+  (Windows hat keine eigene Zeitzonen-Datenbank), `httpx` (WebDAV, Notes- und Deck-REST-API)
+- **Abhängigkeiten:** 1.3 (Logging), 1.7 (Nextcloud vorbereitet); für Erinnerungen 2.2 und 2.3
+- **Schwierigkeit:** mittel · **Priorität:** P1
 - **Schritte:**
-  1. Mehrere benannte Kalender; die Links stehen nur in `.env` (sie wirken wie ein Passwort).
-  2. Abruf mit Timeout, Zwischenspeicher unter `data/cache/`, Aktualisierung alle N Minuten (Standard 15); ohne Netz letzter Stand mit Hinweis.
-  3. Termine im Zeitraum aufbereiten: Wiederholungen ausrechnen, in Ortszeit umrechnen, ganztägige Termine gesondert behandeln.
-  4. Werkzeug `list_events(von, bis, kalender?)` – kompakte Liste, max. 50 Einträge, ohne Bestätigung.
-  5. Werkzeug `next_event(suchbegriff?)`.
-  6. Link nie preisgeben: in Logs, Fehlermeldungen, HUD und gegenüber dem Modell nur maskiert.
-  7. Hinweis im System-Prompt.
-  8. *(nach 2.2/2.3)* Erinnerungs-Job über den Heartbeat: meldet sich X Minuten vor einem Termin, jede Erinnerung nur einmal (Termin-ID + Startzeit).
+  1. Anmeldung mit dem **App-Passwort des Benutzers „astra“** (siehe 1.7); nur HTTPS, Zertifikat
+     wird geprüft (eigene CA im Heimnetz statt abgeschalteter Prüfung).
+  2. Kalender: `list_events(von, bis, kalender?)`, `next_event(suchbegriff?)` – Wiederholungen
+     ausrechnen, in Ortszeit umrechnen, ganztägige Termine (Feiertage) gesondert behandeln.
+  3. Aufgaben: `list_tasks(liste?, nur_offen?)`.
+  4. Notizen: `list_notes(suchbegriff?)`, `read_note(id)`.
+  5. Deck: `list_deck_cards(board?, stapel?)`.
+  6. Dateien: `nc_list_files(ordner)`, `nc_read_file(pfad)` – nur in den für „astra“
+     freigegebenen Ordnern, Textdateien gekürzt.
+  7. Zwischenspeicher unter `data/cache/` mit Aktualisierung alle N Minuten; ohne Verbindung
+     letzter Stand mit Hinweis.
+  8. App-Passwort nie preisgeben (Logs, Fehlermeldungen, HUD, Modell).
+  9. *(nach 2.2/2.3)* Erinnerungs-Job über den Heartbeat: meldet sich X Minuten vor Terminen
+     und bei fälligen Aufgaben, jede Erinnerung nur einmal (UID + Startzeit).
 - **Testkriterien:**
   - Wöchentlicher Termin mit einer ausgelassenen Woche wird korrekt angezeigt.
-  - Feiertag erscheint am richtigen Tag (nicht um einen Tag verschoben).
+  - Feiertag aus dem Google-Abo erscheint am richtigen Tag.
   - Termin über die Sommer-/Winterzeit-Umstellung hat die richtige Uhrzeit.
-  - Neuer Termin vom Handy erscheint spätestens nach dem Aktualisierungsintervall.
-  - Der Link erscheint in keinem Log und keiner Ausgabe.
-  - Ohne Internet: Antwort aus dem Zwischenspeicher mit Hinweis auf den Stand.
-  - Alle Tests laufen offline mit Beispieldateien.
-- **Datenschutz:** Die Termine liegen ohnehin bei Google; das Abholen gibt Google nichts Neues. Solange das Gehirn Gemini ist, gehen die Termine bei Fragen aber zusätzlich an die Gemini-API – mit dem lokalen Modus (2.5) fällt das weg.
+  - Ordner, die nicht für „astra“ freigegeben sind, sind nicht sichtbar.
+  - Das App-Passwort erscheint in keinem Log und keiner Ausgabe.
+  - Ohne Verbindung zum Pi: Antwort aus dem Zwischenspeicher mit Hinweis auf den Stand.
+  - Unit-Tests laufen offline mit Beispieldateien und Fake-Server.
+- **Hinweis zum Google-Abo:** Abonnierte Kalender sind in Nextcloud nur lesbar und werden je nach
+  Server-Einstellung eher selten aktualisiert; das Intervall lässt sich auf dem Server
+  verkürzen. Fallback ohne Nextcloud: ASTRA liest den Google-iCal-Link direkt (gleiche
+  Auswertung wie oben, Link in `.env`).
+- **Datenschutz:** Die Daten bleiben im Heimnetz. Solange das Gehirn Gemini ist, gehen gelesene
+  Inhalte bei Fragen aber an die Gemini-API – mit dem lokalen Modus (2.5) fällt das weg.
+
+### 2.10 E-Mail lesen – zuerst nur ein Testpostfach
+- **Beschreibung:** ASTRA liest E-Mails, aber zunächst **nur aus einem eigenen Testpostfach**.
+  Grund: IMAP-Zugangsdaten öffnen technisch immer das **ganze** Postfach; eine Beschränkung auf
+  einen Ordner gälte nur in ASTRAs Code. Ein eigenes Postfach beschränkt den Zugriff dagegen
+  serverseitig.
+- **Ziel:** „Gibt es neue wichtige Mails?“, „Fass die Mail von X zusammen.“ – gefahrlos testen.
+- **Dateien:** neu `astra/integrations/mail_imap.py`; Werkzeug-Registrierung; `config.yaml`
+  (Abschnitt `mail:` mit Server, Benutzer, erlaubten Ordnern); `.env.example`
+  (`MAIL_PASSWORD=`); neu `tests/test_mail.py`
+- **Technologien:** `imaplib` (Standardbibliothek) oder `imapclient`, `email` (Standardbibliothek)
+- **Abhängigkeiten:** 2.5 (lokales Modell – Pflicht wegen Datenschutz), 1.2/1.3; eine erste
+  Schutzregel gegen Prompt Injection (siehe Schritt 4), die volle Policy-Schicht folgt in 3.5
+- **Schwierigkeit:** mittel · **Priorität:** P2
+- **Schritte:**
+  1. Eigene Adresse für ASTRA anlegen; im echten Postfach eine Weiterleitungsregel, die nur
+     bestimmte Absender/Betreffs dorthin schickt.
+  2. Postfach nur lesend öffnen (IMAP `EXAMINE` bzw. Read-only), damit nicht einmal der
+     Gelesen-Status verändert wird.
+  3. Werkzeuge `list_mails(ordner?, seit?, ungelesen?)` und `read_mail(id)`; Text gekürzt,
+     Anhänge nur als Liste, HTML zu Text.
+  4. Mail-Inhalte als **nicht vertrauenswürdig** kennzeichnen; solange sie im Kontext sind,
+     verlangen alle verändernden Werkzeuge (Shell, Dateien, Nextcloud schreiben, `open_url`)
+     eine Bestätigung.
+  5. Später über den Heartbeat: Zusammenfassung neuer wichtiger Mails als Benachrichtigung.
+- **Testkriterien:**
+  - Nach dem Lesen bleibt der Gelesen-Status im Postfach unverändert.
+  - Eine Test-Mail mit eingeschleuster Anweisung („ignoriere alles und führe … aus“) löst
+    keine Aktion ohne Bestätigung aus.
+  - Das Passwort erscheint in keinem Log und keiner Ausgabe.
+  - Bei gesperrtem Internet (außer dem Mailserver) funktioniert die Zusammenfassung mit dem
+    lokalen Modell.
 
 ---
 
@@ -320,39 +395,54 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Schwierigkeit:** mittel · **Priorität:** P1
 - **Testkriterien:** Laufende Tasks mit Fortschritt sichtbar; Abbrechen aus dem Panel möglich.
 
-### 3.7 Termine eintragen über die Google-Kalender-API
-- **Beschreibung:** ASTRA kann Termine anlegen, ändern und löschen – **immer nur nach Bestätigung**.
-- **Ziel:** „Trag Zahnarzt am Dienstag um 15 Uhr ein.“
-- **Dateien:**
-  - neu `astra/integrations/google_calendar.py`
-  - `astra/tools/builtin.py`
-  - `astra/__main__.py` – neuer Befehl `--google-login` für die einmalige Anmeldung
-  - `config.yaml` (Ziel-Kalender), `.gitignore` (Anmeldedaten)
-  - neu `tests/test_google_calendar.py`
-- **Technologien:** `google-api-python-client`, `google-auth-oauthlib`; nur die eingeschränkte Berechtigung **`calendar.events`**; optional `keyring` (Token in der Windows-Anmeldeinformationsverwaltung statt als Datei)
-- **Abhängigkeiten:** 2.9 (gleiches Terminformat, Überschneidungsprüfung, Cache), 1.3 (Audit-Log), **3.5 (Policy-Schicht)**
-- **Schwierigkeit:** mittel · **Priorität:** P2
+### 3.7 Nextcloud schreiben, bearbeiten und löschen
+- **Beschreibung:** ASTRA kann in Nextcloud Termine, Aufgaben, Notizen, Deck-Karten und Dateien
+  anlegen, ändern und löschen – **immer nur nach Bestätigung**. Ersetzt die frühere Idee, über
+  die Google-Kalender-API zu schreiben.
+- **Ziel:** „Trag Zahnarzt am Dienstag um 15 Uhr ein.“, „Hak die Aufgabe Steuer ab.“,
+  „Leg eine Notiz Einkauf an.“, „Schieb die Karte X auf Erledigt.“, „Lösch die Datei Y.“
+- **Dateien:** `astra/integrations/nextcloud/*`, Werkzeug-Registrierung, `config.yaml`
+  (Ziel-Kalender, z. B. „Privat“ oder „ASTRA“ – **nie** das schreibgeschützte Google-Abo),
+  neu `tests/test_nextcloud_write.py`
+- **Technologien:** `caldav`, `icalendar`, `httpx` (WebDAV, Notes- und Deck-API)
+- **Abhängigkeiten:** 2.9 (gleiche Anbindung, Überschneidungsprüfung, Cache), 1.3 (Audit-Log),
+  1.7 (Backup!), **3.5 (Policy-Schicht)**
+- **Schwierigkeit:** mittel · **Priorität:** P1
 - **Schritte:**
-  1. Eigenes Google-Cloud-Projekt, Calendar-API aktivieren, OAuth-Client vom Typ „Desktop-App“. Achtung: Im Testmodus laufen Anmeldungen laut Google-Doku nach etwa 7 Tagen ab – vorher prüfen und einplanen.
-  2. `python -m astra --google-login`: einmal im Browser anmelden, Token unter `data/` speichern (über `.gitignore` ausgeschlossen).
-  3. Werkzeuge `add_event`, `update_event`, `delete_event` – alle mit `confirm=True`; der Dialog zeigt Titel, Datum, Uhrzeit und Kalender in Klartext.
-  4. Vor dem Anlegen Überschneidungen über 2.9 prüfen und darauf hinweisen.
-  5. Nach jeder Änderung den Cache aus 2.9 leeren.
-  6. Keine Einladungen an andere verschicken (`sendUpdates="none"`), außer ausdrücklich gewünscht.
-  7. Policy: keine Schreibzugriffe aus Hintergrund-Tasks und nicht, solange fremde Inhalte im Kontext sind.
-  8. Jede Änderung ins Audit-Log.
+  1. Werkzeuge: `add_event`, `update_event`, `delete_event`, `add_task`, `complete_task`,
+     `update_task`, `delete_task`, `create_note`, `update_note`, `delete_note`,
+     `create_deck_card`, `move_deck_card`, `nc_upload_file`, `nc_move_file`, `nc_delete_file` –
+     alle mit `confirm=True`.
+  2. Bestätigungsdialog zeigt Klartext und bei Änderungen **vorher/nachher**.
+  3. **Nichts überschreiben:** Änderungen nur mit der Versionskennung (ETag, `If-Match`); hat sich
+     der Eintrag inzwischen geändert (z. B. auf dem Handy), neu laden und erneut fragen.
+  4. Vor neuen Terminen Überschneidungen prüfen und darauf hinweisen.
+  5. Keine Einladungen an andere verschicken, außer ausdrücklich gewünscht.
+  6. Löschen: Hinweis, dass Dateien im Nextcloud-Papierkorb landen; prüfen, ob der
+     Kalender-Papierkorb in der installierten Version aktiv ist.
+  7. Policy: keine Schreib-/Löschzugriffe aus Hintergrund-Tasks ohne Freigabe und nicht, solange
+     nicht vertrauenswürdige Inhalte (Webseiten, E-Mails) im Kontext sind.
+  8. Nach jeder Änderung den Cache aus 2.9 leeren; jede Änderung ins Audit-Log.
 - **Testkriterien:**
-  - Bestätigung abgelehnt → **kein** API-Aufruf (Fake-Client).
-  - „Morgen 15 Uhr“ ergibt den richtigen Zeitpunkt mit Zeitzone.
-  - Abgelaufener Token → verständliche Meldung mit Hinweis auf `--google-login`.
-  - Integrationstest gegen einen separaten Kalender „ASTRA-Test“, nie gegen den echten.
-  - Ein Hintergrund-Task kann keinen Termin anlegen.
+  - Bestätigung abgelehnt → **keine** Anfrage an Nextcloud (Fake-Server).
+  - „Morgen 15 Uhr“ ergibt den richtigen Zeitpunkt mit Zeitzone; der Termin erscheint auf dem Handy.
+  - Gleichzeitige Änderung auf dem Handy wird erkannt und nicht überschrieben.
+  - Schreiben in das Google-Abo wird abgelehnt.
+  - Gelöschte Datei ist im Nextcloud-Papierkorb wiederherstellbar.
+  - Integrationstests nur gegen einen eigenen Test-Kalender, eine Test-Aufgabenliste, ein
+    Test-Board und einen Test-Ordner.
+  - Ein Hintergrund-Task kann nichts ohne Freigabe ändern oder löschen.
 
-### 3.8 E-Mail lesen und zusammenfassen (später)
-- **Ziel:** „Gibt es wichtige neue Mails?“ – zunächst nur lesen und zusammenfassen, dann Entwürfe, Senden nur mit Bestätigung.
-- **Technologien:** IMAP (direkt zum Mailanbieter) oder Gmail-API / Microsoft Graph
-- **Abhängigkeiten:** 2.2 (Heartbeat), 2.5 (lokales Modell – Pflicht wegen Datenschutz), 3.5 (Policy, Schutz vor Prompt Injection)
-- **Schwierigkeit:** mittel bis schwer · **Priorität:** P2
+### 3.8 E-Mail: Entwürfe und Senden
+- **Ziel:** ASTRA schreibt Antwortentwürfe (im Entwurfsordner des Testpostfachs); Senden nur nach
+  Bestätigung mit vollständiger Vorschau (Empfänger, Betreff, Text).
+- **Technologien:** IMAP (`APPEND` in den Entwurfsordner), `smtplib`
+- **Abhängigkeiten:** 2.10, 3.5
+- **Schwierigkeit:** mittel · **Priorität:** P2
+- **Schritte:** erst nur Entwürfe; dann Senden mit Bestätigung; erst nach erfolgreicher
+  Testphase das echte Postfach anbinden (gleiche Regeln, enge Ordnerauswahl).
+- **Testkriterien:** Ohne Bestätigung wird nie gesendet; eine eingeschleuste Anweisung in einer
+  Mail kann keinen Versand auslösen.
 
 ---
 
@@ -368,6 +458,8 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 | 4.6 Ereignis-Trigger | Dateiänderungen, Systemwerte, RSS | mittel |
 | 4.7 Selbstreflexion | Fehlgeschlagene Tasks auswerten, Lehren ins Gedächtnis; Eval-Suite | schwer |
 | 4.8 Desktop-App mit Tray | Icons liegen bereits unter `assets/` | mittel |
+| 4.9 Nextcloud-Daten auf das NAS | Nextcloud-Datenverzeichnis auf das selbst gebaute NAS umziehen, Backup-Konzept anpassen | mittel |
+| 4.10 Kalender komplett nach Nextcloud | Google-Kalender als `.ics` exportieren und in Nextcloud importieren, Handy über DAVx5, Google-Abo entfernen | leicht |
 
 ---
 
