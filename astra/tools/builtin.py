@@ -362,6 +362,11 @@ def build_registry(
     def forget(fact_id: int) -> str:
         return "Gelöscht." if memory.forget(fact_id) else f"Kein Eintrag mit ID {fact_id}."
 
+    # ------------------------------------------------------- Schreibtischsensor
+    from .desk_sensor import register_desk_sensor
+
+    register_desk_sensor(registry, config)
+
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":
         if research is None:

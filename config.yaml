@@ -69,6 +69,16 @@ tools:
   # Standort für das Wetter, wenn du keinen Ort nennst
   default_location: "Berlin"
 
+# ------------------------------------------------------------
+#  Schreibtischsensor (ESP32 + BME280, siehe firmware/schreibtisch_sensor)
+#  Das Token gehört in die .env:  ESP32_TOKEN=...
+# ------------------------------------------------------------
+schreibtisch:
+  aktiv: true
+  # Klappt ".local" nicht (z. B. Windows ohne Bonjour), die IP eintragen: "http://192.168.178.50"
+  url: "http://schreibtisch.local"
+  timeout: 5
+
 memory:
   # Langzeitgedächtnis (Fakten, die ASTRA sich merken soll)
   path: "data/memory.json"

@@ -212,6 +212,23 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `remember` / `recall` / `forget` | Langzeitgedächtnis | – |
 | `web_search` | Websuche über Google | – |
 | `start_research` / `stop_research` | Recherche-Agent mit Live-Dashboard im HUD (siehe unten) | – |
+| `desk_sensor` | Schreibtischsensor (ESP32 + BME280): messen, starten, stoppen, Status | – |
+
+### Schreibtischsensor (ESP32 + BME280)
+
+Die Firmware und die Bauanleitung liegen in [`firmware/schreibtisch_sensor`](firmware/schreibtisch_sensor/README.md).
+So verbindest du den Sensor mit ASTRA:
+
+1. In der `.env` eintragen: `ESP32_TOKEN=…`. Es muss dasselbe Token sein wie `API_TOKEN` in `secrets.h`.
+2. In `config.yaml` bei `schreibtisch.url` die Adresse prüfen. Standard ist `http://schreibtisch.local`,
+   alternativ die IP-Adresse des ESP32.
+3. ASTRA neu starten und fragen:
+   - *„Astra, wie warm ist es an meinem Schreibtisch?“*
+   - *„Astra, ist die Luft zu trocken?“*
+   - *„Astra, mach den Schreibtischsensor an“* (startet das regelmäßige Messen)
+   - *„Astra, schalte den Sensor aus“*
+
+Hast du keinen Sensor, stell `schreibtisch.aktiv: false` ein.
 
 ### Recherche-Agent mit Dashboard
 

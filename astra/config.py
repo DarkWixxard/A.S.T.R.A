@@ -51,6 +51,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "memory": {"path": "data/memory.json"},
     "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett"},
+    "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {
         "model": "",
         "unterthemen": 5,
