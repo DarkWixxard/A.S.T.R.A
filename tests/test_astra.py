@@ -285,3 +285,76 @@ def test_gemini_web_search_tool_registered(config, registry, memory):
 #     reply = brain.ask("...")
 #     assert "nicht helfen" in reply
 #     assert brain.messages == []
+
+
+# ------------------------------------------------------------------ Recherche-Agent
+from astra.research import ResearchManager, normalize_block, parse_json_text  # noqa: E402
+
+
+class FakeResearchModels:
+    """Simuliert Gemini: Plan (JSON), Suche (JSON-Text + Quellen), Fazit (Text)."""
+
+    def __init__(self):
+        self.calls = []
+
+    def generate_content(self, model, contents, config=None):
+        self.calls.append(contents)
+        if config is not None and getattr(config, "response_mime_type", None) == "application/json":
+            return SimpleNamespace(text='{"titel": "state of vr", "unterthemen": ["Marktzahlen", "Wichtigste Geräte"], '
+                                        '"bildsuche": ["vr headset"], "videosuche": ["vr review"]}', candidates=[])
+        if config is not None and config.tools:
+            web = SimpleNamespace(uri=f"https://example.org/{len(self.calls)}", title="example.org")
+            meta = SimpleNamespace(grounding_chunks=[SimpleNamespace(web=web)])
+            text = ('```json\n{"bloecke": ['
+                    '{"art": "zahl", "label": "markt", "titel": "Verkaufte Headsets", "wert": "≈20 Mio.", "text": "Laut Quelle."},'
+                    '{"art": "diagramm", "titel": "Marktanteile", "labels": ["A", "B", "C"], "werte": ["50", 30, 20], "einheit": "%"},'
+                    '{"art": "diagramm", "titel": "Kaputt", "labels": ["A"], "werte": [1]}'
+                    ']}\n```')
+            return SimpleNamespace(text=text, candidates=[SimpleNamespace(grounding_metadata=meta)])
+        return SimpleNamespace(text="Kurzes Fazit.", candidates=[])
+
+
+def test_parse_json_text_with_fences():
+    assert parse_json_text('Hier:\n```json\n{"a": 1}\n```') == {"a": 1}
+    assert parse_json_text('bla {"a": [1, 2]} bla') == {"a": [1, 2]}
+
+
+def test_normalize_block():
+    assert normalize_block({"art": "diagramm", "titel": "x", "labels": ["a", "b"], "werte": ["1,5", 2]})["werte"] == [1.5, 2.0]
+    assert normalize_block({"art": "diagramm", "titel": "x", "labels": ["a"], "werte": [1]})["art"] == "text"
+    assert normalize_block({"art": "zahl", "titel": "x"})["art"] == "text"
+    assert normalize_block({"art": "unsinn", "titel": "", "text": ""}) is None
+    assert normalize_block("kein dict") is None
+
+
+def test_research_pipeline(config, tmp_path, monkeypatch):
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    config.data["research"]["path"] = str(tmp_path / "research")
+    events = []
+    images = lambda term, n: [{"art": "bild", "titel": term, "url": "https://upload.wikimedia.org/x.jpg", "text": "CC"}]
+    manager = ResearchManager(config, emit=events.append,
+                              client=SimpleNamespace(models=FakeResearchModels()), image_search=images)
+    manager.start("Stand von VR", wait=True)
+
+    kinds = [e["type"] for e in events]
+    assert kinds[0] == "research_start" and kinds[-1] == "research_done"
+    blocks = [e["block"] for e in events if e["type"] == "research_block"]
+    arts = sorted(b["art"] for b in blocks)
+    # 2 Unterthemen x (zahl + diagramm + kaputtes Diagramm -> text) + 1 Bild, kein Video ohne Schlüssel
+    assert arts == ["bild", "diagramm", "diagramm", "text", "text", "zahl", "zahl"]
+    assert events[-1]["fazit"] == "Kurzes Fazit." and events[-1]["quellen"] == 2
+    assert any(e["type"] == "research_start" and e["titel"] == "STATE OF VR" for e in events)
+
+    history = manager.history()
+    assert len(history) == 1 and history[0]["bloecke"] == 7
+    saved = manager.load(history[0]["id"])
+    assert saved["fazit"] == "Kurzes Fazit."
+    assert manager.load("../../etc/passwd") is None
+
+
+def test_research_tools_registered(config, memory):
+    registry = build_registry(config, memory, notify=lambda _t: None)
+    assert registry.get("start_research") is not None
+    assert registry.get("stop_research") is not None
+    out, is_error = registry.execute("stop_research", {})
+    assert not is_error and "keine Recherche" in out

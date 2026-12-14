@@ -13,6 +13,11 @@ WebSocket-Protokoll (/ws), alles JSON:
                      {"type": "confirm_request", "id", "tool", "input"}
                      {"type": "notify", "text": "..."}      Timer etc.
                      {"type": "error", "text": "..."}
+                     {"type": "research_*", ...}       Recherche-Dashboard (siehe astra/research.py)
+
+REST:  GET /api/research          Verlauf der Recherchen
+       GET /api/research/current  laufende Recherche (falls vorhanden)
+       GET /api/research/{id}     eine gespeicherte Recherche
 """
 
 from __future__ import annotations
@@ -23,12 +28,13 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..brain import AstraBrain, friendly_error, provider_of
 from ..config import PROJECT_ROOT, Config
+from ..research import ResearchManager
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
 ASSETS_DIR = PROJECT_ROOT / "assets"
@@ -45,11 +51,29 @@ class Hub:
         if self.loop is None:
             print(f"[ASTRA] {text}")
             return
+        self.broadcast({"type": "notify", "text": text})
+
+    def broadcast(self, payload: dict[str, Any]) -> None:
+        """Schickt ein Ereignis an alle offenen HUD-Fenster (thread-sicher)."""
+        if self.loop is None:
+            return
         for ws in list(self.sockets):
-            asyncio.run_coroutine_threadsafe(ws.send_json({"type": "notify", "text": text}), self.loop)
+            asyncio.run_coroutine_threadsafe(_safe_send(ws, payload), self.loop)
 
 
-def create_app(config: Config, brain_factory: Callable[[], AstraBrain], hub: Hub) -> FastAPI:
+async def _safe_send(ws: WebSocket, payload: dict[str, Any]) -> None:
+    try:
+        await ws.send_json(payload)
+    except Exception:  # Fenster wurde gerade geschlossen
+        pass
+
+
+def create_app(
+    config: Config,
+    brain_factory: Callable[[], AstraBrain],
+    hub: Hub,
+    research: ResearchManager | None = None,
+) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     if ASSETS_DIR.exists():
@@ -69,6 +93,25 @@ def create_app(config: Config, brain_factory: Callable[[], AstraBrain], hub: Hub
             "wake_word": config.voice.get("wake_word", "astra"),
             "provider": provider_of(config).capitalize(),
         })
+
+    @app.get("/api/research")
+    async def research_history() -> JSONResponse:
+        return JSONResponse(research.history() if research else [])
+
+    @app.get("/api/research/current")
+    async def research_current() -> JSONResponse:
+        if not research or not research.current:
+            return JSONResponse(None)
+        job = research.current
+        return JSONResponse({k: job[k] for k in ("id", "thema", "titel", "bloecke", "quellen", "fazit", "status")}
+                            | {"laeuft": research.running, "start": job["start"]})
+
+    @app.get("/api/research/{rid}")
+    async def research_item(rid: str) -> JSONResponse:
+        data = research.load(rid) if research else None
+        if data is None:
+            raise HTTPException(404, "Recherche nicht gefunden")
+        return JSONResponse(data)
 
     @app.websocket("/ws")
     async def websocket(ws: WebSocket) -> None:
@@ -141,10 +184,15 @@ def create_app(config: Config, brain_factory: Callable[[], AstraBrain], hub: Hub
     return app
 
 
-def run_web(config: Config, brain_factory: Callable[[], AstraBrain], hub: Hub) -> None:
+def run_web(
+    config: Config,
+    brain_factory: Callable[[], AstraBrain],
+    hub: Hub,
+    research: ResearchManager | None = None,
+) -> None:
     import uvicorn
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
     print(f"\n  A.S.T.R.A HUD läuft auf  http://{host}:{port}\n")
-    uvicorn.run(create_app(config, brain_factory, hub), host=host, port=port, log_level="warning")
+    uvicorn.run(create_app(config, brain_factory, hub, research), host=host, port=port, log_level="warning")

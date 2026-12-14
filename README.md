@@ -211,6 +211,35 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `set_timer` / `cancel_timer` | Timer & Erinnerungen | – |
 | `remember` / `recall` / `forget` | Langzeitgedächtnis | – |
 | `web_search` | Websuche über Google | – |
+| `start_research` / `stop_research` | Recherche-Agent mit Live-Dashboard im HUD (siehe unten) | – |
+
+### Recherche-Agent mit Dashboard
+
+Sag zum Beispiel *„Astra, recherchiere den aktuellen Stand von VR-Brillen“*. Dann passiert
+Folgendes:
+
+1. In der Mitte erscheint die Karte **RECHERCHE // AKTIV** mit Titel, Fortschrittsbalken,
+   Blöcken, Quellen und Laufzeit. Der Kern wandert dabei in die rechte untere Ecke.
+2. Im Hintergrund zerlegt Gemini das Thema in Unterfragen und durchsucht für jede das Web.
+3. Das Dashboard füllt sich Block für Block mit **Textkarten**, großen **Kennzahlen**,
+   **Balkendiagrammen**, **Fotos** (Wikimedia Commons) und optional **YouTube-Videos**.
+4. Zum Schluss liest ASTRA ein kurzes **Fazit** vor.
+
+Die Werkzeugleiste oben rechts:
+
+| Knopf | Was er tut |
+|---|---|
+| **Verlauf** | Frühere Recherchen wieder öffnen (gespeichert in `data/research/`) |
+| **Aufräumen** | Kacheln nach Art sortieren: Videos, Bilder, Kennzahlen, Diagramme, Text |
+| **Freie Sicht** | Dashboard aus- und einblenden, der Kern kehrt in die Mitte zurück |
+
+Unten links zeigt die Sprachleiste den Mikrofonpegel (LVL/PK in dB), eine **Mute**-Taste und
+live, was erkannt wurde.
+
+**Videos:** Dafür brauchst du einen kostenlosen Schlüssel für die *YouTube Data API v3*. Trag
+ihn als `YOUTUBE_API_KEY` in die `.env` ein. Ohne Schlüssel gibt es nur Bilder.
+**Einstellungen** (Anzahl der Unterfragen, Bilder, Videos, parallele Suchen) findest du in
+`config.yaml` unter `research`. Bekommst du „Limit erreicht“-Fehler, stell `parallel: 1` ein.
 
 Eigene Werkzeuge hinzufügen? → [docs/ERWEITERN.md](docs/ERWEITERN.md)
 

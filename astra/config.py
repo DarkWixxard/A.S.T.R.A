@@ -51,6 +51,16 @@ DEFAULTS: dict[str, Any] = {
     },
     "memory": {"path": "data/memory.json"},
     "web": {"host": "127.0.0.1", "port": 8765, "theme": "cyan"},
+    "research": {
+        "model": "",
+        "unterthemen": 5,
+        "parallel": 2,
+        "bilder": True,
+        "bilder_anzahl": 3,
+        "videos": True,
+        "videos_anzahl": 2,
+        "path": "data/research",
+    },
 }
 
 
