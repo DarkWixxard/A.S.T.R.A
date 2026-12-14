@@ -25,7 +25,7 @@ gemini:
   # "gemini-flash-latest" zeigt immer auf das aktuelle, günstige Flash-Modell.
   # Alle verfügbaren Modelle anzeigen:  python -m astra --models
   # Beispiele: "gemini-flash-lite-latest" (noch günstiger), "gemini-pro-latest" (klüger, teurer)
-  model: "gemini-flash-latest"
+  model: "gemini-3.8-flash"
   max_output_tokens: 8192
   # Websuche über Google (aktuelle Nachrichten, Preise, …)
   web_search: true
@@ -54,7 +54,7 @@ voice:
   edge_voice: "de-DE-SeraphinaMultilingualNeural"   # Alternativen: de-DE-KatjaNeural, de-DE-ConradNeural, de-DE-FlorianMultilingualNeural
   edge_rate: "+5%"
   # Aktivierungswort – ASTRA reagiert nur, wenn der Satz dieses Wort enthält
-  wake_word: "astra"
+  wake_word: "hey astra"
   # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
   follow_up_seconds: 8
 
@@ -67,7 +67,7 @@ tools:
   # Wurzelordner, in dem ASTRA Dateien lesen/schreiben darf ("~" = dein Benutzerordner)
   file_root: "~"
   # Standort für das Wetter, wenn du keinen Ort nennst
-  default_location: "Berlin"
+  default_location: "Erlangen"
 
 # ------------------------------------------------------------
 #  Schreibtischsensor (ESP32 + BME280, siehe firmware/schreibtisch_sensor)
