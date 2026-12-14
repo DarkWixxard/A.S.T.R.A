@@ -35,6 +35,9 @@ STATIC = ROOT / "astra" / "web" / "static"
 BRUSH_FONT = FONTS / "PermanentMarker-Regular.ttf"   # Pinsel-Schriftzug
 TECH_FONT = FONTS / "Orbitron-Bold.ttf"              # kleine HUD-Texte
 
+# Standardfarbe von ASTRA (Favicon des HUD, Vorgabe in config.yaml -> web.theme)
+DEFAULT_THEME = "violett"
+
 PALETTES: dict[str, dict[str, str]] = {
     "cyan":    {"label": "Cyan (Klassisch)", "primary": "#19F0E6", "secondary": "#0A8FA8", "accent": "#C9FFFB", "bg": "#03080B", "bg2": "#0A1C22"},
     "gold":    {"label": "Gold",             "primary": "#FFC233", "secondary": "#E0661A", "accent": "#FFEFC2", "bg": "#0B0703", "bg2": "#241707"},
@@ -437,7 +440,7 @@ def main() -> None:
             count += 1
 
     # Web-HUD: Favicon, Farbthemen, HUD-Kern
-    (STATIC / "favicon.svg").write_text(svg_icon("cyan", PALETTES["cyan"]), encoding="utf-8")
+    (STATIC / "favicon.svg").write_text(svg_icon(DEFAULT_THEME, PALETTES[DEFAULT_THEME]), encoding="utf-8")
     (STATIC / "themes.css").write_text(themes_css(), encoding="utf-8")
     (STATIC / "themes.json").write_text(json.dumps(
         [{"name": n, **p} for n, p in PALETTES.items()], ensure_ascii=False, indent=2), encoding="utf-8")
