@@ -1,66 +1,59 @@
-"""Langzeitgedächtnis: einfache JSON-Datei mit Fakten, die ASTRA sich merkt."""
+"""Langzeitgedächtnis: Fakten, die ASTRA sich merkt – gespeichert in SQLite (data/astra.db).
+
+Eine vorhandene ``data/memory.json`` (frühere Version) wird beim ersten Start
+automatisch übernommen und danach in ``memory.json.migriert`` umbenannt.
+"""
 
 from __future__ import annotations
 
 import json
+import logging
 import threading
-from datetime import datetime
 from pathlib import Path
+
+from .storage import Storage
+
+log = logging.getLogger("astra.memory")
 
 
 class Memory:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, storage: Storage | None = None):
+        """path: alte JSON-Datei (Quelle für die Übernahme).
+        storage: gemeinsame Datenbank; fehlt sie, liegt astra.db neben der JSON-Datei."""
         self.path = Path(path)
+        self.storage = storage or Storage(self.path.parent / "astra.db")
         self._lock = threading.Lock()
-        self._facts: list[dict] = []
-        self._load()
+        self._migrate_json()
 
-    def _load(self) -> None:
-        if self.path.exists():
-            try:
-                self._facts = json.loads(self.path.read_text(encoding="utf-8")).get("facts", [])
-            except (json.JSONDecodeError, OSError):
-                self._facts = []
-
-    def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(
-            json.dumps({"facts": self._facts}, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        tmp.replace(self.path)
+    def _migrate_json(self) -> None:
+        if not self.path.exists() or self.path.suffix != ".json":
+            return
+        try:
+            facts = json.loads(self.path.read_text(encoding="utf-8")).get("facts", [])
+        except (json.JSONDecodeError, OSError) as exc:
+            log.warning("memory.json konnte nicht gelesen werden: %s", exc)
+            return
+        if self.storage.facts():
+            return  # Datenbank hat schon Fakten – nichts doppelt übernehmen
+        count = self.storage.import_facts(facts)
+        backup = self.path.with_name(self.path.name + ".migriert")
+        self.path.replace(backup)
+        log.info("%d Fakten aus %s übernommen (Sicherung: %s)", count, self.path.name, backup.name)
 
     def remember(self, fact: str, category: str = "allgemein") -> dict:
         with self._lock:
-            next_id = max((f["id"] for f in self._facts), default=0) + 1
-            entry = {
-                "id": next_id,
-                "fact": fact.strip(),
-                "category": category.strip() or "allgemein",
-                "created": datetime.now().isoformat(timespec="seconds"),
-            }
-            self._facts.append(entry)
-            self._save()
-            return entry
+            return self.storage.add_fact(fact.strip(), category.strip() or "allgemein")
 
     def forget(self, fact_id: int) -> bool:
         with self._lock:
-            before = len(self._facts)
-            self._facts = [f for f in self._facts if f["id"] != fact_id]
-            if len(self._facts) != before:
-                self._save()
-                return True
-            return False
+            return self.storage.delete_fact(int(fact_id))
 
     def search(self, query: str = "") -> list[dict]:
         query = query.lower().strip()
-        with self._lock:
-            if not query:
-                return list(self._facts)
-            return [
-                f for f in self._facts
-                if query in f["fact"].lower() or query in f["category"].lower()
-            ]
+        facts = self.storage.facts()
+        if not query:
+            return facts
+        return [f for f in facts if query in f["fact"].lower() or query in f["category"].lower()]
 
     def as_prompt(self) -> str:
         """Gedächtnis als Text für den System-Prompt."""

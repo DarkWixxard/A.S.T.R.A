@@ -9,6 +9,7 @@ import sys
 from .brain import AstraBrain, create_brain, provider_of
 from .config import load_config
 from .log import setup_logging
+from .storage import open_storage
 from .memory import Memory
 from .tools import build_registry
 
@@ -46,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(config)
     provider = provider_of(config)
     check_credentials(provider)
-    memory = Memory(config.resolve_path(config.memory.get("path", "data/memory.json")))
+    memory = Memory(config.resolve_path(config.memory.get("path", "data/memory.json")), open_storage(config))
 
     if args.models:
         from .brain_gemini import list_models
@@ -67,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
 
         def brain_factory() -> AstraBrain:
             registry = build_registry(config, memory, notify=hub.notify, research=research)
-            return create_brain(config, registry, memory)
+            return create_brain(config, registry, memory, channel="web")
 
         run_web(config, brain_factory, hub, research)
         return 0
@@ -82,13 +83,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\n[ASTRA] {text}")
             speaker.say(text)
 
-        brain = create_brain(config, build_registry(config, memory, notify=notify), memory)
+        brain = create_brain(config, build_registry(config, memory, notify=notify), memory, channel="voice")
         run_voice_chat(brain, config, speaker)
         return 0
 
     from .interfaces.cli import run_text_chat
 
-    brain = create_brain(config, build_registry(config, memory), memory)
+    brain = create_brain(config, build_registry(config, memory), memory, channel="cli")
     run_text_chat(brain, config)
     return 0
 

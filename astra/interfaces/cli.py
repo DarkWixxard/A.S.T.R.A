@@ -60,6 +60,8 @@ def run_text_chat(brain: AstraBrain, config: Config) -> None:
     name = config.assistant.get("name", "ASTRA")
     show_banner()
     console.print(HELP + "\n")
+    if getattr(brain, "history", None) and brain.history():
+        console.print("[dim]Letztes Gespräch wird fortgesetzt – /neu startet ein neues.[/dim]\n")
     while True:
         try:
             user = console.input("[bold green]Du ›[/bold green] ").strip()

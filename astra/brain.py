@@ -34,11 +34,13 @@ def provider_of(config: Config) -> str:
     return str(config.data.get("provider", "gemini")).strip().lower()
 
 
-def create_brain(config: Config, registry: ToolRegistry, memory: Memory) -> Any:
-    """Erzeugt das Gehirn passend zu config.yaml -> provider."""
+def create_brain(config: Config, registry: ToolRegistry, memory: Memory, channel: str | None = None) -> Any:
+    """Erzeugt das Gehirn passend zu config.yaml -> provider.
+
+    channel ("web", "cli", "voice"): Verlauf wird gespeichert und nach einem Neustart fortgesetzt."""
     provider = provider_of(config)
     if provider == "gemini":
-        return GeminiBrain(config, registry, memory)
+        return GeminiBrain(config, registry, memory, channel=channel)
     if provider == "claude":
         # --- CLAUDE (auskommentiert) -----------------------------------------
         # return ClaudeBrain(config, registry, memory)

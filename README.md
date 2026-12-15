@@ -278,6 +278,9 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `voice.stt_engine` | `google` (online) oder `whisper` (offline, `pip install faster-whisper`) |
 | `voice.wake_word` | Aktivierungswort (Standard `hey astra`); Verhörer in `voice.wake_word_variants` |
 | `tools.blocked_paths` | Weitere gesperrte Ordner/Dateimuster (Schlüssel, `.env`, Browser-Profile sind immer gesperrt) |
+| `storage.path` | Datenbank für Gedächtnis und Gesprächsverlauf (Standard `data/astra.db`; `memory.json` wird automatisch übernommen) |
+| `context.max_chars` / `context.keep_turns` | Ab welcher Länge ältere Runden zusammengefasst werden und wie viele Runden wörtlich bleiben |
+| `context.resume_hours` | Letztes Gespräch nach einem Neustart fortsetzen, wenn es höchstens so lange her ist (`0` = immer neu) |
 | `logging.path` | Logdatei `astra.log` und Audit-Log `audit.jsonl` aller Werkzeugaufrufe (Standard `data/logs`) |
 | `tools.shell` | Terminal-Werkzeug erlauben |
 | `tools.file_root` | Nur in diesem Ordner darf ASTRA Dateien lesen/schreiben |

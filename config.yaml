@@ -85,6 +85,10 @@ tools:
   blocked_paths: []
   # Leer = jedes Programm darf gestartet werden. Sonst nur diese Namen, z. B. ["spotify", "notepad"]
   app_allowlist: []
+  # Webseiten lesen (fetch_url): maximale Textlänge, die an das Modell geht
+  fetch_max_chars: 15000
+  # Seiten im Heimnetz (Router, Pi, 192.168.x.x) lesen erlauben? Bewusst aus.
+  fetch_allow_private: false
   # Standort für das Wetter, wenn du keinen Ort nennst
   default_location: "Erlangen"
 
@@ -105,8 +109,28 @@ logging:
   audit: true
 
 memory:
-  # Langzeitgedächtnis (Fakten, die ASTRA sich merken soll)
+  # Alte Gedächtnis-Datei: wird beim ersten Start automatisch in die Datenbank
+  # übernommen und danach in memory.json.migriert umbenannt.
   path: "data/memory.json"
+
+storage:
+  # Datenbank für Gedächtnis und Gesprächsverlauf (SQLite, eine Datei)
+  path: "data/astra.db"
+
+# ------------------------------------------------------------
+#  Gesprächsverlauf: lange Gespräche werden automatisch zusammengefasst
+# ------------------------------------------------------------
+context:
+  # Ab dieser Länge (Zeichen, etwa 4 Zeichen = 1 Token) werden ältere Runden zusammengefasst
+  max_chars: 60000
+  # So viele letzte Runden bleiben immer wörtlich erhalten
+  keep_turns: 4
+  # Modell für die Zusammenfassung. Leer = dasselbe wie gemini.model.
+  # Tipp: ein "flash-lite"-Modell schont das Limit des Chat-Modells.
+  summary_model: ""
+  # Nach einem Neustart das letzte Gespräch fortsetzen, wenn es höchstens so viele
+  # Stunden her ist (0 = immer neu beginnen)
+  resume_hours: 12
 
 web:
   host: "127.0.0.1"      # nur lokal erreichbar – bewusst so lassen!

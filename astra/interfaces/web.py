@@ -13,6 +13,7 @@ WebSocket-Protokoll (/ws), alles JSON:
                      {"type": "confirm_request", "id", "tool", "input"}
                      {"type": "notify", "text": "..."}      Timer etc.
                      {"type": "error", "text": "..."}
+                     {"type": "history", "items": [{"role", "text"}]}  fortgesetztes Gespräch
                      {"type": "research_*", ...}       Recherche-Dashboard (siehe astra/research.py)
 
 Sicherheit: Das HUD bekommt bei jedem Serverstart ein zufälliges Token (als
@@ -184,6 +185,10 @@ def create_app(
         hub.sockets.add(ws)
         loop = asyncio.get_running_loop()
         brain = brain_factory()
+        if hasattr(brain, "history"):
+            items = brain.history()
+            if items:  # fortgesetztes Gespräch nach einem Neustart im HUD anzeigen
+                await ws.send_json({"type": "history", "items": items})
         pending: dict[str, asyncio.Future] = {}
         busy = asyncio.Lock()
 

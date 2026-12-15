@@ -176,6 +176,13 @@ function handle(msg) {
       if (msg.text === "bereit") break;
       if (!speechSynthesis.speaking) setOrb("thinking", msg.text);
       break;
+    case "history":
+      // Fortgesetztes Gespräch (nach Neustart) – nur einmal pro Seitenaufruf anzeigen
+      if (state.historyShown) break;
+      state.historyShown = true;
+      if (msg.items.length) addMsg("system", "Fortgesetztes Gespräch:");
+      for (const it of msg.items) addMsg(it.role === "user" ? "user" : "astra", it.text);
+      break;
     case "delta":
       if (!state.current) state.current = addMsg("astra", "");
       state.current.querySelector(".body").textContent += msg.text;
