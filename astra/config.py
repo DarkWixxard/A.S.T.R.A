@@ -91,6 +91,9 @@ DEFAULTS: dict[str, Any] = {
         "refresh_minutes": 10,
         "reminder_minutes": 15,
         "cache_path": "data/cache/nextcloud",
+        "write": False,
+        "write_calendar": "",
+        "write_tasklist": "",
     },
     "mail": {
         "imap_host": "",

@@ -577,7 +577,8 @@ def build_registry(
 
 def _register_nextcloud(registry: ToolRegistry, config: Config, memory: Memory, scheduler: "Scheduler") -> None:
     """Nextcloud-Werkzeuge nur, wenn nextcloud.url und NEXTCLOUD_APP_PASSWORD gesetzt sind."""
-    from ..integrations.nextcloud import NextcloudError, NextcloudService, register_nextcloud_tools
+    from ..integrations.nextcloud import (NextcloudError, NextcloudService, NextcloudWriter,
+                                          register_nextcloud_tools, register_nextcloud_write_tools)
 
     try:
         service = NextcloudService.from_config(config)
@@ -587,6 +588,8 @@ def _register_nextcloud(registry: ToolRegistry, config: Config, memory: Memory, 
     if service is None:
         return
     register_nextcloud_tools(registry, service)
+    if config.section("nextcloud").get("write", False):
+        register_nextcloud_write_tools(registry, NextcloudWriter(service))
     # Termin-Hinweise einmal pro Scheduler (das HUD baut pro Fenster eine Registry)
     if not getattr(scheduler, "_nextcloud_heartbeat", False):
         scheduler._nextcloud_heartbeat = True

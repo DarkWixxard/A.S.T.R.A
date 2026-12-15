@@ -53,6 +53,34 @@ Benötigte Pakete (in `requirements.txt` enthalten): `icalendar`, `recurring-ica
 
 Zusätzlich meldet sich ASTRA `reminder_minutes` vor jedem Termin (jeder Termin nur einmal).
 
+## 4. Schreiben (optional)
+
+Mit `write: true` kann ASTRA Termine, Aufgaben, Notizen, Deck-Karten und Textdateien anlegen,
+ändern und löschen. **Jede** Änderung fragt vorher nach und zeigt eine Vorschau (bei Änderungen
+vorher/nachher, bei neuen Terminen Überschneidungen). Bitte vorher ein Backup der Nextcloud einrichten.
+
+```yaml
+nextcloud:
+  write: true
+  write_calendar: "ASTRA"     # Ziel-Kalender (nie das Google-Abo – das lehnt ASTRA ohnehin ab)
+  write_tasklist: ""          # leer = erste beschreibbare Aufgabenliste
+```
+
+| Bitte | Werkzeug |
+|---|---|
+| „Trag Zahnarzt am Dienstag um 15 Uhr ein.“ | `add_event` |
+| „Verschieb den Zahnarzt auf Mittwoch 9 Uhr.“ / „Lösch den Termin.“ | `update_event`, `delete_event` |
+| „Hak die Aufgabe Steuer ab.“ | `add_task`, `complete_task`, `delete_task` |
+| „Leg eine Notiz Einkauf an.“ / „Schreib Brot dazu.“ | `create_note`, `update_note`, `delete_note` |
+| „Schieb die Karte X auf Erledigt.“ | `create_deck_card`, `move_deck_card` |
+| „Speicher die Liste als Datei.“ | `nc_upload_file`, `nc_move_file`, `nc_delete_file` |
+
+- **Nichts wird überschrieben:** Änderungen nur mit der Versionskennung (ETag). Wurde der Eintrag
+  inzwischen z. B. auf dem Handy geändert, bricht ASTRA ab und fragt neu.
+- Es werden keine Einladungen verschickt.
+- Gelöschte Dateien liegen im Nextcloud-Papierkorb, gelöschte Termine im Kalender-Papierkorb.
+- Hintergrund-Aufgaben dürfen nichts davon ohne dich ausführen.
+
 ## Sicherheit und Offline
 
 - Das App-Passwort taucht in keinem Log, keiner Fehlermeldung und nicht beim Modell auf.
