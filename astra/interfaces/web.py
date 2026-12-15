@@ -7,6 +7,7 @@ WebSocket-Protokoll (/ws), alles JSON:
   Browser -> Server: {"type": "message", "text": "..."}
                      {"type": "confirm", "id": "...", "approved": true}
                      {"type": "reset"}
+                     {"type": "stop"}                         laufende Antwort abbrechen
   Server -> Browser: {"type": "delta", "text": "..."}       Textstück der Antwort
                      {"type": "status", "text": "..."}      z. B. "denkt nach"
                      {"type": "done", "text": "..."}        Antwort komplett
@@ -256,6 +257,12 @@ def create_app(
                     fut = pending.get(msg.get("id", ""))
                     if fut and not fut.done():
                         fut.set_result(bool(msg.get("approved")))
+                elif kind == "stop":
+                    if hasattr(brain, "cancel"):
+                        brain.cancel()
+                    for fut in pending.values():  # offene Rückfrage = abgelehnt
+                        if not fut.done():
+                            fut.set_result(False)
                 elif kind == "reset":
                     brain.reset()
                     await ws.send_json({"type": "status", "text": "neues Gespräch"})

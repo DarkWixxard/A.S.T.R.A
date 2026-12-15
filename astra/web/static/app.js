@@ -17,6 +17,7 @@ const state = {
   lang: "de-DE",
   wakeWord: "hey astra",
   wakePattern: "",
+  busy: 0,
   current: null,        // aktuelle Antwort-Blase
   speakBuffer: "",
   voice: null,
@@ -162,6 +163,7 @@ function connect() {
   state.ws = ws;
   ws.onopen = () => { opened = true; $("sys-status").textContent = "Online"; setOrb("idle"); };
   ws.onclose = async () => {
+    setBusy(0);
     $("sys-status").textContent = "Getrennt";
     setOrb("idle", "verbindung getrennt");
     if (!opened) await refreshToken();
@@ -190,6 +192,7 @@ function handle(msg) {
       speakStreaming(msg.text);
       break;
     case "done":
+      setBusy(state.busy - 1);
       speakStreaming("", true);
       state.current = null;
       if (!speechSynthesis.speaking && !speechSynthesis.pending) setOrb("idle");
@@ -217,6 +220,7 @@ function handle(msg) {
       speak(msg.text);
       break;
     case "error":
+      setBusy(state.busy - 1);
       addMsg("astra error", msg.text);
       state.current = null;
       setOrb("idle", "fehler");
@@ -234,6 +238,24 @@ function send(text) {
   addMsg("user", text);
   state.ws.send(JSON.stringify({ type: "message", text }));
   setOrb("thinking");
+  setBusy(state.busy + 1);
+}
+
+// Solange ASTRA antwortet, wird „Senden“ zu „Stopp“ (Escape geht auch).
+function setBusy(n) {
+  state.busy = Math.max(0, n);
+  const btn = $("btn-send");
+  btn.textContent = state.busy ? "Stopp" : "Senden";
+  btn.classList.toggle("stop", !!state.busy);
+}
+
+function stopAnswer() {
+  if (!state.busy || !state.ws || state.ws.readyState !== 1) return;
+  state.ws.send(JSON.stringify({ type: "stop" }));
+  speechSynthesis.cancel();
+  state.speakBuffer = "";
+  $("confirm").hidden = true;
+  setOrb("thinking", "bricht ab");
 }
 
 /* ------------------------------------------------------------ Bestätigung */
@@ -724,7 +746,10 @@ async function init() {
   setupRecognition();
   connect();
 
-  $("btn-send").onclick = () => { send(input.value); input.value = ""; };
+  $("btn-send").onclick = () => {
+    if (state.busy && !input.value.trim()) { stopAnswer(); return; }
+    send(input.value); input.value = "";
+  };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { send(input.value); input.value = ""; } });
   $("btn-mic").onclick = startListening;
   orb.onclick = startListening;
@@ -749,6 +774,7 @@ async function init() {
   // Leertaste gedrückt halten = sprechen (wenn nicht im Textfeld)
   document.addEventListener("keydown", (e) => {
     if (e.code === "Space" && document.activeElement !== input && !e.repeat) { e.preventDefault(); startListening(); }
+    if (e.key === "Escape" && state.busy) { e.preventDefault(); stopAnswer(); }
   });
 }
 
