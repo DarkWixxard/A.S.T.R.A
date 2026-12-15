@@ -47,6 +47,23 @@ def reset() -> None:
         _busy_until.clear()
 
 
+# Reserve, wenn in config.yaml nichts anderes steht (gemini.reserve_modelle).
+# Ein Modell, das dein Schlüssel nicht kennt, wird einfach übersprungen.
+DEFAULT_RESERVES = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash",
+                    "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+
+
+def chain_for(config, first: str = "") -> list[str]:
+    """Modellkette aus der Konfiguration: zuerst `first` (z. B. ein eigenes Modell für
+    Zusammenfassungen oder Bilder), dann das Chat-Modell, dann die Reservemodelle."""
+    gemini = config.section("gemini")
+    main = str(gemini.get("model") or "gemini-flash-latest")
+    reserves = gemini.get("reserve_modelle")
+    if reserves is None:
+        reserves = DEFAULT_RESERVES
+    return model_chain(first or main, [main, *reserves])
+
+
 def model_chain(primary: str, reserves: list[str] | None) -> list[str]:
     """Hauptmodell + Reservemodelle, ohne Doppelte und ohne erschöpfte Modelle.
 

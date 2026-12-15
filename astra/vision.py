@@ -151,10 +151,12 @@ class Vision:
             from google import genai
 
             self._gemini = genai.Client()
-        model = (self.config.section("vision").get("model")
-                 or self.config.section("gemini").get("model", "gemini-flash-latest"))
-        resp = self._gemini.models.generate_content(
-            model=model, contents=[types.Part.from_bytes(data=data, mime_type=mime), question])
+        from .brain_gemini import generate_with_fallback
+        from .gemini_models import chain_for
+
+        models = chain_for(self.config, str(self.config.section("vision").get("model") or ""))
+        resp = generate_with_fallback(
+            self._gemini, models, contents=[types.Part.from_bytes(data=data, mime_type=mime), question])
         return (resp.text or "").strip() or "(keine Beschreibung erhalten)"
 
     # ------------------------------------------------------------ Ollama

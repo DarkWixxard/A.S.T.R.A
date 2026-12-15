@@ -46,16 +46,19 @@ class GeminiLLM:
     def complete(self, prompt: str, system: str = "") -> str:
         from google.genai import types
 
-        from .brain_gemini import generate_with_retry
+        from .brain_gemini import generate_with_fallback
+        from .gemini_models import chain_for
 
         if self._client is None:
             from google import genai
 
             self._client = genai.Client()
-        kwargs: dict[str, Any] = {"model": self.model, "contents": prompt}
+        kwargs: dict[str, Any] = {"contents": prompt}
         if system:
             kwargs["config"] = types.GenerateContentConfig(system_instruction=system)
-        return (generate_with_retry(self._client, **kwargs).text or "").strip()
+        # Limit voll oder überlastet -> automatisch das nächste Reservemodell
+        models = chain_for(self.config, self.model)
+        return (generate_with_fallback(self._client, models, **kwargs).text or "").strip()
 
 
 def llm_from_config(config: Config, model: str = "") -> LLM:
