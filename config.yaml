@@ -89,6 +89,10 @@ voice:
   # Wie viele Sekunden Stille, bis dein Satz als fertig gilt (HUD + Sprachmodus).
   # Schickt ASTRA zu früh ab? Höher stellen (z. B. 2). Wartet es zu lange? Niedriger (z. B. 1).
   pause_seconds: 1.5
+  # Spracheingabe im HUD: "browser" (Chrome/Edge, Aufnahme geht an Google) oder
+  # "server" (Whisper auf diesem Rechner, privat; pip install faster-whisper).
+  # Im Nur-lokal-Modus immer "server".
+  web_stt: "browser"
   # --- Stimme im Web-HUD (Browser-Stimmen) ---
   # Teil des Namens, z. B. "Katja", "Conrad", "Seraphina", "Florian". Leer = automatisch.
   # Einfacher: im HUD links unter "Optionen -> Stimme" auswählen (wird im Browser gemerkt).

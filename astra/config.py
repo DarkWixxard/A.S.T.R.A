@@ -51,6 +51,7 @@ DEFAULTS: dict[str, Any] = {
         "edge_voice": "de-DE-SeraphinaMultilingualNeural",
         "edge_rate": "+5%",
         "piper_model": "",
+        "web_stt": "browser",
         "piper_speed": 1.0,
         "wake_word": "hey astra",
         "wake_word_variants": ["aster", "astro", "estra", "austra"],
