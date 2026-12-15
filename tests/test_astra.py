@@ -578,3 +578,80 @@ def test_gemini_chat_switches_to_reserve_model(gemini_config, registry, memory):
     assert "wechselt zu reserve" in status
     assert brain.model == "reserve"
     gemini_models.reset()
+
+
+# ------------------------------------------------------------------ Gemini überlastet (503)
+def _overloaded():
+    from google.genai import errors
+    return errors.ServerError(503, {"error": {"code": 503, "status": "UNAVAILABLE",
+                                              "message": "The model is overloaded. Please try again later."}})
+
+
+def test_overload_retries_then_switches_model_temporarily(monkeypatch):
+    from astra import brain_gemini, gemini_models
+    gemini_models.reset()
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    used = []
+
+    def fake(model, **_kw):
+        used.append(model)
+        if model == "a":
+            raise _overloaded()
+        return "ok"
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
+    assert brain_gemini.generate_with_fallback(client, ["a", "b"], contents="x") == "ok"
+    assert used == ["a", "a", "a", "b"]          # zweimal kurz gewartet, dann Reserve
+    assert gemini_models.model_chain("a", ["b"]) == ["b"]
+    # nur vorübergehend gesperrt, nicht bis morgen
+    assert "a" not in gemini_models._exhausted
+    gemini_models.reset()
+
+
+def test_overload_retry_succeeds_without_switch(monkeypatch):
+    from astra import brain_gemini, gemini_models
+    gemini_models.reset()
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    calls = []
+
+    def fake(model, **_kw):
+        calls.append(model)
+        if len(calls) == 1:
+            raise _overloaded()
+        return "ok"
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
+    assert brain_gemini.generate_with_fallback(client, ["a", "b"], contents="x") == "ok"
+    assert calls == ["a", "a"]
+    gemini_models.reset()
+
+
+def test_gemini_chat_survives_overload(gemini_config, registry, memory, monkeypatch):
+    from astra import brain_gemini, gemini_models
+    gemini_models.reset()
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    gemini_config.data["gemini"]["model"] = "haupt"
+    gemini_config.data["gemini"]["reserve_modelle"] = ["reserve"]
+
+    class BusyModels(FakeModels):
+        def generate_content_stream(self, *, model, contents, config):
+            self.calls.append({"model": model})
+            if model == "haupt":
+                def boom():
+                    raise _overloaded()
+                    yield  # pragma: no cover
+                return boom()
+            return iter(self.turns.pop(0))
+
+    models = BusyModels([[_chunk(types.Part(text="Da bin ich."), finish="STOP")]])
+    brain = GeminiBrain(gemini_config, registry, memory, client=SimpleNamespace(models=models))
+    status: list[str] = []
+    assert brain.ask("Hi", on_status=status.append) == "Da bin ich."
+    assert [c["model"] for c in models.calls] == ["haupt", "haupt", "haupt", "reserve"]
+    assert "Gemini überlastet – neuer Versuch" in status and "wechselt zu reserve" in status
+    gemini_models.reset()
+
+
+def test_overload_message_when_all_models_busy():
+    from astra.brain_gemini import friendly_error
+    assert "überlastet" in friendly_error(_overloaded())

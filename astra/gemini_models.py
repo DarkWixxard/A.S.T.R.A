@@ -12,10 +12,12 @@ Die Tageslimits von Google setzen sich um Mitternacht (Pazifikzeit) zurück, als
 from __future__ import annotations
 
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 _lock = threading.Lock()
 _exhausted: dict[str, str] = {}   # Modell -> Limit-Tag, an dem es erschöpft ist
+_busy_until: dict[str, float] = {}  # Modell -> Zeitpunkt, bis zu dem es überlastet ist
 
 
 def _quota_day() -> str:
@@ -28,14 +30,21 @@ def mark_exhausted(model: str) -> None:
         _exhausted[model] = _quota_day()
 
 
+def mark_busy(model: str, seconds: float = 300) -> None:
+    """Google meldet das Modell als überlastet (503): für ein paar Minuten überspringen."""
+    with _lock:
+        _busy_until[model] = time.monotonic() + seconds
+
+
 def is_exhausted(model: str) -> bool:
     with _lock:
-        return _exhausted.get(model) == _quota_day()
+        return _exhausted.get(model) == _quota_day() or _busy_until.get(model, 0) > time.monotonic()
 
 
 def reset() -> None:
     with _lock:
         _exhausted.clear()
+        _busy_until.clear()
 
 
 def model_chain(primary: str, reserves: list[str] | None) -> list[str]:
