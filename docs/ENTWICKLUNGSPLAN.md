@@ -277,6 +277,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Stopp-Knopf beendet die Schleife spätestens nach der laufenden Runde; der Verlauf bleibt gültig.
 
 ### 2.9 Nextcloud lesen (Kalender, Aufgaben, Notizen, Deck, Dateien)
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/nextcloud/` (`dav.py`, `calendar.py`, `apps.py`, `service.py`, `tools.py`) mit den Werkzeugen `list_events`, `next_event`, `list_tasks`, `list_notes`, `read_note`, `list_deck_cards`, `nc_list_files`, `nc_read_file`; Zwischenspeicher in `data/cache/nextcloud`, Termin-Hinweise über den Heartbeat (jeder nur einmal). Statt `caldav`/`httpx` ein kleiner WebDAV-Client auf `urllib` (weniger Pakete, gleiche Prüfungen). Anleitung in `docs/NEXTCLOUD.md`. **Offen:** Hinweise bei fälligen Aufgaben, Suchbegriff-Filter für `next_event`/`list_notes`.
 - **Beschreibung:** ASTRA liest Daten aus der eigenen Nextcloud auf dem Raspberry Pi 5. Der
   Google-Kalender wird **in Nextcloud** über „Neues Abonnement aus Link (schreibgeschützt)“
   mit der privaten iCal-Adresse von Google abonniert – ASTRA braucht dadurch nur noch **eine**

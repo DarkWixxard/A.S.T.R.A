@@ -150,6 +150,22 @@ tools:
   default_location: "Erlangen"
 
 # ------------------------------------------------------------
+#  Nextcloud (nur lesen: Kalender, Aufgaben, Notizen, Deck, Dateien)
+#  Leer lassen = aus. Eigener Benutzer "astra" mit App-Passwort empfohlen;
+#  das App-Passwort gehört NUR in die .env:  NEXTCLOUD_APP_PASSWORD=...
+#  Details: docs/NEXTCLOUD.md
+# ------------------------------------------------------------
+nextcloud:
+  url: ""                    # z. B. https://cloud.example.de (nur HTTPS)
+  user: "astra"
+  ca_file: ""                # eigene CA im Heimnetz (PEM); die Zertifikatsprüfung bleibt immer an
+  calendars: []              # leer = alle freigegebenen Kalender, sonst Namen
+  folders: []                # Dateizugriff nur in diesen Ordnern, z. B. ["/ASTRA", "/Dokumente"]
+  timezone: "Europe/Berlin"
+  refresh_minutes: 10
+  reminder_minutes: 15       # Hinweis vor Terminbeginn (0 = aus)
+
+# ------------------------------------------------------------
 #  Schreibtischsensor (ESP32 + BME280, siehe firmware/schreibtisch_sensor)
 #  Das Token gehört in die .env:  ESP32_TOKEN=...
 # ------------------------------------------------------------
