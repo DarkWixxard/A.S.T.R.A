@@ -86,6 +86,7 @@ class ToolRegistry:
         status: str = "",
         taints: bool = False,
         sensitive: bool = False,
+        preview: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
             self._tools[name] = Tool(
@@ -98,6 +99,7 @@ class ToolRegistry:
                 status=status,
                 taints=taints,
                 sensitive=sensitive,
+                extra={"preview": preview} if preview else {},
             )
             return func
 
@@ -115,6 +117,18 @@ class ToolRegistry:
         if tool.confirm:
             return True
         return self.tainted and (tool.sensitive or name in SENSITIVE_WHEN_TAINTED)
+
+    def preview(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Eingabe für die Rückfrage, ergänzt um eine Vorschau (z. B. vorher/nachher)."""
+        tool = self._tools.get(name)
+        func = tool.extra.get("preview") if tool else None
+        if func is None:
+            return data
+        try:
+            return {**data, **func(dict(data))}
+        except Exception as exc:  # noqa: BLE001 - die Vorschau darf die Rückfrage nie verhindern
+            log.info("Vorschau für %s nicht möglich: %s", name, exc)
+            return {**data, "vorschau": f"(Vorschau nicht möglich: {exc})"}
 
     def clear_taint(self) -> None:
         """Neues Gespräch: keine fremden Inhalte mehr im Kontext."""

@@ -359,7 +359,7 @@ class LocalBrain:
             elif error:
                 output, is_error = f"INVALID_INPUT: {error}", True
                 audit(name, data, "ungueltig", detail=error)
-            elif needs_confirm and not (confirmed := bool(confirm(name, data))):
+            elif needs_confirm and not (confirmed := bool(confirm(name, self.registry.preview(name, data)))):
                 output, is_error = "Der Benutzer hat diese Aktion abgelehnt.", True
                 audit(name, data, "abgelehnt", confirmed=False, needs_confirm=True)
             else:

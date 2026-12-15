@@ -8,6 +8,7 @@ from typing import Any, Callable
 from ...tools.registry import ToolRegistry
 from .dav import NextcloudError
 from .service import NextcloudService
+from .write import NextcloudWriter
 
 
 def _safe(func: Callable[..., Any]) -> Callable[..., Any]:
@@ -103,3 +104,146 @@ def register_nextcloud_tools(registry: ToolRegistry, service: NextcloudService) 
     @_safe
     def nc_read_file(path: str) -> dict:
         return service.read_file(path)
+
+
+def register_nextcloud_write_tools(registry: ToolRegistry, writer: NextcloudWriter) -> None:
+    """Schreibende Werkzeuge – alle nur nach Bestätigung (mit Vorschau)."""
+    when = {"type": "string", "description": "Ortszeit 'JJJJ-MM-TTTHH:MM'; nur Datum 'JJJJ-MM-TT' = ganztägig"}
+
+    @registry.tool(
+        "add_event",
+        "Trägt einen Termin in den Nextcloud-Kalender ein (nach Bestätigung). Relative Angaben wie "
+        "'morgen 15 Uhr' vorher selbst in ein Datum umrechnen. Verschickt keine Einladungen.",
+        properties={
+            "title": {"type": "string", "description": "Titel"},
+            "start": when,
+            "end": {**when, "description": "Ende (optional, sonst duration_minutes)"},
+            "duration_minutes": {"type": "integer", "description": "Dauer, Standard 60"},
+            "location": {"type": "string", "description": "Ort (optional)"},
+            "description": {"type": "string", "description": "Beschreibung (optional)"},
+            "calendar": {"type": "string", "description": "Kalendername (leer = Standard)"},
+        },
+        required=["title", "start"], confirm=True, status="trägt Termin ein", preview=writer.preview_add_event,
+    )
+    @_safe
+    def add_event(title: str, start: str, end: str = "", duration_minutes: int = 60, location: str = "",
+                  description: str = "", calendar: str = "") -> dict:
+        return writer.add_event(title, start, end, duration_minutes, location, description, calendar)
+
+    @registry.tool(
+        "update_event",
+        "Ändert einen Termin (ID aus list_events). Nur angegebene Felder ändern sich; bei Serien gilt "
+        "die Änderung für alle Termine.",
+        properties={"id": {"type": "string", "description": "ID aus list_events"}, "title": {"type": "string"},
+                    "start": when, "end": when, "location": {"type": "string"}, "description": {"type": "string"}},
+        required=["id"], confirm=True, status="ändert Termin", preview=writer.preview_update_event,
+    )
+    @_safe
+    def update_event(id: str, title: str = "", start: str = "", end: str = "", location: str = "",
+                     description: str = "") -> dict:
+        return writer.update_event(id, title, start, end, location, description)
+
+    @registry.tool("delete_event", "Löscht einen Termin (ID aus list_events).",
+                   properties={"id": {"type": "string"}}, required=["id"], confirm=True,
+                   status="löscht Termin", preview=writer.preview_delete_event)
+    @_safe
+    def delete_event(id: str) -> dict:
+        return writer.delete_event(id)
+
+    @registry.tool(
+        "add_task", "Legt eine Aufgabe (To-do) in Nextcloud an.",
+        properties={"title": {"type": "string"}, "due": {**when, "description": "Fälligkeit (optional)"},
+                    "list": {"type": "string", "description": "Aufgabenliste (leer = Standard)"},
+                    "priority": {"type": "integer", "description": "1 (hoch) bis 9 (niedrig), optional"}},
+        required=["title"], confirm=True, status="legt Aufgabe an", preview=writer.preview_add_task,
+    )
+    @_safe
+    def add_task(title: str, due: str = "", list: str = "", priority: int = 0) -> dict:
+        return writer.add_task(title, due, list, priority)
+
+    @registry.tool("complete_task", "Hakt eine Aufgabe ab (ID aus list_tasks).",
+                   properties={"id": {"type": "string"}}, required=["id"], confirm=True,
+                   status="hakt Aufgabe ab", preview=writer.preview_task)
+    @_safe
+    def complete_task(id: str) -> dict:
+        return writer.complete_task(id)
+
+    @registry.tool("delete_task", "Löscht eine Aufgabe (ID aus list_tasks).",
+                   properties={"id": {"type": "string"}}, required=["id"], confirm=True,
+                   status="löscht Aufgabe", preview=writer.preview_task)
+    @_safe
+    def delete_task(id: str) -> dict:
+        return writer.delete_task(id)
+
+    @registry.tool(
+        "create_note", "Legt eine Notiz in der Nextcloud-Notes-App an.",
+        properties={"title": {"type": "string"}, "content": {"type": "string"},
+                    "category": {"type": "string", "description": "Kategorie/Ordner (optional)"}},
+        required=["title", "content"], confirm=True, status="legt Notiz an",
+    )
+    @_safe
+    def create_note(title: str, content: str, category: str = "") -> dict:
+        return writer.create_note(title, content, category)
+
+    @registry.tool(
+        "update_note", "Ändert eine Notiz (ID aus list_notes): Inhalt ersetzen oder mit append=true anhängen.",
+        properties={"note_id": {"type": "integer"}, "content": {"type": "string"}, "title": {"type": "string"},
+                    "append": {"type": "boolean", "description": "Text anhängen statt ersetzen"}},
+        required=["note_id"], confirm=True, status="ändert Notiz", preview=writer.preview_update_note,
+    )
+    @_safe
+    def update_note(note_id: int, content: str = "", title: str = "", append: bool = False) -> dict:
+        return writer.update_note(note_id, content, title, append)
+
+    @registry.tool("delete_note", "Löscht eine Notiz (ID aus list_notes).",
+                   properties={"note_id": {"type": "integer"}}, required=["note_id"], confirm=True,
+                   status="löscht Notiz", preview=writer.preview_note)
+    @_safe
+    def delete_note(note_id: int) -> dict:
+        return writer.delete_note(note_id)
+
+    @registry.tool(
+        "create_deck_card", "Legt eine Karte in Nextcloud Deck an.",
+        properties={"board": {"type": "string"}, "stack": {"type": "string", "description": "Stapel, z. B. 'Offen'"},
+                    "title": {"type": "string"}, "description": {"type": "string"},
+                    "due": {**when, "description": "Fälligkeit (optional)"}},
+        required=["board", "stack", "title"], confirm=True, status="legt Karte an",
+    )
+    @_safe
+    def create_deck_card(board: str, stack: str, title: str, description: str = "", due: str = "") -> dict:
+        return writer.create_deck_card(board, stack, title, description, due)
+
+    @registry.tool(
+        "move_deck_card", "Verschiebt eine Deck-Karte (ID aus list_deck_cards) in einen anderen Stapel.",
+        properties={"card_id": {"type": "integer"}, "to_stack": {"type": "string"},
+                    "board": {"type": "string", "description": "Board (optional, beschleunigt die Suche)"}},
+        required=["card_id", "to_stack"], confirm=True, status="verschiebt Karte", preview=writer.preview_move_card,
+    )
+    @_safe
+    def move_deck_card(card_id: int, to_stack: str, board: str = "") -> dict:
+        return writer.move_deck_card(card_id, to_stack, board)
+
+    @registry.tool(
+        "nc_upload_file", "Speichert eine Textdatei in einem freigegebenen Nextcloud-Ordner.",
+        properties={"path": {"type": "string", "description": "z. B. '/ASTRA/liste.md'"},
+                    "content": {"type": "string"},
+                    "overwrite": {"type": "boolean", "description": "Vorhandene Datei ersetzen"}},
+        required=["path", "content"], confirm=True, status="speichert Datei",
+    )
+    @_safe
+    def nc_upload_file(path: str, content: str, overwrite: bool = False) -> dict:
+        return writer.upload_file(path, content, overwrite)
+
+    @registry.tool("nc_move_file", "Verschiebt oder benennt eine Datei in der Nextcloud um.",
+                   properties={"path": {"type": "string"}, "target": {"type": "string"}},
+                   required=["path", "target"], confirm=True, status="verschiebt Datei")
+    @_safe
+    def nc_move_file(path: str, target: str) -> dict:
+        return writer.move_file(path, target)
+
+    @registry.tool("nc_delete_file", "Löscht eine Datei (landet im Nextcloud-Papierkorb).",
+                   properties={"path": {"type": "string"}}, required=["path"], confirm=True,
+                   status="löscht Datei")
+    @_safe
+    def nc_delete_file(path: str) -> dict:
+        return writer.delete_file(path)

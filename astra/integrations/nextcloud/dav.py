@@ -26,6 +26,10 @@ class NextcloudError(RuntimeError):
     """Verständlicher Fehler ohne Zugangsdaten."""
 
 
+class NextcloudConflict(NextcloudError):
+    """Der Eintrag wurde inzwischen woanders geändert (ETag passt nicht) oder existiert schon."""
+
+
 @dataclass
 class DavResponse:
     href: str
@@ -64,6 +68,11 @@ class DavClient:
             if exc.code == 401:
                 raise NextcloudError("Nextcloud lehnt die Anmeldung ab – App-Passwort prüfen "
                                      "(NEXTCLOUD_APP_PASSWORD in der .env).") from None
+            if exc.code == 412:
+                raise NextcloudConflict("Der Eintrag wurde inzwischen geändert (z. B. auf dem Handy) oder "
+                                        "existiert schon – bitte neu laden und erneut fragen.") from None
+            if exc.code == 403:
+                raise NextcloudError("Keine Berechtigung (schreibgeschützt oder nicht freigegeben).") from None
             if exc.code == 404:
                 raise NextcloudError("Nicht gefunden (oder für den Benutzer nicht freigegeben).") from None
             raise NextcloudError(f"Nextcloud meldet Fehler {exc.code}.") from None

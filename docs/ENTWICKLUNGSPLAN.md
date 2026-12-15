@@ -412,6 +412,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Laufende Tasks mit Fortschritt sichtbar; Abbrechen aus dem Panel möglich.
 
 ### 3.7 Nextcloud schreiben, bearbeiten und löschen
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/nextcloud/write.py` mit allen 15 Werkzeugen, jedes mit `confirm=True` und Vorschau in der Rückfrage (`ToolRegistry.preview`: vorher/nachher, Überschneidungen). Änderungen/Löschungen nur mit `If-Match` (ETag), neue Einträge mit `If-None-Match: *`; Abonnements (Google) werden abgelehnt; keine Teilnehmer/Einladungen; Cache wird danach geleert. Einschalten mit `nextcloud.write: true`. Im Hintergrund gesperrt über die Policy (PR 21).
 - **Beschreibung:** ASTRA kann in Nextcloud Termine, Aufgaben, Notizen, Deck-Karten und Dateien
   anlegen, ändern und löschen – **immer nur nach Bestätigung**. Ersetzt die frühere Idee, über
   die Google-Kalender-API zu schreiben.
