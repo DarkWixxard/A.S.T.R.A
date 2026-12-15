@@ -1,6 +1,7 @@
 """Das Gehirn von ASTRA – hier wird das KI-Modell ausgewählt.
 
-In config.yaml:   provider: "gemini"   (aktiv)
+In config.yaml:   provider: "gemini"   (Google, Cloud)
+                  provider: "ollama"   (lokal auf deinem Rechner, siehe astra/brain_local.py)
                   provider: "claude"   (auskommentiert, siehe astra/brain_claude.py)
 
 Alle Gehirne haben dieselbe Schnittstelle:
@@ -27,7 +28,7 @@ from .tools import ToolRegistry
 # Typ für Annotationen in den Oberflächen
 AstraBrain = Any
 
-SUPPORTED = ("gemini", "claude")
+SUPPORTED = ("gemini", "ollama", "claude")
 
 
 def provider_of(config: Config) -> str:
@@ -41,6 +42,10 @@ def create_brain(config: Config, registry: ToolRegistry, memory: Memory, channel
     provider = provider_of(config)
     if provider == "gemini":
         return GeminiBrain(config, registry, memory, channel=channel)
+    if provider == "ollama":
+        from .brain_local import LocalBrain
+
+        return LocalBrain(config, registry, memory, channel=channel)
     if provider == "claude":
         # --- CLAUDE (auskommentiert) -----------------------------------------
         # return ClaudeBrain(config, registry, memory)
@@ -55,6 +60,10 @@ def create_brain(config: Config, registry: ToolRegistry, memory: Memory, channel
 def friendly_error(exc: BaseException) -> str:
     """Übersetzt Fehler des jeweiligen Anbieters in verständliche Hinweise."""
     module = type(exc).__module__ or ""
+    if module.endswith("brain_local"):
+        from .brain_local import friendly_error as _local_error
+
+        return _local_error(exc)
     # --- CLAUDE (auskommentiert) -----------------------------------------
     # if module.startswith("anthropic"):
     #     return _claude_error(exc)

@@ -12,6 +12,7 @@ from .log import setup_logging
 from .storage import open_storage
 from .memory import Memory
 from .notify import Notifier, console_channel
+from .privacy import enforce_local_only
 from .scheduler import Scheduler
 from .tools import build_registry
 
@@ -47,12 +48,26 @@ def main(argv: list[str] | None = None) -> int:
 
     config = load_config(args.config)
     setup_logging(config)
+    for note in enforce_local_only(config):
+        print(f"  [nur lokal] {note}")
     provider = provider_of(config)
     check_credentials(provider)
     storage = open_storage(config)
     memory = Memory(config.resolve_path(config.memory.get("path", "data/memory.json")), storage)
 
     if args.models:
+        if provider == "ollama":
+            from .brain_local import LocalBrainError, list_local_models
+
+            try:
+                models = list_local_models(config)
+            except LocalBrainError as exc:
+                raise SystemExit(f"\n  {exc}\n  Läuft Ollama? Download: https://ollama.com/download\n") from exc
+            print("\nInstallierte Ollama-Modelle (in config.yaml bei ollama.model eintragen):\n")
+            for model_id, label in models:
+                print(f"  {model_id:45s} {label}")
+            print("\n  Neues Modell laden:  ollama pull qwen3:8b\n")
+            return 0
         from .brain_gemini import list_models
 
         print("\nVerfügbare Gemini-Modelle (in config.yaml bei gemini.model eintragen):\n")

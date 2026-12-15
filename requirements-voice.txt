@@ -5,5 +5,6 @@ PyAudio>=0.2.14          # Mikrofon. Linux: vorher "sudo apt install portaudio19
 edge-tts>=6.1            # natürliche Stimmen
 pygame>=2.5              # Audio-Wiedergabe
 pyttsx3>=2.90            # Offline-Stimme (Fallback)
-# Optional, für lokale Spracherkennung ohne Internet (stt_engine: whisper):
+# Optional, für den lokalen Modus ohne Internet (stt_engine: whisper, tts_engine: piper):
 # faster-whisper>=1.0
+# piper-tts>=1.3

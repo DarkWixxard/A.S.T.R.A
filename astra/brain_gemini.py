@@ -189,8 +189,11 @@ class GeminiBrain:
         session = self.storage.latest_session(self.channel, max_age_hours=hours)
         if session is None:
             return
+        stored = self.storage.load_messages(session["id"])
+        if any("parts" not in m for m in stored):
+            return  # Verlauf eines anderen Anbieters (z. B. lokal) – neu beginnen
         try:
-            messages = [types.Content.model_validate(m) for m in self.storage.load_messages(session["id"])]
+            messages = [types.Content.model_validate(m) for m in stored]
         except Exception:
             log.exception("Gespeichertes Gespräch %s konnte nicht geladen werden", session["id"])
             return
