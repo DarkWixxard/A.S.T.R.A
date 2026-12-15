@@ -102,6 +102,13 @@ DEFAULTS: dict[str, Any] = {
         "folders": ["INBOX"],
         "ca_file": "",
         "allow_cloud": False,
+        "address": "",
+        "drafts_folder": "Drafts",
+        "smtp_host": "",
+        "smtp_port": 465,
+        "smtp_starttls": False,
+        "allow_send": False,
+        "send_allowlist": [],
     },
     "agents": {
         "research": {"max_queries": 4, "max_pages": 8, "min_sources": 5, "max_minutes": 20,

@@ -456,6 +456,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
   - Ein Hintergrund-Task kann nichts ohne Freigabe ändern oder löschen.
 
 ### 3.8 E-Mail: Entwürfe und Senden
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/mail_send.py`: `save_mail_draft` (IMAP APPEND in `mail.drafts_folder`) und `send_mail` (SMTP mit TLS, nur mit `mail.allow_send: true`), beide immer mit Bestätigung und vollständiger Vorschau, Antworten mit Re:/In-Reply-To, optional `mail.send_allowlist`. Im Hintergrund über die Policy gesperrt. Das echte Postfach bleibt bis nach der Testphase außen vor.
 - **Ziel:** ASTRA schreibt Antwortentwürfe (im Entwurfsordner des Testpostfachs); Senden nur nach
   Bestätigung mit vollständiger Vorschau (Empfänger, Betreff, Text).
 - **Technologien:** IMAP (`APPEND` in den Entwurfsordner), `smtplib`

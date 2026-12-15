@@ -183,6 +183,14 @@ mail:
   folders: ["INBOX"]         # nur diese Ordner darf ASTRA lesen
   ca_file: ""                # eigene CA (PEM); Zertifikatsprüfung bleibt immer an
   allow_cloud: false         # true = Mails dürfen auch an Gemini gehen (nicht empfohlen)
+  # Entwürfe und Senden – jede Mail nur nach Bestätigung mit vollständiger Vorschau
+  address: ""                # Absender (leer = user)
+  drafts_folder: "Drafts"    # Entwurfsordner, z. B. "Entwürfe" je nach Anbieter
+  smtp_host: ""              # z. B. smtp.example.de
+  smtp_port: 465             # 465 = TLS; 587 mit smtp_starttls: true
+  smtp_starttls: false
+  allow_send: false          # erst nach der Testphase einschalten
+  send_allowlist: []         # optional nur an diese Adressen/Domains, z. B. ["@example.de"]
 
 # ------------------------------------------------------------
 #  Hintergrund-Agenten (Phase 3)
