@@ -158,3 +158,10 @@ def test_upload_endpoint(config):
     assert Uploads.from_config(config).resolve(ref).read_bytes() == PNG_1PX
     bad = client.post("/api/upload", content=b"x", headers={"X-Astra-Token": token, "X-Filename": "a.exe"})
     assert bad.status_code == 400
+
+
+def test_image_content_counts_as_untrusted(config, monkeypatch):
+    shots: list[int] = []
+    brain = _brain(config, [tool_call("look_at_screen", {}), text("Ok.")], monkeypatch, shots)
+    brain.ask("Was ist auf meinem Bildschirm?", confirm=lambda n, d: True)
+    assert brain.registry.tainted and brain.registry.needs_confirm("open_url")

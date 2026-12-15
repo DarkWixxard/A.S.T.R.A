@@ -354,6 +354,7 @@ def build_registry(
         },
         confirm=True,
         status="Schaue auf den Bildschirm",
+        taints=True,
     )
     def look_at_screen(question: str = "", monitor: int = 1) -> dict:
         try:
@@ -374,6 +375,7 @@ def build_registry(
         required=["path"],
         confirm=bool(tools_cfg.get("confirm_file_read", False)),
         status="Schaue mir das Bild an",
+        taints=True,
     )
     def look_at_image(path: str, question: str = "") -> dict:
         try:
@@ -550,6 +552,11 @@ def build_registry(
 
     # ---------------------------------------------------------------- Nextcloud
     _register_nextcloud(registry, config, memory, scheduler)
+
+    # ------------------------------------------------------------- E-Mail (lesen)
+    from ..integrations.mail_imap import register_mail_tools
+
+    register_mail_tools(registry, config)
 
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":

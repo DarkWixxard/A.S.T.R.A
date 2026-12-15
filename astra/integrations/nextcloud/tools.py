@@ -63,6 +63,7 @@ def register_nextcloud_tools(registry: ToolRegistry, service: NextcloudService) 
         properties={"note_id": {"type": "integer", "description": "ID der Notiz"}},
         required=["note_id"],
         status="liest eine Notiz",
+        taints=True,
     )
     @_safe
     def read_note(note_id: int) -> dict:
@@ -97,6 +98,7 @@ def register_nextcloud_tools(registry: ToolRegistry, service: NextcloudService) 
         properties={"path": {"type": "string", "description": "Pfad, z. B. '/Dokumente/liste.md'"}},
         required=["path"],
         status="liest eine Datei",
+        taints=True,
     )
     @_safe
     def nc_read_file(path: str) -> dict:

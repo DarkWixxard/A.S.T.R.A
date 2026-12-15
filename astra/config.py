@@ -92,6 +92,14 @@ DEFAULTS: dict[str, Any] = {
         "reminder_minutes": 15,
         "cache_path": "data/cache/nextcloud",
     },
+    "mail": {
+        "imap_host": "",
+        "imap_port": 993,
+        "user": "",
+        "folders": ["INBOX"],
+        "ca_file": "",
+        "allow_cloud": False,
+    },
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {
         "model": "",
