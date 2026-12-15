@@ -132,6 +132,7 @@ def create_app(
     research: ResearchManager | None = None,
     notifier: Notifier | None = None,
     transcriber: Any | None = None,
+    tasks: Any | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
     token = secrets.token_urlsafe(32)
@@ -239,6 +240,33 @@ def create_app(
             raise HTTPException(400, str(exc)) from exc
         return JSONResponse({"ref": ref})
 
+    def _check_token(request: Request) -> None:
+        if not secrets.compare_digest(request.headers.get("x-astra-token", "").encode(), token.encode()):
+            raise HTTPException(403, "Kein gültiges Token")
+
+    @app.get("/api/activity")
+    async def activity(request: Request) -> JSONResponse:
+        """Aufgaben, Erinnerungen und letzte Meldungen für das Panel im HUD."""
+        _check_token(request)
+        from ..scheduler import describe as describe_reminder
+
+        storage = tasks.storage if tasks is not None else (notifier.storage if notifier is not None else None)
+        if storage is None:
+            return JSONResponse({"aufgaben": [], "erinnerungen": [], "meldungen": []})
+        return JSONResponse({
+            "aufgaben": [task_payload(t) for t in storage.tasks(limit=20)] if tasks is not None else [],
+            "erinnerungen": [describe_reminder(r) for r in storage.reminders("offen")][:20],
+            "meldungen": [{"text": n["text"], "quelle": n["source"], "zeit": n["created"]}
+                          for n in storage.recent_notifications(15)],
+        })
+
+    @app.post("/api/tasks/{task_id}/cancel")
+    async def cancel_task(task_id: int, request: Request) -> JSONResponse:
+        _check_token(request)
+        if tasks is None:
+            raise HTTPException(404, "Keine Hintergrund-Aufgaben")
+        return JSONResponse({"ok": tasks.cancel(task_id)})
+
     @app.websocket("/ws")
     async def websocket(ws: WebSocket) -> None:
         origin = ws.headers.get("origin")
@@ -335,16 +363,26 @@ def create_app(
     return app
 
 
+def task_payload(task: dict[str, Any]) -> dict[str, Any]:
+    """Aufgabe im selben Format wie die WebSocket-Ereignisse {"type": "task"}."""
+    state = task.get("state") or {}
+    return {"id": task["id"], "kind": task["kind"], "goal": task["goal"], "status": task["status"],
+            "progress": float(state.get("_progress", 1.0 if task["status"] == "done" else 0.0)),
+            "text": task.get("result") if task["status"] in ("done", "failed") else state.get("_text", ""),
+            "file": state.get("file", ""), "updated": task["updated"]}
+
+
 def run_web(
     config: Config,
     brain_factory: Callable[[], AstraBrain],
     hub: Hub,
     research: ResearchManager | None = None,
     notifier: Notifier | None = None,
+    tasks: Any | None = None,
 ) -> None:
     import uvicorn
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
     print(f"\n  A.S.T.R.A HUD läuft auf  http://{host}:{port}\n")
-    uvicorn.run(create_app(config, brain_factory, hub, research, notifier), host=host, port=port, log_level="warning")
+    uvicorn.run(create_app(config, brain_factory, hub, research, notifier, tasks=tasks), host=host, port=port, log_level="warning")

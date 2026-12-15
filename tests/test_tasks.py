@@ -337,3 +337,39 @@ def test_threadsafe_create_during_run(storage):
     finally:
         mgr.stop()
     assert all(storage.task(i)["status"] == "done" for i in ids)
+
+
+# --------------------------------------------------------------------- HUD-Panel (3.6)
+def test_activity_api_and_cancel(storage, config):
+    from fastapi.testclient import TestClient
+
+    from astra.interfaces.web import Hub, create_app
+    from astra.notify import Notifier
+    from astra.scheduler import Scheduler
+
+    notifier = Notifier(storage, config)
+    mgr = TaskManager(storage, notifier)
+    mgr.register("steps", lambda: StepAgent())
+    running = mgr.create("steps", "Läuft gerade")
+    storage.update_task(running["id"], status="running", state={"_progress": 0.4, "_text": "Schritt 2"})
+    Scheduler(storage, notifier).add("Müll rausbringen", datetime_in(2))
+    notifier("Erinnerung: Tee", "erinnerung")
+
+    app = create_app(config, lambda: None, Hub(), notifier=notifier, tasks=mgr)
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    assert client.get("/api/activity").status_code == 403
+    headers = {"X-Astra-Token": app.state.ws_token}
+    data = client.get("/api/activity", headers=headers).json()
+    task = data["aufgaben"][0]
+    assert task["status"] == "running" and task["progress"] == 0.4 and task["text"] == "Schritt 2"
+    assert data["erinnerungen"][0]["nachricht"] == "Müll rausbringen"
+    assert data["meldungen"][0]["text"] == "Erinnerung: Tee"
+    assert client.post(f"/api/tasks/{running['id']}/cancel").status_code == 403
+    assert client.post(f"/api/tasks/{running['id']}/cancel", headers=headers).json() == {"ok": True}
+    assert storage.task(running["id"])["status"] == "cancelled"
+
+
+def datetime_in(hours):
+    from datetime import datetime, timedelta
+
+    return datetime.now() + timedelta(hours=hours)

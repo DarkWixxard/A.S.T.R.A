@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
                                       tasks=tasks)
             return create_brain(config, registry, memory, channel="web")
 
-        run_web(config, brain_factory, hub, research, notifier)
+        run_web(config, brain_factory, hub, research, notifier, tasks=tasks)
         return 0
 
     if args.voice:

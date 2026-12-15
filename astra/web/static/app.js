@@ -183,6 +183,9 @@ function handle(msg) {
       if (msg.text === "bereit") break;
       if (!speechSynthesis.speaking) setOrb("thinking", msg.text);
       break;
+    case "task":
+      Activity.update(msg);
+      break;
     case "history":
       // Fortgesetztes Gespräch (nach Neustart) – nur einmal pro Seitenaufruf anzeigen
       if (state.historyShown) break;
@@ -295,6 +298,112 @@ function send(text) {
   setOrb("thinking");
   setBusy(state.busy + 1);
 }
+
+/* ------------------------------------------------------------ Aufgaben-Panel */
+// Hintergrund-Aufgaben live (Ereignisse "task"), dazu Erinnerungen und letzte Meldungen.
+const Activity = {
+  tasks: new Map(),
+  STATUS: { queued: "wartet", running: "läuft", done: "fertig", failed: "fehler", cancelled: "abgebrochen" },
+  KIND: { research: "Recherche" },
+  async api(path, opts = {}) {
+    const go = () => fetch(path, { ...opts, headers: { "X-Astra-Token": wsToken, ...(opts.headers || {}) } });
+    let res = await go();
+    if (res.status === 403) { await refreshToken(); res = await go(); }
+    if (!res.ok) throw new Error(res.statusText);
+    return res.json();
+  },
+  update(t) {
+    const before = this.tasks.get(t.id);
+    this.tasks.set(t.id, { ...(before || {}), ...t });
+    this.badge();
+    if ($("activity").hidden) return;
+    // Nur Fortschritt geändert? Dann an Ort und Stelle aktualisieren (Knöpfe bleiben klickbar).
+    const item = document.querySelector(`.act-item[data-id="${t.id}"]`);
+    if (item && before && before.status === t.status) {
+      const small = item.querySelector("small");
+      if (small) small.textContent = t.text || "";
+      const fill = item.querySelector(".act-bar i");
+      if (fill) fill.style.width = `${Math.round((t.progress || 0) * 100)}%`;
+      return;
+    }
+    this.renderTasks();
+  },
+  badge() {
+    const open = [...this.tasks.values()].filter((t) => t.status === "running" || t.status === "queued").length;
+    const b = $("tasks-badge");
+    b.textContent = open;
+    b.hidden = !open;
+  },
+  el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; },
+  renderTasks() {
+    const box = $("act-tasks");
+    box.innerHTML = "";
+    const items = [...this.tasks.values()].sort((a, b) => b.id - a.id).slice(0, 12);
+    if (!items.length) box.appendChild(this.el("div", "act-empty", "Keine Hintergrund-Aufgaben. Sag z. B. „Recherchiere gründlich …“."));
+    items.forEach((t) => {
+      const item = this.el("div", "act-item");
+      item.dataset.id = t.id;
+      const row = this.el("div", "row");
+      row.appendChild(this.el("span", "goal", `${this.KIND[t.kind] || t.kind}: ${t.goal}`));
+      const right = this.el("span");
+      right.appendChild(this.el("span", "st " + t.status, this.STATUS[t.status] || t.status));
+      if (t.status === "running" || t.status === "queued") {
+        const btn = this.el("button", "act-cancel", "Abbrechen");
+        btn.title = "Aufgabe abbrechen";
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try { await this.api(`/api/tasks/${t.id}/cancel`, { method: "POST" }); } catch { toast("Abbrechen fehlgeschlagen."); }
+        };
+        right.append(" ", btn);
+      }
+      row.appendChild(right);
+      item.appendChild(row);
+      const note = ["abgebrochen", "fertig", "wartet", "startet"].includes(t.text) ? "" : t.text;
+      item.appendChild(this.el("small", null, note || ""));
+      if (t.status === "running" || t.status === "queued") {
+        const bar = this.el("div", "act-bar");
+        const fill = this.el("i");
+        fill.style.width = `${Math.round((t.progress || 0) * 100)}%`;
+        bar.appendChild(fill);
+        item.appendChild(bar);
+      }
+      box.appendChild(item);
+    });
+  },
+  list(id, items, render, empty) {
+    const box = $(id);
+    box.innerHTML = "";
+    if (!items.length) box.appendChild(this.el("div", "act-empty", empty));
+    items.forEach((it) => box.appendChild(render(it)));
+  },
+  async load() {
+    const data = await this.api("/api/activity");
+    data.aufgaben.forEach((t) => this.tasks.set(t.id, t));
+    this.badge();
+    this.renderTasks();
+    this.list("act-reminders", data.erinnerungen, (r) => {
+      const item = this.el("div", "act-item");
+      const row = this.el("div", "row");
+      row.append(this.el("span", "goal", r.nachricht), this.el("span", "st", `${r.wochentag} ${r.faellig}`));
+      item.appendChild(row);
+      if (r.wiederholung && r.wiederholung !== "einmalig") item.appendChild(this.el("small", null, r.wiederholung));
+      return item;
+    }, "Keine offenen Erinnerungen.");
+    this.list("act-notes", data.meldungen, (n) => {
+      const item = this.el("div", "act-item");
+      item.appendChild(this.el("span", "goal", n.text));
+      item.appendChild(this.el("small", null, `${(n.zeit || "").replace("T", " ").slice(0, 16)} · ${n.quelle || "astra"}`));
+      return item;
+    }, "Noch keine Meldungen.");
+  },
+  async toggle() {
+    const pop = $("activity");
+    if (!pop.hidden) { pop.hidden = true; return; }
+    $("history").hidden = true;
+    pop.hidden = false;
+    try { await this.load(); } catch { toast("Aufgaben konnten nicht geladen werden."); }
+  },
+};
 
 // Solange ASTRA antwortet, wird „Senden“ zu „Stopp“ (Escape geht auch).
 function setBusy(n) {
@@ -999,7 +1108,9 @@ async function init() {
   $("opt-wake").onchange = (e) => { if (e.target.checked) startListening(); else recognition?.stop(); };
   document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => send(c.textContent)));
   $("btn-mute").onclick = () => Meter.toggleMute();
-  $("tb-history").onclick = () => Research.toggleHistory();
+  $("tb-history").onclick = () => { $("activity").hidden = true; Research.toggleHistory(); };
+  $("tb-tasks").onclick = () => Activity.toggle();
+  Activity.load().catch(() => { /* Server evtl. noch nicht bereit */ });
   $("tb-tidy").onclick = () => Research.tidy();
   $("tb-clear").onclick = () => Research.toggleClear();
   Research.restore();

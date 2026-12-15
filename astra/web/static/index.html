@@ -21,6 +21,7 @@
     </div>
     <div class="top-right">
       <nav class="toolbar" id="toolbar">
+        <button class="tb" id="tb-tasks" title="Hintergrund-Aufgaben, Erinnerungen, Meldungen">Aufgaben<span class="badge" id="tasks-badge" hidden>0</span></button>
         <button class="tb" id="tb-history" title="Frühere Recherchen">Verlauf</button>
         <button class="tb" id="tb-tidy" title="Dashboard nach Art sortieren" disabled>Aufräumen</button>
         <button class="tb" id="tb-clear" title="Dashboard aus-/einblenden" disabled>Freie Sicht</button>
@@ -85,6 +86,15 @@
     <div class="rc-bar" id="rc-bar"></div>
     <div class="rc-counts"><span><b id="rc-blocks">0</b> BLÖCKE</span><span><b id="rc-sources">0</b> QUELLEN</span></div>
     <div class="rc-foot"><span id="rc-added">GERADE HINZUGEFÜGT</span><span class="hex" id="rc-hex">0x0000</span></div>
+  </div>
+
+  <div class="history-pop activity-pop" id="activity" hidden>
+    <h3>Aufgaben</h3>
+    <div id="act-tasks"></div>
+    <h3>Erinnerungen</h3>
+    <div id="act-reminders"></div>
+    <h3>Letzte Meldungen</h3>
+    <div id="act-notes"></div>
   </div>
 
   <div class="history-pop" id="history" hidden>

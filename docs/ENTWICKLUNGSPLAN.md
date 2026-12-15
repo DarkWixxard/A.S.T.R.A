@@ -410,6 +410,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Ein Background-Task kann keinen Shell-Befehl und keinen Kalendereintrag ohne Freigabe ausführen.
 
 ### 3.6 Task- und Notification-Panel im HUD
+- **Status:** ✅ umgesetzt (15.12.2026) – Knopf „Aufgaben“ in der Werkzeugleiste (Zähler für laufende Aufgaben) öffnet ein Panel mit Hintergrund-Aufgaben (Fortschritt live über WebSocket, Abbrechen per Knopf), offenen Erinnerungen und den letzten Meldungen. REST: `GET /api/activity`, `POST /api/tasks/{id}/cancel` (beide mit `X-Astra-Token`).
 - **Ziel:** Sichtbarkeit von Hintergrundarbeit, Erinnerungen und Gedächtnis.
 - **Dateien:** `astra/web/static/index.html`, `app.js`, `style.css`; `astra/interfaces/web.py`
 - **Abhängigkeiten:** 3.1, 2.3
