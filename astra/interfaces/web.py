@@ -14,6 +14,8 @@ WebSocket-Protokoll (/ws), alles JSON:
                      {"type": "notify", "text": "..."}      Timer etc.
                      {"type": "error", "text": "..."}
                      {"type": "history", "items": [{"role", "text"}]}  fortgesetztes Gespräch
+                     {"type": "notify_backlog", "items": [{"text", "source", "created"}]}
+                                                            verpasste Benachrichtigungen
                      {"type": "research_*", ...}       Recherche-Dashboard (siehe astra/research.py)
 
 Sicherheit: Das HUD bekommt bei jedem Serverstart ein zufälliges Token (als
@@ -43,6 +45,7 @@ from fastapi.staticfiles import StaticFiles
 from ..brain import AstraBrain, friendly_error, provider_of
 from ..config import PROJECT_ROOT, Config
 from ..research import ResearchManager
+from ..notify import Notifier
 from ..wake import pattern_from_config
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
@@ -89,6 +92,13 @@ class Hub:
             return
         self.broadcast({"type": "notify", "text": text})
 
+    def deliver(self, text: str, source: str = "") -> bool:
+        """Zustellweg für den Benachrichtigungs-Ausgang: True, wenn ein HUD offen ist."""
+        if self.loop is None or not self.sockets:
+            return False
+        self.broadcast({"type": "notify", "text": text, "source": source})
+        return True
+
     def broadcast(self, payload: dict[str, Any]) -> None:
         """Schickt ein Ereignis an alle offenen HUD-Fenster (thread-sicher)."""
         if self.loop is None:
@@ -109,6 +119,7 @@ def create_app(
     brain_factory: Callable[[], AstraBrain],
     hub: Hub,
     research: ResearchManager | None = None,
+    notifier: Notifier | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
     token = secrets.token_urlsafe(32)
@@ -184,6 +195,12 @@ def create_app(
         hub.loop = asyncio.get_running_loop()
         hub.sockets.add(ws)
         loop = asyncio.get_running_loop()
+        if notifier is not None:  # was ankam, während kein HUD offen war
+            missed = notifier.pending()
+            if missed:
+                await ws.send_json({"type": "notify_backlog", "items": [
+                    {"text": n["text"], "source": n["source"], "created": n["created"]} for n in missed]})
+                notifier.storage.mark_delivered([n["id"] for n in missed])
         brain = brain_factory()
         if hasattr(brain, "history"):
             items = brain.history()
@@ -258,10 +275,11 @@ def run_web(
     brain_factory: Callable[[], AstraBrain],
     hub: Hub,
     research: ResearchManager | None = None,
+    notifier: Notifier | None = None,
 ) -> None:
     import uvicorn
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
     print(f"\n  A.S.T.R.A HUD läuft auf  http://{host}:{port}\n")
-    uvicorn.run(create_app(config, brain_factory, hub, research), host=host, port=port, log_level="warning")
+    uvicorn.run(create_app(config, brain_factory, hub, research, notifier), host=host, port=port, log_level="warning")

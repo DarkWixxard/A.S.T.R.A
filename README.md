@@ -40,7 +40,7 @@ starten, Dateien, Timer, Gedächtnis) passiert lokal bei dir.
 | 🧠 **Gemini als Gehirn** | Standardmäßig *Gemini Flash* (schnell, günstig). Claude ist eingebaut, aber auskommentiert – siehe [docs/ANBIETER.md](docs/ANBIETER.md) |
 | 🎙 **Sprachsteuerung** | Aktivierungswort „Hey Astra …“, Spracherkennung und natürliche Stimme |
 | 🖥 **Web-HUD** | Futuristische Oberfläche im Browser mit animiertem Kern, 7 Farbthemen |
-| 🛠 **Werkzeuge** | Uhrzeit, Wetter, Systemstatus, Programme/Webseiten öffnen, Dateien, Terminal, Timer |
+| 🛠 **Werkzeuge** | Uhrzeit, Wetter, Systemstatus, Programme/Webseiten öffnen, Dateien, Terminal, Timer, Erinnerungen |
 | 🌐 **Websuche** | Aktuelle Infos über die Google-Suche |
 | 💾 **Langzeitgedächtnis** | ASTRA merkt sich Vorlieben, Namen, Termine – auch nach einem Neustart |
 | 🔒 **Rückfrage bei heiklen Aktionen** | Terminal-Befehle und Datei-Schreiben nur nach deiner Bestätigung |
@@ -184,6 +184,7 @@ Zum Beenden des Gesprächs: *„Stopp“*. Programm beenden: `Strg+C`.
 - „Wird es morgen in Hamburg regnen?“
 - „Öffne YouTube“ / „Starte Spotify“
 - „Stell einen Timer auf 10 Minuten für die Pizza“
+- „Erinner mich werktags um 9 Uhr an das Stand-up“
 - „Merk dir, dass meine Schwester am 3. März Geburtstag hat“
 - „Was weißt du über mich?“
 - „Was sind die neuesten Nachrichten zu SpaceX?“ → Websuche
@@ -208,7 +209,9 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `read_text_file` | Textdatei lesen | – |
 | `write_text_file` | Textdatei schreiben/anhängen | ✅ |
 | `run_shell_command` | Terminal-Befehl ausführen | ✅ |
-| `set_timer` / `cancel_timer` | Timer & Erinnerungen | – |
+| `set_timer` / `cancel_timer` | Timer (überleben einen Neustart) | – |
+| `remind_at` / `list_reminders` / `cancel_reminder` | Erinnerungen zu festen Zeiten, auch wiederkehrend | – |
+| `fetch_url` | Webseite vollständig als Text lesen | – |
 | `remember` / `recall` / `forget` | Langzeitgedächtnis | – |
 | `web_search` | Websuche über Google | – |
 | `start_research` / `stop_research` | Recherche-Agent mit Live-Dashboard im HUD (siehe unten) | – |
@@ -281,6 +284,8 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `storage.path` | Datenbank für Gedächtnis und Gesprächsverlauf (Standard `data/astra.db`; `memory.json` wird automatisch übernommen) |
 | `context.max_chars` / `context.keep_turns` | Ab welcher Länge ältere Runden zusammengefasst werden und wie viele Runden wörtlich bleiben |
 | `context.resume_hours` | Letztes Gespräch nach einem Neustart fortsetzen, wenn es höchstens so lange her ist (`0` = immer neu) |
+| `notifications.desktop` / `notifications.ntfy_url` | Desktop-Benachrichtigung, wenn kein HUD offen ist; optional aufs Handy über einen eigenen ntfy-Server |
+| `scheduler.heartbeat_minutes` | Wie oft der Heartbeat für spätere Prüfungen (Termine, Mails) läuft |
 | `logging.path` | Logdatei `astra.log` und Audit-Log `audit.jsonl` aller Werkzeugaufrufe (Standard `data/logs`) |
 | `tools.shell` | Terminal-Werkzeug erlauben |
 | `tools.file_root` | Nur in diesem Ordner darf ASTRA Dateien lesen/schreiben |

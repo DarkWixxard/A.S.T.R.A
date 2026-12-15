@@ -57,6 +57,8 @@ DEFAULTS: dict[str, Any] = {
     },
     "memory": {"path": "data/memory.json"},
     "storage": {"path": "data/astra.db"},
+    "scheduler": {"heartbeat_minutes": 5},
+    "notifications": {"desktop": True, "desktop_always": False, "ntfy_url": ""},
     "context": {"max_chars": 60000, "keep_turns": 4, "summary_model": "", "resume_hours": 12},
     "logging": {"path": "data/logs", "level": "INFO", "audit": True},
     "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett", "extra_hosts": []},

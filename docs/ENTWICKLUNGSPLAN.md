@@ -211,6 +211,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Nach einem Neustart sind Verlauf und Fakten vorhanden; Migration verliert keine Einträge.
 
 ### 2.2 Persistenter Scheduler und Erinnerungen (Heartbeat)
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/scheduler.py`: Erinnerungen in der Tabelle `reminders`, Werkzeuge `remind_at` (einmalig, stündlich, täglich, werktags, wöchentlich), `list_reminders`, `cancel_reminder`; `set_timer` läuft über den Scheduler und überlebt einen Neustart; Verpasstes wird beim Start nachgeholt; Heartbeat alle `scheduler.heartbeat_minutes`. Statt APScheduler eine kleine eigene Schleife (keine zusätzlichen Pakete, jede Erinnerung feuert garantiert nur einmal).
 - **Ziel:** Erinnerungen zu festen Zeitpunkten, wiederkehrende Aufgaben; Timer überleben einen Neustart.
 - **Dateien:** neu `astra/scheduler.py`; `astra/tools/builtin.py`
 - **Technologien:** APScheduler mit SQLite-Jobstore
@@ -220,6 +221,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Eine Erinnerung feuert auch nach einem Neustart; Liste zeigt alle offenen Erinnerungen.
 
 ### 2.3 Notification-Ausgang
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/notify.py`: jede Meldung landet zuerst in `notifications`; ist kein HUD offen, bleibt sie dort und wird beim nächsten Öffnen nachgeliefert, dazu eine Desktop-Benachrichtigung über `plyer`. Optional aufs Handy über einen eigenen ntfy-Server (`notifications.ntfy_url`).
 - **Ziel:** Keine Benachrichtigung geht verloren, auch wenn das HUD geschlossen ist.
 - **Dateien:** `astra/interfaces/web.py` (`Hub`), `astra/web/static/app.js`
 - **Technologien:** SQLite-Tabelle, Windows-Benachrichtigungen (z. B. `plyer`), optional ntfy fürs Handy
@@ -486,9 +488,9 @@ Qualitative Einschätzung zum Stand des Audits, keine exakte Messung.
 | 7 | Vision | 0 | – |
 | 8 | Computer Control | 30 | Shell, Programme, URLs, Dateien; keine UI-Steuerung |
 | 9 | Werkzeug-System | 65 | Solide; seriell, ohne Plugins oder MCP |
-| 10 | Background Tasks | 5 | Nur Daemon-Timer |
-| 11 | Scheduler | 15 | Relative Timer, nicht persistent |
-| 12 | Notifications | 20 | HUD-Toast und Sprache; geht ohne HUD verloren |
+| 10 | Background Tasks | 10 | Scheduler-Thread mit Heartbeat; noch kein Task-System |
+| 11 | Scheduler | 55 | Persistente Erinnerungen mit Wiederholung, Heartbeat; noch keine Kalender-Prüfungen |
+| 12 | Notifications | 55 | Ausgang in SQLite, HUD holt Verpasstes nach, Desktop-Benachrichtigung, optional ntfy |
 | 13 | Multi-Agent | 0 | – |
 | 14 | Erweiterbarkeit | 35 | Gut dokumentierter Dekorator; keine Plugins |
 | 15 | Wissensmanagement | 5 | – |

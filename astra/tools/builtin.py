@@ -13,7 +13,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import threading
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -27,6 +26,7 @@ from .registry import ToolRegistry
 
 if TYPE_CHECKING:
     from ..research import ResearchManager
+    from ..scheduler import Scheduler
 
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -86,20 +86,29 @@ def _http_json(url: str, timeout: float = 10) -> dict:
 def build_registry(
     config: Config,
     memory: Memory,
-    notify: Callable[[str], None] | None = None,
+    notify: Callable[..., object] | None = None,
     research: "ResearchManager | None" = None,
+    scheduler: "Scheduler | None" = None,
 ) -> ToolRegistry:
     """Erstellt die Registry mit allen eingebauten Werkzeugen.
 
     research: gemeinsamer Recherche-Agent (Web-HUD). Fehlt er, wird einer erstellt,
-    der sein Ergebnis über notify meldet (Terminal- und Sprachmodus)."""
+    der sein Ergebnis über notify meldet (Terminal- und Sprachmodus).
+    scheduler: gemeinsamer Scheduler für Erinnerungen und Timer. Fehlt er, wird einer
+    gestartet, der über notify meldet."""
     registry = ToolRegistry()
     tools_cfg = config.tools
     file_root = Path(tools_cfg.get("file_root", "~")).expanduser().resolve()
     blocked_extra = [str(e) for e in tools_cfg.get("blocked_paths", []) or []]
     notify = notify or (lambda text: print(f"\n[ASTRA] {text}"))
-    timers: dict[int, threading.Timer] = {}
-    timer_counter = {"n": 0}
+    if scheduler is None:
+        from ..scheduler import Scheduler
+
+        def _notify2(text: str, _source: str = "") -> None:
+            notify(text)
+
+        scheduler = Scheduler(memory.storage, _notify2,
+                              heartbeat_minutes=config.section("scheduler").get("heartbeat_minutes", 5)).start()
 
     def _safe_path(path: str) -> Path:
         """Erlaubt nur Pfade innerhalb von file_root (Schutz vor Zugriffen außerhalb)."""
@@ -359,10 +368,14 @@ def build_registry(
                 out = out[:MAX_SHELL_OUTPUT] + "\n[... gekürzt]"
             return {"exit_code": proc.returncode, "ausgabe": out.strip()}
 
-    # -------------------------------------------------------------------- Timer
+    # ------------------------------------------------- Timer und Erinnerungen
+    # Alles liegt in der Datenbank und überlebt einen Neustart (astra/scheduler.py).
+    from ..scheduler import RECURRENCES, describe, parse_when
+
     @registry.tool(
         "set_timer",
-        "Stellt einen Timer/Erinnerung. Nach Ablauf meldet sich ASTRA mit der Nachricht.",
+        "Stellt einen Timer: nach Ablauf der Minuten meldet sich ASTRA mit der Nachricht. "
+        "Für feste Uhrzeiten oder Termine an anderen Tagen 'remind_at' benutzen.",
         properties={
             "minutes": {"type": "number", "description": "Dauer in Minuten (z. B. 0.5, 10)"},
             "message": {"type": "string", "description": "Woran erinnert werden soll"},
@@ -371,19 +384,9 @@ def build_registry(
         status="Stelle Timer",
     )
     def set_timer(minutes: float, message: str) -> dict:
-        timer_counter["n"] += 1
-        timer_id = timer_counter["n"]
-
-        def fire() -> None:
-            timers.pop(timer_id, None)
-            notify(f"Erinnerung: {message}")
-
-        timer = threading.Timer(max(float(minutes), 0) * 60, fire)
-        timer.daemon = True
-        timer.start()
-        timers[timer_id] = timer
-        due = datetime.now() + timedelta(minutes=float(minutes))
-        return {"timer_id": timer_id, "faellig_um": due.strftime("%H:%M:%S")}
+        due = datetime.now() + timedelta(minutes=max(float(minutes), 0))
+        entry = scheduler.add(message, due)
+        return {"timer_id": entry["id"], "faellig_um": due.strftime("%H:%M:%S")}
 
     @registry.tool(
         "cancel_timer",
@@ -392,11 +395,50 @@ def build_registry(
         required=["timer_id"],
     )
     def cancel_timer(timer_id: int) -> str:
-        timer = timers.pop(timer_id, None)
-        if timer is None:
-            return f"Kein laufender Timer mit ID {timer_id}."
-        timer.cancel()
-        return f"Timer {timer_id} abgebrochen."
+        if scheduler.cancel(timer_id):
+            return f"Timer {timer_id} abgebrochen."
+        return f"Kein laufender Timer mit ID {timer_id}."
+
+    @registry.tool(
+        "remind_at",
+        "Plant eine Erinnerung zu einem festen Zeitpunkt, optional wiederkehrend. Bleibt auch "
+        "nach einem Neustart erhalten. Zeitpunkt in Ortszeit als 'JJJJ-MM-TTTHH:MM' "
+        "(z. B. '2026-12-24T18:00') oder nur 'HH:MM' für die nächste solche Uhrzeit. "
+        "Bei 'morgen', 'Freitag' usw. vorher mit get_datetime das Datum prüfen.",
+        properties={
+            "when": {"type": "string", "description": "Zeitpunkt, z. B. '2026-12-24T18:00' oder '07:30'"},
+            "message": {"type": "string", "description": "Woran erinnert werden soll"},
+            "repeat": {"type": "string", "enum": ["einmalig", *[r for r in RECURRENCES if r]],
+                       "description": "Wiederholung (Standard: einmalig)"},
+        },
+        required=["when", "message"],
+        status="Plane Erinnerung",
+    )
+    def remind_at(when: str, message: str, repeat: str = "einmalig") -> dict:
+        repeat = "" if repeat == "einmalig" else repeat
+        due = parse_when(when)
+        if due <= datetime.now() and not repeat:
+            return {"fehler": f"Der Zeitpunkt {due.strftime('%d.%m.%Y %H:%M')} liegt in der Vergangenheit."}
+        return describe(scheduler.add(message, due, repeat))
+
+    @registry.tool(
+        "list_reminders",
+        "Listet alle offenen Erinnerungen und Timer mit ID und Fälligkeit.",
+        status="Prüfe Erinnerungen",
+    )
+    def list_reminders() -> list:
+        return [describe(r) for r in scheduler.pending()] or ["(keine offenen Erinnerungen)"]
+
+    @registry.tool(
+        "cancel_reminder",
+        "Löscht eine offene Erinnerung (auch wiederkehrende) anhand ihrer ID.",
+        properties={"reminder_id": {"type": "integer", "description": "ID aus list_reminders"}},
+        required=["reminder_id"],
+    )
+    def cancel_reminder(reminder_id: int) -> str:
+        if scheduler.cancel(reminder_id):
+            return f"Erinnerung {reminder_id} gelöscht."
+        return f"Keine offene Erinnerung mit ID {reminder_id}."
 
     # ---------------------------------------------------------------- Gedächtnis
     @registry.tool(
