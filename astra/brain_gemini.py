@@ -158,6 +158,7 @@ class GeminiBrain:
     def reset(self) -> None:
         """Startet ein neues Gespräch (Gedächtnis bleibt erhalten)."""
         with self._lock:
+            self._extract_facts(self.messages)
             self.messages = []
             self.summary = ""
             self.session_id = None
@@ -219,6 +220,18 @@ class GeminiBrain:
         except Exception:
             log.exception("Gespräch konnte nicht gespeichert werden")
 
+    def _complete(self, prompt: str) -> str:
+        """Einfache Anfrage ohne Werkzeuge (Zusammenfassungen, Fakten-Übernahme)."""
+        response = generate_with_retry(
+            self.client, model=self.context_settings.get("summary_model") or self.model, contents=prompt)
+        return response.text or ""
+
+    def _extract_facts(self, messages: list[types.Content]) -> None:
+        if messages and self.config.section("memory").get("auto_extract", True):
+            from .memory_extract import extract_in_background
+
+            extract_in_background(self._complete, self.memory, ctx.transcript(list(messages)))
+
     # ------------------------------------------------------ Kontextmanagement
     def _maybe_compact(self, on_status: StatusCallback) -> None:
         """Fasst die ältesten Runden zusammen, wenn der Verlauf zu lang wird."""
@@ -247,6 +260,7 @@ class GeminiBrain:
                 return  # beim nächsten Mal erneut versuchen
             summary = (self.summary + "\n(Ältere Runden wurden ohne Zusammenfassung entfernt.)").strip()
         self.summary = summary
+        self._extract_facts(old)
         del self.messages[:cut]
         log.info("Verlauf gekürzt: %d Nachrichten zusammengefasst, %d Zeichen -> %d",
                  len(old), size, ctx.estimate_chars(self.messages))
@@ -305,6 +319,8 @@ class GeminiBrain:
 
         with self._lock:
             self._cancel.clear()
+            # Gedächtnis passend zur Frage (bei vielen Fakten nur ein Auszug)
+            self.system_prompt = build_system_prompt(self.config, self.memory, query=text)
             checkpoint = len(self.messages)
             self.messages.append(types.Content(role="user", parts=[types.Part(text=text)]))
             answer_parts: list[str] = []

@@ -21,6 +21,7 @@ def config(tmp_path) -> Config:
     cfg = load_config()
     cfg.data["tools"]["file_root"] = str(tmp_path)
     cfg.data["memory"]["path"] = str(tmp_path / "memory.json")
+    cfg.data["memory"]["auto_extract"] = False  # keine Hintergrund-Anfragen in Tests
     return cfg
 
 

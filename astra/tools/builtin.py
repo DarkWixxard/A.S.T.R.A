@@ -449,16 +449,19 @@ def build_registry(
         properties={
             "fact": {"type": "string", "description": "Die Information als vollständiger Satz"},
             "category": {"type": "string", "description": "z. B. person, vorliebe, termin, projekt"},
+            "replaces": {"type": "integer",
+                         "description": "ID eines veralteten oder widersprüchlichen Eintrags, der ersetzt wird"},
         },
         required=["fact"],
         status="Speichere im Gedächtnis",
     )
-    def remember(fact: str, category: str = "allgemein") -> dict:
-        return memory.remember(fact, category)
+    def remember(fact: str, category: str = "allgemein", replaces: int | None = None) -> dict:
+        return memory.remember(fact, category, replaces)
 
     @registry.tool(
         "recall",
-        "Durchsucht das Langzeitgedächtnis. Leere Suche = alle Einträge.",
+        "Durchsucht das Langzeitgedächtnis nach Bedeutung (auch ohne exakt gleiche Wörter). "
+        "Leere Suche = alle Einträge.",
         properties={"query": {"type": "string", "description": "Suchbegriff"}},
         status="Durchsuche Gedächtnis",
     )
