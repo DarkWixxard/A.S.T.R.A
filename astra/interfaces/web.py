@@ -95,6 +95,7 @@ def create_app(
             "web_rate": config.voice.get("web_rate", 1.05),
             "web_pitch": config.voice.get("web_pitch", 1.0),
             "pause_seconds": config.voice.get("pause_seconds", 1.5),
+            "sleep_after_seconds": config.web.get("schlaf_nach_sekunden", 120),
             "provider": provider_of(config).capitalize(),
         })
 

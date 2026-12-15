@@ -89,6 +89,11 @@ Jede Grafik gibt es in **7 Farben** – als **SVG** (beliebig skalierbar) und **
 | `assets/vorschau/` | Farbübersicht (PNG + HTML) |
 | `assets/fonts/` | Die verwendeten Schriften (frei nutzbar, siehe `LIZENZEN.md`) |
 
+**Schlafmodus:** Wartet ASTRA auf das Aktivierungswort oder passiert eine Weile nichts
+(`web.schlaf_nach_sekunden`, Standard 120), spaltet sich der Kern in einzelne Ringe auf, die
+schräg im Raum entlang einer Lichtachse schweben. Beim Aufwecken (Aktivierungswort, Klick,
+Tippen) fliegen die Ringe wieder zusammen und der Schriftzug blitzt auf.
+
 **Farbe des HUD wechseln:** in `config.yaml` bei `web.theme` eintragen (Standard: `violett`)
 und die Seite neu laden.
 

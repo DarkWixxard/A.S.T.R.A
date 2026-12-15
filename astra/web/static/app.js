@@ -31,6 +31,7 @@ const state = {
 /* ------------------------------------------------------------ Hilfen */
 function setOrb(s, label) {
   orb.dataset.state = s;
+  if (s !== "idle" && typeof Sleep !== "undefined") Sleep.activity();
   $("state-label").textContent = label ?? {
     idle: "bereit", listening: "hört zu", thinking: "denkt nach", speaking: "spricht",
   }[s] ?? s;
@@ -264,6 +265,7 @@ function setupRecognition() {
     }
     const shown = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
     $("transcript").textContent = shown;
+    if (Sleep.asleep && wakeRegex().test(shown)) { Sleep.activity(); setOrb("listening"); }
     if (!$("opt-wake").checked) input.value = shown;
     // Bei jedem neuen Wort die Pausen-Uhr neu starten
     clearTimeout(pauseTimer);
@@ -653,9 +655,86 @@ const Research = {
 async function loadOrb() {
   try {
     const svg = await (await fetch("/static/orb.svg")).text();
-    orb.insertAdjacentHTML("beforeend", svg);
+    splitOrb(svg);
   } catch { /* ohne Kern geht es auch */ }
 }
+
+/* Den HUD-Kern in einzelne Ebenen zerlegen. Jede Ebene ist ein eigenes SVG
+   (gleiche Größe, gleiche defs) und kann so im Schlafmodus in 3D auseinander-
+   fliegen. Wach liegen alle Ebenen deckungsgleich übereinander. */
+const ORB_DEPTH = {          // Abstand entlang der Achse im Schlafmodus (Anteil der Orb-Breite)
+  "spin-b": -0.4, "spin-a": -0.24, frame: -0.12, halo: 0, "core-ring": 0,
+  "spin-c": 0.2, "spin-d": 0.36, crosshair: 0.36, disc: 0, word: 0,
+};
+
+function splitOrb(svgText) {
+  const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+  const root = doc.documentElement;
+  const defs = root.querySelector("defs");
+  const emblem = root.querySelector(".astra-emblem");
+  const stage = document.createElement("div");
+  stage.className = "orb-stage";
+  let i = 0;
+  for (const part of Array.from(emblem.children)) {
+    const cls = part.getAttribute("class") || (part.getAttribute("fill")?.includes("disc") ? "disc" : "part");
+    const layer = document.createElement("div");
+    layer.className = `orb-layer layer-${cls}`;
+    layer.style.setProperty("--z", ORB_DEPTH[cls] ?? 0);
+    layer.style.setProperty("--i", i++);
+    const svg = root.cloneNode(false);
+    if (defs) svg.appendChild(defs.cloneNode(true));
+    const g = doc.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", "astra-emblem");
+    g.appendChild(part.cloneNode(true));
+    svg.appendChild(g);
+    layer.innerHTML = new XMLSerializer().serializeToString(svg);
+    stage.appendChild(layer);
+  }
+  const axis = document.createElement("div");
+  axis.className = "orb-axis";
+  orb.appendChild(axis);
+  orb.appendChild(stage);
+}
+
+/* ------------------------------------------------------------ Schlafmodus
+   ASTRA "schläft", wenn sie auf das Aktivierungswort wartet oder eine Weile
+   nichts passiert ist. Dann spaltet sich der Kern auf. Wird sie geweckt
+   (Aktivierungswort, Klick, Nachricht), baut er sich wieder zusammen. */
+const Sleep = {
+  asleep: false,
+  lastActivity: Date.now(),
+  afterMs: 120000,
+
+  activity() {
+    this.lastActivity = Date.now();
+    if (this.asleep) this.wake();
+  },
+  sleep() {
+    if (this.asleep) return;
+    this.asleep = true;
+    orb.classList.remove("waking");
+    orb.classList.add("asleep");
+    $("state-label").textContent = "schläft";
+  },
+  wake() {
+    if (!this.asleep) return;
+    this.asleep = false;
+    orb.classList.remove("asleep");
+    orb.classList.add("waking");
+    clearTimeout(this._t);
+    this._t = setTimeout(() => orb.classList.remove("waking"), 2600);
+    if (orb.dataset.state === "idle") setOrb("idle");
+  },
+  shouldSleep() {
+    if (orb.dataset.state !== "idle" || speechSynthesis.speaking) return false;
+    if ($("opt-wake")?.checked && Date.now() > state.followUpUntil + 1500) return true;
+    return this.afterMs > 0 && Date.now() - this.lastActivity > this.afterMs;
+  },
+  tick() {
+    if (!this.asleep && this.shouldSleep()) this.sleep();
+  },
+};
+window.__sleep = (on) => (on === "wake" ? Sleep.activity() : Sleep.sleep());
 
 /* ------------------------------------------------------------ Start */
 async function init() {
@@ -668,6 +747,7 @@ async function init() {
     if (cfg.web_voice) state.voicePref = cfg.web_voice;
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
+    if (cfg.sleep_after_seconds !== undefined) Sleep.afterMs = Math.max(0, Number(cfg.sleep_after_seconds) || 0) * 1000;
     if (cfg.pause_seconds) state.pauseMs = Math.max(500, Number(cfg.pause_seconds) * 1000) || state.pauseMs;
     $("sys-core").textContent = cfg.provider || "–";
     $("wake-word").textContent = state.wakeWord[0].toUpperCase() + state.wakeWord.slice(1);
@@ -693,6 +773,8 @@ async function init() {
     log.innerHTML = "";
     addMsg("system", "Neues Gespräch gestartet.");
   };
+  setInterval(() => Sleep.tick(), 1000);
+  ["keydown", "pointerdown"].forEach((ev) => document.addEventListener(ev, () => Sleep.activity()));
   $("opt-voice")?.addEventListener("change", (e) => {
     localStorage.setItem("astra.voice", e.target.value);
     pickVoice();

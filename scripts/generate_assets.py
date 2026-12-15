@@ -124,6 +124,24 @@ def ticks(cx, cy, r1, r2, count, ranges=None, long_every=0, long_extra=0.0) -> s
     return "".join(out)
 
 
+def splatter(cx: float, cy: float, S, size: float) -> str:
+    """Farbspritzer und Tropfen rund um den Pinsel-Schriftzug (fest verteilt, nicht zufällig)."""
+    out = []
+    # Spritzer: (x-Versatz, y-Versatz, Radius) relativ zur Mitte, in Einheiten des 512er-Rasters
+    for dx, dy, r in ((-150, -34, 3.2), (-138, -46, 1.8), (-160, -20, 1.4), (142, -40, 2.6),
+                      (156, -52, 1.6), (150, 30, 2.2), (164, 18, 1.2), (-120, 44, 1.8),
+                      (-96, 54, 1.2), (60, -58, 1.6), (78, -66, 1.0), (-40, 58, 1.4)):
+        x, y, rr = cx + S(dx), cy + S(dy), S(r)
+        out.append(f"M{x - rr:.1f},{y:.1f}a{rr:.1f},{rr:.1f} 0 1 0 {2 * rr:.1f},0a{rr:.1f},{rr:.1f} 0 1 0 {-2 * rr:.1f},0Z")
+    # Tropfen: schmale, nach unten auslaufende Striche unter einzelnen Buchstaben
+    base = cy + size * 0.36
+    for dx, length, w in ((-92, 26, 3.0), (-14, 18, 2.4), (70, 32, 3.2)):
+        x, y0, ww, ln = cx + S(dx), base - S(4), S(w), S(length)
+        out.append(f"M{x - ww:.1f},{y0:.1f}L{x + ww:.1f},{y0:.1f}L{x + ww * 0.45:.1f},{y0 + ln:.1f}"
+                   f"Q{x:.1f},{y0 + ln + ww * 1.6:.1f} {x - ww * 0.45:.1f},{y0 + ln:.1f}Z")
+    return "".join(out)
+
+
 def st(**kw: object) -> str:
     """Farben/Striche als style-Attribut (funktioniert mit Hex UND CSS-Variablen)."""
     return 'style="' + ";".join(f"{k.replace('_', '-')}:{v}" for k, v in kw.items()) + '"'
@@ -157,7 +175,7 @@ def defs(p: dict[str, str], uid: str, s: float = 1.0) -> str:
     </filter>
     <filter id="rough-{uid}" x="-10%" y="-20%" width="120%" height="140%">
       <feTurbulence type="fractalNoise" baseFrequency="{0.22 / max(s, 0.3):.3f}" numOctaves="3" seed="7" result="n"/>
-      <feDisplacementMap in="SourceGraphic" in2="n" scale="{3.2 * s:.2f}" xChannelSelector="R" yChannelSelector="G"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="{4.2 * s:.2f}" xChannelSelector="R" yChannelSelector="G"/>
     </filter>
   </defs>"""
 
@@ -202,10 +220,27 @@ def emblem(p: dict[str, str], uid: str, cx: float = 256, cy: float = 256, s: flo
         markers.append(f'<rect x="{-S(5):.1f}" y="{-S(1.8):.1f}" width="{S(10):.1f}" height="{S(3.6):.1f}" '
                        f'transform="translate({x:.1f},{y:.1f}) rotate({deg:.1f})" {st(fill=pr, opacity=0.85)}/>')
 
-    # Schriftzug (Pinsel), breiter als der Kern -> ragt über den Ring
-    size = 100.0 * S(300) / brush().width(word, 100.0)
+    # Schriftzug (Pinsel), ragt leicht über den Ring
+    size = 100.0 * S(286) / brush().width(word, 100.0)
     word_d = brush().path(word, size, cx, cy + size * 0.36, anchor="middle")
-    word_tf = f"rotate(-7 {cx} {cy}) translate({cx:.1f},{cy:.1f}) skewX(-6) translate({-cx:.1f},{-cy:.1f})"
+    word_tf = f"rotate(-7 {cx} {cy}) translate({cx:.1f},{cy:.1f}) skewX(-8) translate({-cx:.1f},{-cy:.1f})"
+    word_fx = splatter(cx, cy, S, size)
+
+    # Gradzahlen rund um den Ring (000, 030, …) – wie auf einem Peilring
+    degrees = []
+    for deg in range(0, 360, 30):
+        x, y = pol(cx, cy, S(197), deg - 90)
+        d = t.path(f"{deg:03d}", S(6.5), 0, S(6.5) * 0.35, anchor="middle", spacing=S(0.8))
+        degrees.append(f'<path d="{d}" transform="translate({x:.1f},{y:.1f}) rotate({deg:.1f})" '
+                       f'{st(fill=ac, opacity=0.55)}/>')
+
+    # Doppelklammern an den vier Diagonalen
+    frame = []
+    for deg in (45, 135, 225, 315):
+        x, y = pol(cx, cy, S(214), deg)
+        for off in (-S(3.2), S(3.2)):
+            frame.append(f'<rect x="{off - S(1.1):.1f}" y="{-S(6):.1f}" width="{S(2.2):.1f}" height="{S(12):.1f}" '
+                         f'transform="translate({x:.1f},{y:.1f}) rotate({deg + 90:.1f})" {st(fill=ac, opacity=0.8)}/>')
 
     return f"""
   <g class="astra-emblem">
@@ -230,16 +265,21 @@ def emblem(p: dict[str, str], uid: str, cx: float = 256, cy: float = 256, s: flo
     <g class="spin-c">
       <circle cx="{cx}" cy="{cy}" r="{S(188)}" {st(fill="none", stroke=sc, stroke_width=S(1.2), stroke_dasharray=f"{S(2):.1f} {S(5):.1f}", opacity=0.9)}/>
       <circle cx="{cx}" cy="{cy}" r="{S(180)}" {st(fill="none", stroke=pr, stroke_width=S(0.8), opacity=0.45)}/>
+      {''.join(degrees)}
       {spin(40, reverse=True)}
     </g>
+    <g class="frame">{''.join(frame)}</g>
 
     <g class="core-ring">
-      <circle cx="{cx}" cy="{cy}" r="{S(150)}" {st(fill="none", stroke=pr, stroke_width=S(30), opacity=0.4)} filter="url(#haze-{uid})"/>
-      <circle cx="{cx}" cy="{cy}" r="{S(150)}" fill="none" stroke="url(#ring-{uid})" stroke-width="{S(28):.1f}"/>
-      <circle cx="{cx}" cy="{cy}" r="{S(150)}" {st(fill="none", stroke=ac, stroke_width=S(7), opacity=0.55)}/>
-      <circle cx="{cx}" cy="{cy}" r="{S(166)}" {st(fill="none", stroke=ac, stroke_width=S(1.6), opacity=0.9)}/>
-      <circle cx="{cx}" cy="{cy}" r="{S(134)}" {st(fill="none", stroke=ac, stroke_width=S(1.6), opacity=0.9)}/>
-      <path d="{ticks(cx, cy, S(140), S(160), 72)}" {st(stroke=p['bg'], stroke_width=S(1.2), opacity=0.35, fill="none")}/>
+      <circle cx="{cx}" cy="{cy}" r="{S(150)}" {st(fill="none", stroke=pr, stroke_width=S(34), opacity=0.5)} filter="url(#haze-{uid})"/>
+      <circle cx="{cx}" cy="{cy}" r="{S(150)}" fill="none" stroke="url(#ring-{uid})" stroke-width="{S(18):.1f}" opacity="0.9"/>
+      <circle cx="{cx}" cy="{cy}" r="{S(150)}" {st(fill="none", stroke=ac, stroke_width=S(4), opacity=0.95)} filter="url(#glow-{uid})"/>
+      <circle cx="{cx}" cy="{cy}" r="{S(166)}" {st(fill="none", stroke=ac, stroke_width=S(1.4), opacity=0.85)}/>
+      <path d="{arc(cx, cy, S(172), 150, 210)}" {st(stroke=pr, stroke_width=S(3), fill="none", opacity=0.9)}/>
+      <path d="{arc(cx, cy, S(172), -30, 30)}" {st(stroke=pr, stroke_width=S(3), fill="none", opacity=0.9)}/>
+      <circle cx="{cx}" cy="{cy}" r="{S(136)}" {st(fill="none", stroke=ac, stroke_width=S(1.4), opacity=0.85)}/>
+      <path d="{ticks(cx, cy, S(141), S(159), 96)}" {st(stroke=p['bg'], stroke_width=S(1.3), opacity=0.45, fill="none")}/>
+      <path d="{ticks(cx, cy, S(124), S(131), 120, [(20, 160)])}" {st(stroke=pr, stroke_width=S(1.6), opacity=0.8, fill="none")}/>
     </g>
 
     <circle cx="{cx}" cy="{cy}" r="{S(133)}" fill="url(#disc-{uid})"/>
@@ -249,10 +289,16 @@ def emblem(p: dict[str, str], uid: str, cx: float = 256, cy: float = 256, s: flo
       <path d="{arc(cx, cy, S(108), 20, 80)}" {st(stroke=pr, stroke_width=S(2), fill="none", opacity=0.6)}/>
       {spin(16)}
     </g>
+    <g class="crosshair">
+      <path d="M{cx - S(126):.1f},{cy} H{cx - S(44):.1f} M{cx + S(44):.1f},{cy} H{cx + S(126):.1f} M{cx},{cy - S(126):.1f} V{cy - S(44):.1f} M{cx},{cy + S(44):.1f} V{cy + S(126):.1f}" {st(stroke=ac, stroke_width=S(0.9), opacity=0.3, fill="none")}/>
+      <path d="{arc(cx, cy, S(96), 250, 290)}" {st(stroke=ac, stroke_width=S(1.4), fill="none", opacity=0.55)}/>
+      <path d="{arc(cx, cy, S(96), 70, 110)}" {st(stroke=ac, stroke_width=S(1.4), fill="none", opacity=0.55)}/>
+    </g>
 
     <g class="word" transform="{word_tf}">
       <path d="{word_d}" {st(fill=pr, opacity=0.9)} filter="url(#haze-{uid})"/>
       <path d="{word_d}" fill="#FFFFFF" filter="url(#rough-{uid})"/>
+      <path d="{word_fx}" fill="#FFFFFF" opacity="0.9" filter="url(#rough-{uid})"/>
     </g>
   </g>"""
 

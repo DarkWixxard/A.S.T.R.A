@@ -107,6 +107,9 @@ web:
   port: 8765
   # Farbthema des HUD: cyan | gold | violett | rot | smaragd | eis | magenta
   theme: "violett"
+  # Nach so vielen Sekunden ohne Aktivität geht ASTRA in den Schlafmodus
+  # (der Kern spaltet sich auf). 0 = nur schlafen, wenn das Aktivierungswort an ist.
+  schlaf_nach_sekunden: 120
 
 # ------------------------------------------------------------
 #  Recherche-Agent ("Astra, recherchiere …") – baut im HUD ein
