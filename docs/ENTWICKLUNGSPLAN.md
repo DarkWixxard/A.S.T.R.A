@@ -111,6 +111,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 ## Phase 1 – Stabilisieren und absichern
 
 ### 1.1 WebSocket absichern
+- **Status:** ✅ umgesetzt (15.12.2026) – Origin- und Host-Prüfung, zufälliges Token pro Start (`<meta name="astra-token">`), HUD holt sich nach einem Neustart das neue Token selbst.
 - **Beschreibung:** `/ws` akzeptiert heute jede Herkunft ohne Anmeldung. Jede Webseite, die im Browser offen ist, kann sich verbinden, Nachrichten senden **und** Bestätigungsanfragen selbst beantworten – also potenziell Shell-Befehle ausführen.
 - **Ziel:** Nur das eigene HUD darf sich verbinden.
 - **Dateien:** `astra/interfaces/web.py`, `astra/web/static/app.js`
@@ -121,6 +122,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Verbindung von fremdem Origin oder ohne Token wird abgelehnt; das HUD funktioniert weiter.
 
 ### 1.2 Bestätigung, Dateizugriff und Programmstart härten
+- **Status:** ✅ umgesetzt (15.12.2026) – `parse_yes_no` (ganze Wörter, Nein hat Vorrang); Sperrliste in `_safe_path` (erweiterbar über `tools.blocked_paths`), optional `tools.confirm_file_read`; `os.startfile` statt `cmd /c start`, Sonderzeichen werden abgelehnt, optional `tools.app_allowlist`.
 - **Beschreibung:** Sprach-Bestätigung über Teilstrings (`astra/interfaces/cli.py`, `voice_confirm`); `file_root: "~"` gibt den ganzen Benutzerordner frei und `read_text_file` braucht keine Bestätigung; unter Windows startet `open_application` über `cmd /c start`, das Zeichen wie `&` im Programmnamen auswertet.
 - **Ziel:** Keine ungewollten Freigaben, keine Schlüssel-/Passwortdateien im Modell-Kontext, kein Befehl ohne Bestätigung.
 - **Dateien:** `astra/interfaces/cli.py`, `astra/tools/builtin.py`, `config.yaml`
@@ -131,6 +133,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** „mach das nicht“ → abgelehnt; Zugriff auf `~/.ssh/id_rsa` → verweigert; Programmname mit `&` startet keinen zweiten Befehl.
 
 ### 1.3 Logging und Audit-Log
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/log.py`: `data/logs/astra.log` (rotierend) und `data/logs/audit.jsonl`; Geheimnisse und Links werden maskiert.
 - **Beschreibung:** Heute nur `print` und `traceback.print_exc`.
 - **Ziel:** Nachvollziehbarkeit, besonders später bei autonomen Aktionen.
 - **Dateien:** neu `astra/log.py`; `astra/tools/registry.py`, `astra/brain_gemini.py`
@@ -151,6 +154,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Ein Gespräch mit 200 Runden sprengt den Kontext nicht; Fakten aus frühen Runden bleiben über die Zusammenfassung erhalten.
 
 ### 1.5 Wake-Word „hey astra“
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/wake.py` baut ein gemeinsames Muster für Sprachmodus und HUD; Verhörer aus `voice.wake_word_variants`, gelten nur zusammen mit „hey“.
 - **Beschreibung:** Neues Aktivierungswort. Die fest eingebauten Ersatzwörter („aster“, „astro“, „estra“) würden sonst weiter ohne „hey“ auslösen.
 - **Ziel:** ASTRA reagiert nur auf „hey astra“ (und typische Verhörer davon).
 - **Dateien:** `config.yaml`, `astra/interfaces/cli.py` (`_strip_wake_word`), `astra/web/static/app.js`
@@ -161,6 +165,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** „Hey Astra, wie spät ist es?“ → reagiert; „Astra, wie spät ist es?“ → keine Reaktion.
 
 ### 1.6 Tests lauffähig machen und CI
+- **Status:** ✅ umgesetzt (15.12.2026) – `.github/workflows/tests.yml` (Windows + Linux, Python 3.10 und 3.13); neue Tests in `tests/test_phase1.py`.
 - **Beschreibung:** 12 aktive Tests mit Fake-Client, aber keine automatische Ausführung.
 - **Ziel:** Jede Änderung wird automatisch geprüft.
 - **Dateien:** `tests/`, neu `.github/workflows/tests.yml`
@@ -485,8 +490,8 @@ Qualitative Einschätzung zum Stand des Audits, keine exakte Messung.
 | 14 | Erweiterbarkeit | 35 | Gut dokumentierter Dekorator; keine Plugins |
 | 15 | Wissensmanagement | 5 | – |
 | 16 | UI und HUD | 70 | Ansprechend und funktional; keine Task- oder Memory-Ansicht |
-| 17 | Sicherheit und Datenschutz | 35 | Gute Bestätigungen, aber WebSocket-Lücke, weiter Dateizugriff, Cloud-Dienste |
-| 18 | Selbstüberwachung | 20 | Gute Fehlertexte und Rücksetzen; kein Logging oder Monitoring |
+| 17 | Sicherheit und Datenschutz | 50 | WebSocket abgesichert, Sperrliste, Audit-Log; noch Cloud-Dienste |
+| 18 | Selbstüberwachung | 35 | Logdatei und Audit-Log; noch kein Monitoring |
 
 ---
 

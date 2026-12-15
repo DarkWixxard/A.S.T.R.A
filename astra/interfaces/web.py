@@ -15,6 +15,11 @@ WebSocket-Protokoll (/ws), alles JSON:
                      {"type": "error", "text": "..."}
                      {"type": "research_*", ...}       Recherche-Dashboard (siehe astra/research.py)
 
+Sicherheit: Das HUD bekommt bei jedem Serverstart ein zufälliges Token (als
+<meta name="astra-token"> in index.html). /ws nimmt nur Verbindungen mit
+diesem Token (?token=...) und vom eigenen Origin an, sonst Code 1008.
+Zusätzlich werden nur bekannte Host-Header akzeptiert (Schutz vor DNS-Rebinding).
+
 REST:  GET /api/research          Verlauf der Recherchen
        GET /api/research/current  laufende Recherche (falls vorhanden)
        GET /api/research/{id}     eine gespeicherte Recherche
@@ -24,20 +29,50 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import secrets
 import uuid
 from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..brain import AstraBrain, friendly_error, provider_of
 from ..config import PROJECT_ROOT, Config
 from ..research import ResearchManager
+from ..wake import pattern_from_config
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
 ASSETS_DIR = PROJECT_ROOT / "assets"
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
+
+log = logging.getLogger("astra.web")
+
+
+def allowed_hosts(config: Config) -> set[str]:
+    """Host-Namen, unter denen das HUD aufgerufen werden darf."""
+    hosts = set(LOOPBACK_HOSTS)
+    host = str(config.web.get("host", "127.0.0.1"))
+    if host not in ("0.0.0.0", "::", ""):
+        hosts.add(host)
+    hosts.update(str(h) for h in config.web.get("extra_hosts", []) or [])
+    return hosts
+
+
+def allowed_origins(config: Config) -> set[str]:
+    """Origins, von denen sich ein Browser mit /ws verbinden darf."""
+    port = int(config.web.get("port", 8765))
+    return {f"{scheme}://{host}:{port}" for host in allowed_hosts(config) for scheme in ("http", "https")}
+
+
+def _host_name(host_header: str) -> str:
+    """'127.0.0.1:8765' -> '127.0.0.1', '[::1]:8765' -> '::1'."""
+    host = host_header.strip().lower()
+    if host.startswith("["):
+        return host[1:].split("]", 1)[0]
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
 
 
 class Hub:
@@ -75,13 +110,28 @@ def create_app(
     research: ResearchManager | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
+    token = secrets.token_urlsafe(32)
+    app.state.ws_token = token
+    hosts = allowed_hosts(config)
+    origins = allowed_origins(config)
+
+    @app.middleware("http")
+    async def check_host(request, call_next):  # Schutz vor DNS-Rebinding
+        if _host_name(request.headers.get("host", "")) not in hosts:
+            log.warning("HTTP-Anfrage mit fremdem Host abgelehnt: %s", request.headers.get("host"))
+            return PlainTextResponse("Unbekannter Host", status_code=400)
+        return await call_next(request)
+
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     if ASSETS_DIR.exists():
         app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
 
     @app.get("/")
-    async def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+    async def index() -> HTMLResponse:
+        html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        meta = f'<meta name="astra-token" content="{token}">'
+        html = html.replace("<head>", "<head>\n  " + meta, 1)
+        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/config")
     async def ui_config() -> JSONResponse:
@@ -90,7 +140,8 @@ def create_app(
             "user_name": config.assistant.get("user_name", ""),
             "theme": config.web.get("theme", "violett"),
             "language": config.assistant.get("language", "de"),
-            "wake_word": config.voice.get("wake_word", "astra"),
+            "wake_word": config.voice.get("wake_word", "hey astra"),
+            "wake_pattern": pattern_from_config(config.voice),
             "web_voice": config.voice.get("web_voice", ""),
             "web_rate": config.voice.get("web_rate", 1.05),
             "web_pitch": config.voice.get("web_pitch", 1.0),
@@ -119,6 +170,15 @@ def create_app(
 
     @app.websocket("/ws")
     async def websocket(ws: WebSocket) -> None:
+        origin = ws.headers.get("origin")
+        given = ws.query_params.get("token", "")
+        host_ok = _host_name(ws.headers.get("host", "")) in hosts
+        origin_ok = origin is None or origin.lower() in origins
+        token_ok = secrets.compare_digest(given.encode(), token.encode())
+        if not (host_ok and origin_ok and token_ok):
+            log.warning("WebSocket abgelehnt (Origin=%s, Token %s)", origin, "ok" if token_ok else "falsch/fehlt")
+            await ws.close(code=1008)
+            return
         await ws.accept()
         hub.loop = asyncio.get_running_loop()
         hub.sockets.add(ws)

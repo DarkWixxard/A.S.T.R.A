@@ -27,6 +27,7 @@ from .brain_common import (
     build_system_prompt,
 )
 from .config import Config
+from .log import audit
 from .memory import Memory
 from .tools import ToolRegistry
 
@@ -299,14 +300,20 @@ class GeminiBrain:
             data = self.registry.coerce(name, dict(call.args or {}))
             tool = self.registry.get(name)
 
+            needs_confirm = bool(tool and tool.confirm)
+            confirmed: bool | None = None
             error = self.registry.validate(name, data)
             if error:
                 output, is_error = f"INVALID_INPUT: {error}", True
-            elif tool and tool.confirm and not confirm(name, data):
+                audit(name, data, "ungueltig", detail=error)
+            elif needs_confirm and not (confirmed := bool(confirm(name, data))):
                 output, is_error = "Der Benutzer hat diese Aktion abgelehnt.", True
+                audit(name, data, "abgelehnt", confirmed=False, needs_confirm=True)
             else:
                 on_status(tool.status if tool and tool.status else f"nutzt {name}")
                 output, is_error = self.registry.execute(name, data)
+                audit(name, data, "fehler" if is_error else "ok", confirmed=confirmed,
+                      needs_confirm=needs_confirm, detail=output if is_error else "")
 
             response = {"error": output} if is_error else {"result": output}
             kwargs: dict[str, Any] = {"name": name, "response": response}

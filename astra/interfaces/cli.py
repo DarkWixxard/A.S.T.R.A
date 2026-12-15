@@ -11,6 +11,7 @@ from rich.prompt import Confirm
 
 from ..brain import AstraBrain, friendly_error
 from ..config import Config
+from ..wake import strip_wake_word, wake_pattern
 
 console = Console()
 
@@ -88,15 +89,25 @@ def run_text_chat(brain: AstraBrain, config: Config) -> None:
 
 
 # ------------------------------------------------------------------ Sprachmodus
-def _strip_wake_word(text: str, wake_word: str) -> str | None:
+def _strip_wake_word(text: str, wake_word: str, variants: list[str] | None = None) -> str | None:
     """Gibt den Befehl ohne Aktivierungswort zurück, oder None wenn es fehlt."""
-    variants = {wake_word, wake_word + "h", "aster", "astro", "estra"}
-    pattern = r"\b(" + "|".join(re.escape(v) for v in variants) + r")\b[,.!?]?"
-    match = re.search(pattern, text, flags=re.IGNORECASE)
-    if not match:
-        return None
-    rest = (text[: match.start()] + text[match.end():]).strip(" ,.!?")
-    return rest
+    return strip_wake_word(text, wake_pattern(wake_word, variants))
+
+
+YES_WORDS = {"ja", "jawohl", "jo", "jep", "yes", "ok", "okay", "klar", "genau", "gerne",
+             "mach", "machs", "bestätigt", "bestätige", "erlaubt", "los"}
+NO_WORDS = {"nein", "nee", "nö", "ne", "nicht", "no", "nope", "stopp", "stop", "abbrechen",
+            "abbruch", "lass", "lieber", "keinesfalls", "niemals", "warte"}
+
+
+def parse_yes_no(answer: str) -> bool:
+    """Sprach-Bestätigung: nur ganze Wörter zählen, ein Nein hat immer Vorrang.
+
+    "mach das nicht" -> False, "ja bitte" -> True, "jahr" -> False."""
+    words = set(re.findall(r"[a-zäöüß]+", (answer or "").lower()))
+    if words & NO_WORDS:
+        return False
+    return bool(words & YES_WORDS)
 
 
 def run_voice_chat(brain: AstraBrain, config: Config, speaker=None) -> None:
@@ -104,7 +115,8 @@ def run_voice_chat(brain: AstraBrain, config: Config, speaker=None) -> None:
     from ..voice.tts import Speaker
 
     name = config.assistant.get("name", "ASTRA")
-    wake_word = config.voice.get("wake_word", "astra").lower()
+    wake_word = config.voice.get("wake_word", "hey astra").lower()
+    wake_variants = config.voice.get("wake_word_variants")
     follow_up = float(config.voice.get("follow_up_seconds", 8))
 
     show_banner()
@@ -118,12 +130,12 @@ def run_voice_chat(brain: AstraBrain, config: Config, speaker=None) -> None:
         console.print(Panel(str(data), title=f"⚠ {tool}", border_style="yellow"))
         answer = (listener.listen(timeout=8, phrase_limit=4) or "").lower()
         console.print(f"[dim]Antwort: {answer or '(nichts)'}[/dim]")
-        return any(w in answer for w in ("ja", "okay", "ok", "mach", "bestätig", "yes"))
+        return parse_yes_no(answer)
 
     greeting = "Systeme online. Wie kann ich helfen?"
     console.print(f"[bold cyan]{name} ›[/bold cyan] {greeting}")
     speaker.say(greeting)
-    console.print(f"[dim]Sag „{wake_word.capitalize()}, …“ um mich zu aktivieren. Strg+C beendet.[/dim]\n")
+    console.print(f"[dim]Sag „{wake_word.title()}, …“ um mich zu aktivieren. Strg+C beendet.[/dim]\n")
 
     awake_until = 0.0
     try:
@@ -134,7 +146,7 @@ def run_voice_chat(brain: AstraBrain, config: Config, speaker=None) -> None:
             if not heard:
                 continue
 
-            command = heard if awake else _strip_wake_word(heard, wake_word)
+            command = heard if awake else _strip_wake_word(heard, wake_word, wake_variants)
             if command is None:
                 continue
             console.print(f"[bold green]Du ›[/bold green] {heard}")
