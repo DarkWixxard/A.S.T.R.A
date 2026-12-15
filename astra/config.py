@@ -22,7 +22,8 @@ DEFAULTS: dict[str, Any] = {
     "provider": "gemini",
     "gemini": {
         "model": "gemini-flash-latest",
-        "reserve_modelle": [],
+        # None = eingebaute Reserveliste (gemini_models.DEFAULT_RESERVES), [] = keine Reserve
+        "reserve_modelle": None,
         "max_output_tokens": 8192,
         "web_search": True,
     },

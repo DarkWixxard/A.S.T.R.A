@@ -29,7 +29,7 @@ from .brain_common import (
 )
 from . import context as ctx
 from .config import Config
-from .gemini_models import mark_busy, mark_exhausted, model_chain
+from .gemini_models import chain_for, mark_busy, mark_exhausted
 from .log import audit
 from .memory import Memory
 from .tools import ToolRegistry
@@ -216,8 +216,7 @@ class GeminiBrain:
     @property
     def models(self) -> list[str]:
         """Hauptmodell + noch nicht erschöpfte Reservemodelle (config: reserve_modelle)."""
-        return model_chain(self.settings.get("model") or DEFAULT_MODEL,
-                           self.settings.get("reserve_modelle") or [])
+        return chain_for(self.config)
 
     @property
     def model(self) -> str:
@@ -296,8 +295,9 @@ class GeminiBrain:
 
     def _complete(self, prompt: str) -> str:
         """Einfache Anfrage ohne Werkzeuge (Zusammenfassungen, Fakten-Übernahme)."""
-        response = generate_with_retry(
-            self.client, model=self.context_settings.get("summary_model") or self.model, contents=prompt)
+        response = generate_with_fallback(
+            self.client, chain_for(self.config, self.context_settings.get("summary_model") or ""),
+            contents=prompt)
         return response.text or ""
 
     def _extract_facts(self, messages: list[types.Content]) -> None:
@@ -320,9 +320,9 @@ class GeminiBrain:
         old = self.messages[:cut]
         on_status("fasst Gespräch zusammen")
         try:
-            response = generate_with_retry(
+            response = generate_with_fallback(
                 self.client,
-                model=settings.get("summary_model") or self.model,
+                chain_for(self.config, settings.get("summary_model") or ""),
                 contents=ctx.summary_prompt(self.summary, old),
             )
             summary = (response.text or "").strip()
@@ -587,10 +587,11 @@ def friendly_error(exc: BaseException) -> str:
             modell = f" für {info['model']}" if info["model"] else ""
             grenze = f" ({info['limit']} Anfragen)" if info["limit"] else ""
             if info["daily"]:
-                return (f"Gemini-Tageslimit{modell} aufgebraucht{grenze}. Es setzt sich um 9 Uhr "
-                        "morgens (deutsche Zeit) zurück. Bis dahin hilft ein anderes Modell in "
-                        "config.yaml (jedes Modell hat ein eigenes Limit) oder Abrechnung im "
-                        "Google AI Studio aktivieren.")
+                return (f"Gemini-Tageslimit{modell} aufgebraucht{grenze} – auch die Reservemodelle "
+                        "(gemini.reserve_modelle in config.yaml) sind für heute leer oder nicht "
+                        "verfügbar. Die Limits setzen sich um 9 Uhr morgens (deutsche Zeit) zurück. "
+                        "Mehr Modelle in die Reserveliste eintragen (python -m astra --models) oder "
+                        "Abrechnung im Google AI Studio aktivieren.")
             return (f"Gemini-Minutenlimit{modell} erreicht{grenze}. Kurz warten und erneut "
                     "versuchen. Bei Recherchen hilft research.parallel: 1 in config.yaml.")
         return f"Ungültige Anfrage an Gemini: {exc.message}"

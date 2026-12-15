@@ -300,10 +300,8 @@ class ResearchManager:
     @property
     def models(self) -> list[str]:
         """Recherche-Modell, dann Chat-Modell, dann die Reservemodelle."""
-        from .gemini_models import model_chain
-        gemini = self.config.section("gemini")
-        first = self.settings.get("model") or gemini.get("model") or "gemini-flash-latest"
-        return model_chain(first, [gemini.get("model", ""), *(gemini.get("reserve_modelle") or [])])
+        from .gemini_models import chain_for
+        return chain_for(self.config, str(self.settings.get("model") or ""))
 
     @property
     def model(self) -> str:
