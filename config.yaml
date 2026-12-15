@@ -193,6 +193,27 @@ mail:
   send_allowlist: []         # optional nur an diese Adressen/Domains, z. B. ["@example.de"]
 
 # ------------------------------------------------------------
+#  Spotify / Musik (Phase 4.2) – Details: docs/SPOTIFY.md
+#  Ohne client_id: nur Medientasten (Play/Pause, Weiter, Zurück, Lauter/Leiser).
+#  Mit client_id + einmal  python -m astra --spotify-login : Suchen & Abspielen,
+#  Lautstärke in %, "Was läuft gerade?" (Steuerung braucht Spotify Premium).
+# ------------------------------------------------------------
+spotify:
+  enabled: true
+  client_id: ""              # aus developer.spotify.com/dashboard (oder .env: SPOTIFY_CLIENT_ID)
+  redirect_port: 8888        # Redirect-URI in der Spotify-App: http://127.0.0.1:8888/callback
+  token_path: "data/spotify_token.json"
+
+# ------------------------------------------------------------
+#  Desktop-App mit Tray-Icon (Phase 4.8) – Details: docs/DESKTOP.md
+#  Start: python -m astra --tray   (oder Doppelklick auf ASTRA.pyw)
+# ------------------------------------------------------------
+desktop:
+  app_window: true           # HUD als eigenes App-Fenster (Edge/Chrome --app), sonst Standardbrowser
+  open_on_start: true        # beim Start gleich das HUD öffnen
+  notifications: true        # Erinnerungen & Meldungen als Windows-Benachrichtigung
+
+# ------------------------------------------------------------
 #  Hintergrund-Agenten (Phase 3)
 #  "Recherchiere gründlich …" startet den Recherche-Agenten im Hintergrund:
 #  Plan -> Suche -> Seiten lesen -> Bericht -> Prüfen -> data/reports/*.md

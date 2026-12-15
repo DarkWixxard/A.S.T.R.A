@@ -1,7 +1,7 @@
 @echo off
 REM ==========================================================
 REM  A.S.T.R.A Starter fuer Windows
-REM  Doppelklick = Web-HUD.  Alternativ: start.bat voice / start.bat text
+REM  Doppelklick = Web-HUD.  Alternativ: start.bat voice / start.bat text / start.bat tray
 REM ==========================================================
 cd /d "%~dp0"
 
@@ -18,6 +18,9 @@ if not exist .venv (
 if "%1"=="voice" (
     pip install -q -r requirements-voice.txt
     python -m astra --voice
+) else if "%1"=="tray" (
+    start "" .venv\Scripts\pythonw.exe ASTRA.pyw
+    exit /b 0
 ) else if "%1"=="text" (
     python -m astra
 ) else (
