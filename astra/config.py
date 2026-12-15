@@ -99,6 +99,13 @@ DEFAULTS: dict[str, Any] = {
         "folders": ["INBOX"],
         "ca_file": "",
         "allow_cloud": False,
+        "address": "",
+        "drafts_folder": "Drafts",
+        "smtp_host": "",
+        "smtp_port": 465,
+        "smtp_starttls": False,
+        "allow_send": False,
+        "send_allowlist": [],
     },
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {

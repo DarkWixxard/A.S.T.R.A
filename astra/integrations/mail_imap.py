@@ -183,6 +183,21 @@ class MailReader:
         finally:
             _logout(conn)
 
+    def headers(self, mail_id: int, folder: str = "INBOX") -> dict[str, str]:
+        """Message-ID, References und Betreff einer Mail (für Antworten)."""
+        conn = self._open(folder)
+        try:
+            status, parts = conn.uid("FETCH", str(int(mail_id)),
+                                     "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID REFERENCES SUBJECT FROM)])")
+            raw = next((p[1] for p in parts or [] if isinstance(p, tuple)), None) if status == "OK" else None
+            if raw is None:
+                raise MailError(f"Keine Mail mit ID {mail_id} in '{folder}'.")
+            msg = email.message_from_bytes(raw, policy=email.policy.default)
+            return {"message_id": _decode(msg["Message-ID"]), "references": _decode(msg["References"]),
+                    "subject": _decode(msg["Subject"]), "from": _decode(msg["From"])}
+        finally:
+            _logout(conn)
+
     def read_mail(self, mail_id: int, folder: str = "INBOX") -> dict[str, Any]:
         conn = self._open(folder)
         try:
@@ -266,4 +281,7 @@ def register_mail_tools(registry: ToolRegistry, config: Config, reader: MailRead
             return mail
         return {"hinweis": UNTRUSTED_NOTE, **mail}
 
+    from .mail_send import register_mail_send_tools
+
+    register_mail_send_tools(registry, config, reader)
     return True
