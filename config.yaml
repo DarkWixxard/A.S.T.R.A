@@ -159,6 +159,15 @@ memory:
   # Alte Gedächtnis-Datei: wird beim ersten Start automatisch in die Datenbank
   # übernommen und danach in memory.json.migriert umbenannt.
   path: "data/memory.json"
+  # Bedeutungs-Suche über Ollama-Embeddings ("auto" = wenn Ollama läuft, sonst Wortvergleich;
+  # "aus" = immer Wortvergleich). Modell einmal laden:  ollama pull bge-m3
+  embeddings: "auto"
+  embed_model: "bge-m3"
+  # Bis zu so vielen Fakten stehen alle im Prompt, darüber nur die passendsten
+  prompt_all_below: 40
+  prompt_top_k: 12
+  # Am Ende eines Gesprächs neue Fakten automatisch übernehmen (eine zusätzliche Anfrage)
+  auto_extract: true
 
 storage:
   # Datenbank für Gedächtnis und Gesprächsverlauf (SQLite, eine Datei)
