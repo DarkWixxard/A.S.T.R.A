@@ -655,3 +655,56 @@ def test_gemini_chat_survives_overload(gemini_config, registry, memory, monkeypa
 def test_overload_message_when_all_models_busy():
     from astra.brain_gemini import friendly_error
     assert "überlastet" in friendly_error(_overloaded())
+
+
+# ------------------------------------------------------------------ Reserve überall
+def test_default_reserves_when_not_configured(config):
+    from astra import gemini_models
+    gemini_models.reset()
+    config.data["gemini"]["model"] = "gemini-3.8-flash"
+    config.data["gemini"].pop("reserve_modelle", None)
+    chain = gemini_models.chain_for(config)
+    assert chain[0] == "gemini-3.8-flash" and len(chain) > 3
+    config.data["gemini"]["reserve_modelle"] = []          # ausdrücklich keine Reserve
+    assert gemini_models.chain_for(config) == ["gemini-3.8-flash"]
+
+
+def test_background_llm_switches_on_daily_limit(config, monkeypatch):
+    from astra import brain_gemini, gemini_models
+    from astra.llm import GeminiLLM
+    gemini_models.reset()
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    config.data["gemini"]["model"] = "haupt"
+    config.data["gemini"]["reserve_modelle"] = ["reserve"]
+    used = []
+
+    def fake(model, **_kw):
+        used.append(model)
+        if model == "haupt":
+            raise _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        return SimpleNamespace(text="fertig")
+
+    llm = GeminiLLM(config, client=SimpleNamespace(models=SimpleNamespace(generate_content=fake)))
+    assert llm.complete("Fasse zusammen") == "fertig"
+    assert used == ["haupt", "reserve"]
+    gemini_models.reset()
+
+
+def test_brain_summary_switches_on_daily_limit(gemini_config, registry, memory):
+    from astra import gemini_models
+    gemini_models.reset()
+    gemini_config.data["gemini"]["model"] = "haupt"
+    gemini_config.data["gemini"]["reserve_modelle"] = ["reserve"]
+    used = []
+
+    class Models(FakeModels):
+        def generate_content(self, *, model, contents, config=None):
+            used.append(model)
+            if model == "haupt":
+                raise _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+            return SimpleNamespace(text="Zusammenfassung")
+
+    brain = GeminiBrain(gemini_config, registry, memory, client=SimpleNamespace(models=Models([])))
+    assert brain._complete("x") == "Zusammenfassung"
+    assert used == ["haupt", "reserve"]
+    gemini_models.reset()
