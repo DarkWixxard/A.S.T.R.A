@@ -392,7 +392,6 @@ def run_web(
     research: ResearchManager | None = None,
     notifier: Notifier | None = None,
     tasks: Any | None = None,
-) -> None:
     background: bool = False,
 ) -> Any:
     """Startet das HUD. background=True (Desktop-App): Server läuft in einem eigenen Thread,
@@ -401,8 +400,6 @@ def run_web(
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
-    print(f"\n  A.S.T.R.A HUD läuft auf  http://{host}:{port}\n")
-    uvicorn.run(create_app(config, brain_factory, hub, research, notifier, tasks=tasks), host=host, port=port, log_level="warning")
     app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks)
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     if not background:
