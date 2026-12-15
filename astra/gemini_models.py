@@ -1,0 +1,53 @@
+"""Mehrere Gemini-Modelle als Reserve: Ist das Limit eines Modells aufgebraucht,
+nimmt ASTRA automatisch das nächste aus der Liste.
+
+Hintergrund: Beim kostenlosen Gemini-Zugang hat JEDES Modell ein eigenes Tageslimit.
+Mit einer Reserveliste (config.yaml: gemini.reserve_modelle) stehen pro Tag also
+deutlich mehr Anfragen zur Verfügung.
+
+Die Tageslimits von Google setzen sich um Mitternacht (Pazifikzeit) zurück, also um
+9 Uhr deutscher Zeit. Bis dahin merkt sich ASTRA hier, welche Modelle erschöpft sind.
+"""
+
+from __future__ import annotations
+
+import threading
+from datetime import datetime, timedelta, timezone
+
+_lock = threading.Lock()
+_exhausted: dict[str, str] = {}   # Modell -> Limit-Tag, an dem es erschöpft ist
+
+
+def _quota_day() -> str:
+    """Der aktuelle 'Limit-Tag' von Google (wechselt gegen 9 Uhr deutscher Zeit)."""
+    return (datetime.now(timezone.utc) - timedelta(hours=8)).strftime("%Y-%m-%d")
+
+
+def mark_exhausted(model: str) -> None:
+    with _lock:
+        _exhausted[model] = _quota_day()
+
+
+def is_exhausted(model: str) -> bool:
+    with _lock:
+        return _exhausted.get(model) == _quota_day()
+
+
+def reset() -> None:
+    with _lock:
+        _exhausted.clear()
+
+
+def model_chain(primary: str, reserves: list[str] | None) -> list[str]:
+    """Hauptmodell + Reservemodelle, ohne Doppelte und ohne erschöpfte Modelle.
+
+    Sind alle erschöpft, kommt trotzdem das Hauptmodell zurück, damit ASTRA es
+    erneut versucht (und Google die passende Fehlermeldung liefert).
+    """
+    chain: list[str] = []
+    for m in [primary, *(reserves or [])]:
+        m = (m or "").strip()
+        if m and m not in chain:
+            chain.append(m)
+    available = [m for m in chain if not is_exhausted(m)]
+    return available or chain[:1]

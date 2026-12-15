@@ -330,6 +330,7 @@ def test_normalize_block():
 def test_research_pipeline(config, tmp_path, monkeypatch):
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     config.data["research"]["path"] = str(tmp_path / "research")
+    config.data["research"]["modus"] = "gruendlich"
     events = []
     images = lambda term, n: [{"art": "bild", "titel": term, "url": "https://upload.wikimedia.org/x.jpg", "text": "CC"}]
     manager = ResearchManager(config, emit=events.append,
@@ -497,3 +498,82 @@ def test_generate_with_retry(monkeypatch):
     with pytest.raises(Exception):
         brain_gemini.generate_with_retry(client, model="m")
     assert len(calls) == 1   # Tageslimit: kein sinnloses Warten
+
+
+def test_research_spar_mode_single_request(config, tmp_path, monkeypatch):
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    config.data["research"]["path"] = str(tmp_path / "research")
+    config.data["research"]["modus"] = "spar"
+
+    class SparModels:
+        def __init__(self):
+            self.calls = 0
+
+        def generate_content(self, model, contents, config=None):
+            self.calls += 1
+            web = SimpleNamespace(uri="https://example.org/a", title="example.org")
+            meta = SimpleNamespace(grounding_chunks=[SimpleNamespace(web=web)])
+            text = ('{"titel": "vr heute", "bloecke": ['
+                    '{"art": "text", "titel": "Stand", "text": "Viel los."},'
+                    '{"art": "zahl", "titel": "Verkäufe", "wert": "≈20 Mio.", "text": "Laut Quelle."}],'
+                    '"bildsuche": ["vr headset"], "videosuche": [], "fazit": "Alles klar."}')
+            return SimpleNamespace(text=text, candidates=[SimpleNamespace(grounding_metadata=meta)])
+
+    models = SparModels()
+    events = []
+    images = lambda term, n: [{"art": "bild", "titel": term, "url": "https://upload.wikimedia.org/x.jpg", "text": "CC"}]
+    manager = ResearchManager(config, emit=events.append, client=SimpleNamespace(models=models), image_search=images)
+    manager.start("VR", wait=True)
+    assert models.calls == 1
+    assert events[-1]["type"] == "research_done" and events[-1]["fazit"] == "Alles klar."
+    arts = sorted(e["block"]["art"] for e in events if e["type"] == "research_block")
+    assert arts == ["bild", "text", "zahl"]
+    assert any(e["type"] == "research_start" and e["titel"] == "VR HEUTE" for e in events)
+
+
+def test_model_fallback_on_daily_limit(monkeypatch):
+    from astra import brain_gemini, gemini_models
+    gemini_models.reset()
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    used = []
+
+    def fake(model, **_kw):
+        used.append(model)
+        if model == "a":
+            raise _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        return "ok"
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
+    chain = gemini_models.model_chain("a", ["a", "b", "c"])
+    assert chain == ["a", "b", "c"]
+    assert brain_gemini.generate_with_fallback(client, chain, contents="x") == "ok"
+    assert used == ["a", "b"]
+    # "a" ist für heute erschöpft und wird beim nächsten Mal übersprungen
+    assert gemini_models.model_chain("a", ["b", "c"]) == ["b", "c"]
+    gemini_models.reset()
+
+
+def test_gemini_chat_switches_to_reserve_model(gemini_config, registry, memory):
+    from astra import gemini_models
+    gemini_models.reset()
+    gemini_config.data["gemini"]["model"] = "haupt"
+    gemini_config.data["gemini"]["reserve_modelle"] = ["reserve"]
+
+    class LimitModels(FakeModels):
+        def generate_content_stream(self, *, model, contents, config):
+            self.calls.append({"model": model})
+            if model == "haupt":
+                def boom():
+                    raise _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+                    yield  # pragma: no cover
+                return boom()
+            return iter(self.turns.pop(0))
+
+    models = LimitModels([[_chunk(types.Part(text="Hallo."), finish="STOP")]])
+    brain = GeminiBrain(gemini_config, registry, memory, client=SimpleNamespace(models=models))
+    status: list[str] = []
+    assert brain.ask("Hi", on_status=status.append) == "Hallo."
+    assert [c["model"] for c in models.calls] == ["haupt", "reserve"]
+    assert "wechselt zu reserve" in status
+    assert brain.model == "reserve"
+    gemini_models.reset()
