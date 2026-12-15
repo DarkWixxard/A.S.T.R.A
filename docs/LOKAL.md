@@ -10,7 +10,7 @@ ausdrücklich willst: die **Suchbegriffe** einer Websuche.
 | Spracherkennung (Sprachmodus) | Google | Whisper (`faster-whisper`) |
 | Sprachausgabe (Sprachmodus) | Microsoft edge-tts | Piper oder Stimme von Windows |
 | Websuche | Gemini + Google | SearXNG (eigener Server) oder DuckDuckGo, nur Suchbegriffe |
-| HUD-Spracheingabe | Browser (geht an Google) | aus – Sprachmodus benutzen |
+| HUD-Spracheingabe | Browser (geht an Google) | Whisper auf diesem Rechner (`voice.web_stt: "server"`) |
 | HUD-Stimme | Browser-Stimmen | nur lokale Browser-Stimmen |
 
 ## 1. Ollama installieren
@@ -78,8 +78,14 @@ Ohne SearXNG sucht ASTRA bei DuckDuckGo. Abschalten: `ollama.web_search: false`.
 ## Was (noch) nicht lokal geht
 
 - **Recherche-Agent** („recherchiere …“): braucht derzeit Gemini und ist im lokalen Modus aus.
-- **Spracheingabe im HUD:** Chrome und Edge schicken die Aufnahme an Google. Bis ASTRA die
-  Erkennung im HUD selbst übernimmt, im lokalen Modus den Sprachmodus benutzen.
+
+## Spracheingabe im HUD
+
+Im Nur-lokal-Modus nimmt das HUD selbst auf und schickt die Aufnahme nur an ASTRA, wo Whisper
+sie erkennt (`pip install faster-whisper`). Das geht auch ohne Nur-lokal-Modus mit
+`voice.web_stt: "server"`. Das Aktivierungswort funktioniert weiter: aufgenommen und erkannt
+wird nur, was nach Sprache klingt. Das Whisper-Modell (`voice.whisper_model`) wird beim
+ersten Mal heruntergeladen; danach läuft alles offline.
 
 ## Prüfen, dass nichts hinausgeht
 

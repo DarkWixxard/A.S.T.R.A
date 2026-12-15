@@ -19,6 +19,7 @@ const state = {
   wakePattern: "",
   busy: 0,
   localOnly: false,
+  webStt: "browser",
   current: null,        // aktuelle Antwort-Blase
   speakBuffer: "",
   voice: null,
@@ -282,10 +283,11 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
 
 function setupRecognition() {
+  if (state.webStt === "server") return setupServerRecognition();
   if (state.localOnly) {
     // Chrome/Edge schicken die Aufnahme zur Erkennung an Google – im Nur-lokal-Modus aus.
     $("sys-mic").textContent = "aus (nur lokal)";
-    $("btn-mic").title = "Spracheingabe im HUD ist im Nur-lokal-Modus aus – nutze den Sprachmodus (python -m astra --voice) mit Whisper.";
+    $("btn-mic").title = "Spracheingabe im HUD ist im Nur-lokal-Modus aus.";
     return;
   }
   if (!SR) {
@@ -387,6 +389,77 @@ function handleUtterance(text) {
   }
 }
 
+// Spracherkennung auf dem eigenen Server (Whisper) statt im Browser: Die Aufnahme geht
+// nur an ASTRA (POST /api/stt), nie an Google. Aufgenommen wird, solange gesprochen wird;
+// nach state.pauseMs Stille ist der Satz fertig. Im Aktivierungswort-Modus läuft das
+// dauerhaft weiter, erkannt wird aber nur, was nach Sprache klingt.
+const SPEECH_DB = -50;          // lauter als das = Sprache
+function setupServerRecognition() {
+  if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) {
+    $("sys-mic").textContent = "nicht unterstützt";
+    return;
+  }
+  $("sys-mic").textContent = "bereit (lokal)";
+  let recorder = null;
+  let stopRequested = false;
+
+  const onEnd = () => {
+    state.recognizing = false;
+    $("btn-mic").classList.remove("active");
+    if (orb.dataset.state === "listening") setOrb("idle");
+    if ($("opt-wake").checked && !stopRequested) setTimeout(startListening, 300);
+  };
+
+  recognition = {
+    async start() {
+      await Meter.start();
+      if (!Meter.stream || state.recognizing) return;
+      state.recognizing = true;
+      stopRequested = false;
+      $("btn-mic").classList.add("active");
+      if (!$("opt-wake").checked || Date.now() < state.followUpUntil) setOrb("listening");
+      const chunks = [];
+      recorder = new MediaRecorder(Meter.stream);
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      let spoke = false, lastVoice = Date.now();
+      const started = Date.now();
+      recorder.onstop = async () => {
+        clearInterval(watch);
+        if (!spoke || stopRequested) return onEnd();
+        setOrb("thinking", "erkennt Sprache");
+        try {
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          const res = await fetch("/api/stt", { method: "POST", body: blob,
+            headers: { "X-Astra-Token": wsToken, "Content-Type": blob.type } });
+          const data = await res.json();
+          if (!res.ok) { toast(data.detail || "Spracherkennung fehlgeschlagen."); stopRequested = true; }
+          else if (data.text) {
+            $("transcript").textContent = data.text;
+            handleUtterance(data.text);
+          }
+        } catch { toast("Spracherkennung nicht erreichbar."); }
+        if (orb.dataset.state === "thinking" && !state.busy) setOrb("idle");
+        onEnd();
+      };
+      const watch = setInterval(() => {
+        const now = Date.now();
+        if (Meter.rms > SPEECH_DB) { spoke = true; lastVoice = now; }
+        const silentFor = now - lastVoice;
+        if ((spoke && silentFor > state.pauseMs) || now - started > 30000
+            || (!spoke && !$("opt-wake").checked && now - started > 8000)
+            || (!spoke && $("opt-wake").checked && now - started > 15000)) {
+          if (recorder.state !== "inactive") recorder.stop();
+        }
+      }, 100);
+      recorder.start(250);
+    },
+    stop() {
+      stopRequested = true;
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+    },
+  };
+}
+
 function startListening() {
   if (!recognition || state.recognizing || Meter.muted) return;
   Meter.start();
@@ -399,6 +472,7 @@ const Meter = {
   muted: false,
   stream: null,
   peak: -90,
+  rms: -90,
 
   async start() {
     if (this.stream || !navigator.mediaDevices?.getUserMedia) return;
@@ -417,6 +491,7 @@ const Meter = {
       const rms = this.muted ? -90 : Math.max(-90, 20 * Math.log10(Math.sqrt(sum / buf.length) || 1e-9));
       const pk = this.muted ? -90 : Math.max(-90, 20 * Math.log10(max || 1e-9));
       this.peak = Math.max(pk, this.peak - 0.6);          // Spitzenwert fällt langsam ab
+      this.rms = rms;
       $("lvl").textContent = rms.toFixed(1);
       $("pk").textContent = this.peak.toFixed(1);
       $("meter-fill").style.width = `${Math.min(100, Math.max(0, (rms + 70) / 60 * 100))}%`;
@@ -816,6 +891,7 @@ async function init() {
     state.wakeWord = (cfg.wake_word || "hey astra").toLowerCase();
     state.wakePattern = cfg.wake_pattern || "";
     state.localOnly = !!cfg.local_only;
+    state.webStt = cfg.web_stt || "browser";
     if (cfg.web_voice) state.voicePref = cfg.web_voice;
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
@@ -841,8 +917,8 @@ async function init() {
     send(input.value); input.value = "";
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { send(input.value); input.value = ""; } });
-  const micClick = () => state.localOnly
-    ? toast("Spracheingabe im HUD ist im Nur-lokal-Modus aus – nutze den Sprachmodus mit Whisper.")
+  const micClick = () => (!recognition && state.localOnly)
+    ? toast("Spracheingabe im HUD ist im Nur-lokal-Modus aus.")
     : startListening();
   $("btn-mic").onclick = micClick;
   orb.onclick = micClick;

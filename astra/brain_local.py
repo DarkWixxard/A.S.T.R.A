@@ -206,6 +206,7 @@ class LocalBrain:
     # ------------------------------------------------------------------ Öffentlich
     def reset(self) -> None:
         with self._lock:
+            self._extract_facts(self.messages)
             self.messages = []
             self.registry.clear_taint()
             self.summary = ""
@@ -236,6 +237,8 @@ class LocalBrain:
 
         with self._lock:
             self._cancel.clear()
+            # Gedächtnis passend zur Frage (bei vielen Fakten nur ein Auszug)
+            self.system_prompt = build_system_prompt(self.config, self.memory, query=text)
             checkpoint = len(self.messages)
             self.messages.append({"role": "user", "content": text})
             answer: list[str] = []
@@ -380,6 +383,21 @@ class LocalBrain:
         if self.messages and self.messages[-1]["role"] in ("user", "tool"):
             self.messages.append({"role": "assistant", "content": "[abgebrochen]"})
 
+    def _complete(self, prompt: str) -> str:
+        """Einfache Anfrage ohne Werkzeuge (Zusammenfassungen, Fakten-Übernahme)."""
+        chunks = self.transport(ollama_url(self.config) + "/api/chat", {
+            "model": self.context_settings.get("summary_model") or self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": True, "think": False, **({"options": self._options()} if self._options() else {}),
+        }, float(self.settings.get("timeout", 300)))
+        return _THINK.sub("", "".join((c.get("message") or {}).get("content", "") for c in chunks)).strip()
+
+    def _extract_facts(self, messages: list[dict]) -> None:
+        if messages and self.config.section("memory").get("auto_extract", True):
+            from .memory_extract import extract_in_background
+
+            extract_in_background(self._complete, self.memory, ctx.transcript(_wrap(list(messages))))
+
     # ------------------------------------------------------ Kontext & Speichern
     def _maybe_compact(self, on_status: StatusCallback) -> None:
         settings = self.context_settings
@@ -393,13 +411,7 @@ class LocalBrain:
             return
         on_status("fasst Gespräch zusammen")
         try:
-            prompt = ctx.summary_prompt(self.summary, wrapped[:cut])
-            chunks = self.transport(ollama_url(self.config) + "/api/chat", {
-                "model": settings.get("summary_model") or self.model,
-                "messages": [{"role": "user", "content": prompt}],
-                "stream": True, "think": False, **({"options": self._options()} if self._options() else {}),
-            }, float(self.settings.get("timeout", 300)))
-            summary = _THINK.sub("", "".join((c.get("message") or {}).get("content", "") for c in chunks)).strip()
+            summary = self._complete(ctx.summary_prompt(self.summary, wrapped[:cut]))
             if not summary:
                 raise ValueError("leere Zusammenfassung")
         except Exception as exc:
@@ -408,6 +420,7 @@ class LocalBrain:
                 return
             summary = (self.summary + "\n(Ältere Runden wurden ohne Zusammenfassung entfernt.)").strip()
         self.summary = summary
+        self._extract_facts(self.messages[:cut])
         del self.messages[:cut]
 
     def _resume(self) -> None:
