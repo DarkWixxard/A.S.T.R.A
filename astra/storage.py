@@ -283,6 +283,13 @@ class Storage:
             rows = db.execute("SELECT * FROM notifications ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
+    # -------------------------------------------------------------- Einmal-Marken
+    def mark_once(self, key: str) -> bool:
+        """True beim ersten Aufruf mit diesem Schlüssel, danach False (z. B. Termin-Hinweise)."""
+        with self.connect() as db:
+            cur = db.execute("INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)", ("once:" + key, _now()))
+            return cur.rowcount > 0
+
 
 def open_storage(config: Any) -> Storage:
     """Öffnet die Datenbank laut config.yaml (storage.path, Standard data/astra.db)."""

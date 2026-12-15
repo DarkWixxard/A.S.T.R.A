@@ -1,1 +1,1 @@
-"""Anbindungen an externe Dienste (Nextcloud, E-Mail)."""
+"""Anbindungen an andere Dienste im Heimnetz (Nextcloud, E-Mail …)."""
