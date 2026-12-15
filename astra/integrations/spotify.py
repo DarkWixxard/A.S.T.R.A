@@ -261,6 +261,17 @@ def describe_item(item: dict) -> str:
     return f"{kind}„{item.get('name')}“" + (f" von {artists}" if artists else "")
 
 
+def _json_or_none(raw: bytes) -> Any:
+    """Spotify antwortet bei Steuerbefehlen (Pause, Weiter …) teils mit leerem oder
+    nicht-JSON-Text (z. B. einer Kennung). Das ist trotzdem ein Erfolg."""
+    if not raw or not raw.strip():
+        return None
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+
+
 def _http(method: str, url: str, token: str = "", body: Any = None, form: dict | None = None) -> tuple[int, Any]:
     headers: dict[str, str] = {}
     data: bytes | None = None
@@ -277,14 +288,9 @@ def _http(method: str, url: str, token: str = "", body: Any = None, form: dict |
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
-            raw = resp.read()
-            return resp.status, (json.loads(raw) if raw else None)
+            return resp.status, _json_or_none(resp.read())
     except urllib.error.HTTPError as exc:
-        raw = exc.read()
-        try:
-            return exc.code, json.loads(raw) if raw else None
-        except json.JSONDecodeError:
-            return exc.code, None
+        return exc.code, _json_or_none(exc.read())
     except (urllib.error.URLError, OSError) as exc:
         raise SpotifyError(f"Spotify nicht erreichbar ({getattr(exc, 'reason', exc)}).") from None
 
