@@ -156,11 +156,11 @@ tools:
 #  Details: docs/NEXTCLOUD.md
 # ------------------------------------------------------------
 nextcloud:
-  url: ""                    # z. B. https://cloud.example.de (nur HTTPS)
+  url: "https://homepi.tail5ba945.ts.net/nextcloud/"                    # z. B. https://cloud.example.de (nur HTTPS)
   user: "astra"
   ca_file: ""                # eigene CA im Heimnetz (PEM); die Zertifikatsprüfung bleibt immer an
   calendars: []              # leer = alle freigegebenen Kalender, sonst Namen
-  folders: []                # Dateizugriff nur in diesen Ordnern, z. B. ["/ASTRA", "/Dokumente"]
+  folders: ["/Projekte", "/Programmieren"]                # Dateizugriff nur in diesen Ordnern, z. B. ["/ASTRA", "/Dokumente"]
   timezone: "Europe/Berlin"
   refresh_minutes: 10
   reminder_minutes: 15       # Hinweis vor Terminbeginn (0 = aus)
@@ -200,7 +200,7 @@ mail:
 # ------------------------------------------------------------
 spotify:
   enabled: true
-  client_id: ""              # aus developer.spotify.com/dashboard (oder .env: SPOTIFY_CLIENT_ID)
+  client_id: "456171ddfb7b44f78dfa09cee1472a59"              # aus developer.spotify.com/dashboard (oder .env: SPOTIFY_CLIENT_ID)
   redirect_port: 8888        # Redirect-URI in der Spotify-App: http://127.0.0.1:8888/callback
   token_path: "data/spotify_token.json"
 
@@ -321,7 +321,7 @@ research:
   # Wie viele Blickwinkel/Unterfragen der Agent recherchiert (mehr = gründlicher).
   unterthemen: 4
   # Wie viele Suchen gleichzeitig laufen. 1 = langsamer, aber schont das Minutenlimit.
-  parallel: 1
+  parallel: 4
   # Fotos von Wikimedia Commons (frei, kein Schlüssel nötig)
   bilder: true
   bilder_anzahl: 3
