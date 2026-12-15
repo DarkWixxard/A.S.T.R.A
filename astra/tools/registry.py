@@ -7,9 +7,11 @@ Funktion. Neue Werkzeuge registrierst du mit dem Dekorator ``@registry.tool``.
 from __future__ import annotations
 
 import json
-import traceback
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable
+
+log = logging.getLogger("astra.tools")
 
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
@@ -151,7 +153,7 @@ class ToolRegistry:
         try:
             result = tool.func(**data)
         except Exception as exc:  # Fehler gehen als Ergebnis zurück an Claude
-            traceback.print_exc()
+            log.exception("Werkzeug %s fehlgeschlagen", name)
             return f"Fehler bei {name}: {exc}", True
         if isinstance(result, str):
             return result, False

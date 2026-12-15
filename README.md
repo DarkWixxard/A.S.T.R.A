@@ -38,7 +38,7 @@ starten, Dateien, Timer, Gedächtnis) passiert lokal bei dir.
 | Funktion | Beschreibung |
 |---|---|
 | 🧠 **Gemini als Gehirn** | Standardmäßig *Gemini Flash* (schnell, günstig). Claude ist eingebaut, aber auskommentiert – siehe [docs/ANBIETER.md](docs/ANBIETER.md) |
-| 🎙 **Sprachsteuerung** | Aktivierungswort „Astra …“, Spracherkennung und natürliche Stimme |
+| 🎙 **Sprachsteuerung** | Aktivierungswort „Hey Astra …“, Spracherkennung und natürliche Stimme |
 | 🖥 **Web-HUD** | Futuristische Oberfläche im Browser mit animiertem Kern, 7 Farbthemen |
 | 🛠 **Werkzeuge** | Uhrzeit, Wetter, Systemstatus, Programme/Webseiten öffnen, Dateien, Terminal, Timer |
 | 🌐 **Websuche** | Aktuelle Infos über die Google-Suche |
@@ -161,7 +161,7 @@ Mit Startskript: `start.bat` / `./start.sh` (Web), `… voice`, `… text`.
 - **Schreiben**: unten ins Feld tippen, Enter.
 - **Sprechen**: auf den Kern oder das Mikrofon klicken, oder **Leertaste** drücken.
 - **Aktivierungswort**: Schalter „Aktivierungswort“ an → ASTRA hört dauerhaft zu und reagiert
-  auf „**Astra**, …“. Nach einer Antwort kannst du ~8 Sekunden ohne Aktivierungswort weiterreden.
+  auf „**Hey Astra**, …“. Nach einer Antwort kannst du ~8 Sekunden ohne Aktivierungswort weiterreden.
 - **Vorlesen** an/aus, **Neues Gespräch**. Das Farbthema stellst du in `config.yaml` ein.
 
 ### Sprachmodus (Terminal)
@@ -276,7 +276,9 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `voice.tts_engine` | `edge` (natürliche Stimme) oder `pyttsx3` (offline) |
 | `voice.edge_voice` | Stimme, z. B. `de-DE-SeraphinaMultilingualNeural`, `de-DE-ConradNeural` |
 | `voice.stt_engine` | `google` (online) oder `whisper` (offline, `pip install faster-whisper`) |
-| `voice.wake_word` | Aktivierungswort (Standard `astra`) |
+| `voice.wake_word` | Aktivierungswort (Standard `hey astra`); Verhörer in `voice.wake_word_variants` |
+| `tools.blocked_paths` | Weitere gesperrte Ordner/Dateimuster (Schlüssel, `.env`, Browser-Profile sind immer gesperrt) |
+| `logging.path` | Logdatei `astra.log` und Audit-Log `audit.jsonl` aller Werkzeugaufrufe (Standard `data/logs`) |
 | `tools.shell` | Terminal-Werkzeug erlauben |
 | `tools.file_root` | Nur in diesem Ordner darf ASTRA Dateien lesen/schreiben |
 | `tools.default_location` | Standardort fürs Wetter |

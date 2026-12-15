@@ -64,6 +64,8 @@ voice:
   web_pitch: 1.0                  # Tonhöhe:     0.5 (tief)    – 1.5 (hoch)
   # Aktivierungswort – ASTRA reagiert nur, wenn der Satz dieses Wort enthält
   wake_word: "hey astra"
+  # Typische Verhörer für den Namen (gelten nur zusammen mit "hey", z. B. "hey aster")
+  wake_word_variants: ["aster", "astro", "estra", "austra"]
   # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
   follow_up_seconds: 8
 
@@ -75,6 +77,14 @@ tools:
   confirm_file_write: true
   # Wurzelordner, in dem ASTRA Dateien lesen/schreiben darf ("~" = dein Benutzerordner)
   file_root: "~"
+  # Auch beim Lesen von Dateien nachfragen? (Inhalte gehen an das KI-Modell)
+  confirm_file_read: false
+  # Gesperrt sind immer: .ssh, .gnupg, .env, Schlüssel (*.pem, *.key, id_rsa …),
+  # Passwort-Datenbanken (*.kdbx …) und Browser-Profile. Hier weitere Ordner oder
+  # Dateimuster eintragen, z. B. ["Steuer", "*.pdf"]
+  blocked_paths: []
+  # Leer = jedes Programm darf gestartet werden. Sonst nur diese Namen, z. B. ["spotify", "notepad"]
+  app_allowlist: []
   # Standort für das Wetter, wenn du keinen Ort nennst
   default_location: "Erlangen"
 
@@ -88,6 +98,12 @@ schreibtisch:
   url: "http://schreibtisch.local"
   timeout: 5
 
+logging:
+  # Logdatei (astra.log) und Audit-Log aller Werkzeugaufrufe (audit.jsonl)
+  path: "data/logs"
+  level: "INFO"            # DEBUG | INFO | WARNING | ERROR
+  audit: true
+
 memory:
   # Langzeitgedächtnis (Fakten, die ASTRA sich merken soll)
   path: "data/memory.json"
@@ -95,6 +111,8 @@ memory:
 web:
   host: "127.0.0.1"      # nur lokal erreichbar – bewusst so lassen!
   port: 8765
+  # Weitere Host-Namen, unter denen das HUD erreichbar sein darf (z. B. später für den Pi)
+  extra_hosts: []
   # Farbthema des HUD: cyan | gold | violett | rot | smaragd | eis | magenta
   theme: "violett"
 

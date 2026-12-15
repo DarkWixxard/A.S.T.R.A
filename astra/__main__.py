@@ -8,6 +8,7 @@ import sys
 
 from .brain import AstraBrain, create_brain, provider_of
 from .config import load_config
+from .log import setup_logging
 from .memory import Memory
 from .tools import build_registry
 
@@ -42,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
             pass
 
     config = load_config(args.config)
+    setup_logging(config)
     provider = provider_of(config)
     check_credentials(provider)
     memory = Memory(config.resolve_path(config.memory.get("path", "data/memory.json")))

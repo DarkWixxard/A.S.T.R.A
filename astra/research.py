@@ -23,11 +23,11 @@ Ereignisse (alles JSON-fähige dicts):
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import threading
 import time
-import traceback
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -36,6 +36,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import Config
+
+log = logging.getLogger("astra.research")
+
 
 Emit = Callable[[dict[str, Any]], None]
 
@@ -387,7 +390,7 @@ class ResearchManager:
                     try:
                         blocks, sources = fut.result()
                     except Exception as exc:  # ein Unterthema darf scheitern
-                        traceback.print_exc()
+                        log.exception("Recherche-Fehler")
                         self._status(job, f"Fehler bei: {_clip(question, 60)} ({exc})", 0.08 + 0.8 * done / total)
                         continue
                     self._add_sources(job, sources)
@@ -408,7 +411,7 @@ class ResearchManager:
                     else:
                         found = self._image_search(term, 1)
                 except Exception as exc:  # Medien sind nur Beiwerk
-                    print(f"[Recherche] Mediensuche fehlgeschlagen ({term}): {exc}")
+                    log.warning("Mediensuche fehlgeschlagen (%s): %s", term, exc)
                     continue
                 for block in found:
                     self._add_block(job, block)
@@ -425,7 +428,7 @@ class ResearchManager:
                        "quellen": len(job["quellen"]), "bloecke": len(job["bloecke"]),
                        "status": job["status"]})
         except Exception as exc:
-            traceback.print_exc()
+            log.exception("Recherche-Fehler")
             job["status"] = "fehler"
             self._save(job)
             self.emit({"type": "research_error", "id": job["id"], "text": _friendly(exc)})

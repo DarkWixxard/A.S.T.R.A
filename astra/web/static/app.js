@@ -15,7 +15,8 @@ const state = {
   ws: null,
   name: "ASTRA",
   lang: "de-DE",
-  wakeWord: "astra",
+  wakeWord: "hey astra",
+  wakePattern: "",
   current: null,        // aktuelle Antwort-Blase
   speakBuffer: "",
   voice: null,
@@ -142,14 +143,28 @@ function speakStreaming(delta, final = false) {
 }
 
 /* ------------------------------------------------------------ WebSocket */
+// Zugangs-Token: steht in der ausgelieferten Seite und ändert sich bei jedem Serverstart.
+let wsToken = document.querySelector('meta[name="astra-token"]')?.content || "";
+
+async function refreshToken() {
+  // Nach einem Neustart des Servers ist das alte Token ungültig -> aus der Seite neu lesen.
+  try {
+    const html = await (await fetch("/", { cache: "no-store" })).text();
+    const m = html.match(/<meta name="astra-token" content="([^"]+)">/);
+    if (m) wsToken = m[1];
+  } catch { /* Server noch nicht erreichbar */ }
+}
+
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(wsToken)}`);
+  let opened = false;
   state.ws = ws;
-  ws.onopen = () => { $("sys-status").textContent = "Online"; setOrb("idle"); };
-  ws.onclose = () => {
+  ws.onopen = () => { opened = true; $("sys-status").textContent = "Online"; setOrb("idle"); };
+  ws.onclose = async () => {
     $("sys-status").textContent = "Getrennt";
     setOrb("idle", "verbindung getrennt");
+    if (!opened) await refreshToken();
     setTimeout(connect, 2000);
   };
   ws.onmessage = (ev) => handle(JSON.parse(ev.data));
@@ -298,8 +313,11 @@ function bestAlternative(res) {
   return alts[0].transcript;
 }
 
+// Muster kommt vom Server (astra/wake.py), damit HUD und Sprachmodus gleich reagieren.
 function wakeRegex() {
-  return new RegExp(`\\b(${state.wakeWord}|aster|astro|estra|astrah|austra)\\b[,.!?]?`, "i");
+  if (state.wakePattern) return new RegExp(state.wakePattern, "i");
+  const esc = state.wakeWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[\\s,]+");
+  return new RegExp(`\\b${esc}\\b[,.!?]?`, "i");
 }
 
 function handleUtterance(text) {
@@ -664,13 +682,14 @@ async function init() {
     const cfg = await (await fetch("/api/config")).json();
     state.name = cfg.name || "ASTRA";
     state.lang = cfg.language === "en" ? "en-US" : "de-DE";
-    state.wakeWord = (cfg.wake_word || "astra").toLowerCase();
+    state.wakeWord = (cfg.wake_word || "hey astra").toLowerCase();
+    state.wakePattern = cfg.wake_pattern || "";
     if (cfg.web_voice) state.voicePref = cfg.web_voice;
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
     if (cfg.pause_seconds) state.pauseMs = Math.max(500, Number(cfg.pause_seconds) * 1000) || state.pauseMs;
     $("sys-core").textContent = cfg.provider || "–";
-    $("wake-word").textContent = state.wakeWord[0].toUpperCase() + state.wakeWord.slice(1);
+    $("wake-word").textContent = state.wakeWord.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
     $("brand-name").textContent = state.name.split("").join(".").replace(/\.\./g, ".");
     applyTheme(cfg.theme);
     const greet = cfg.user_name ? `Willkommen zurück, ${cfg.user_name}.` : "Systeme online.";

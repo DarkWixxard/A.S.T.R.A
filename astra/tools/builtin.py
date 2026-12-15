@@ -6,6 +6,7 @@ Jede Funktion hier kann Claude selbstständig aufrufen. Werkzeuge mit
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import platform
@@ -42,6 +43,39 @@ WEATHER_CODES = {
 MAX_READ_CHARS = 20_000
 MAX_SHELL_OUTPUT = 8_000
 
+# Ordner und Dateien, die ASTRA nie lesen, auflisten oder schreiben darf – egal wie
+# file_root eingestellt ist (Schlüssel, Passwörter, Browser-Profile).
+# Ordnernamen gelten überall im Pfad, Muster für den Dateinamen. Erweiterbar über
+# tools.blocked_paths in config.yaml.
+BLOCKED_DIRS = {
+    ".ssh", ".gnupg", ".gpg", ".aws", ".azure", ".kube", ".docker", ".password-store",
+    ".mozilla", ".thunderbird", "keepass", "keepassxc", "1password", "bitwarden",
+    "google/chrome", "chromium", "google-chrome", "bravesoftware", "microsoft/edge",
+    "mozilla/firefox", "opera software", "vivaldi", "microsoft/credentials",
+    "microsoft/protect", "microsoft/crypto",
+}
+BLOCKED_FILES = {
+    ".env", ".env.*", "*.env", ".netrc", "_netrc", ".git-credentials", ".pgpass", ".pypirc",
+    ".npmrc", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.pem", "*.key", "*.p12",
+    "*.pfx", "*.kdbx", "*.kdb", "*.agilekeychain", "*.opvault", "*.1pif", "credentials*",
+    "secrets.h", "secrets.*", "login data", "cookies", "key4.db", "logins.json",
+}
+
+# Zeichen, die in einem Programmnamen nichts verloren haben (Shell-Steuerzeichen, Pfade)
+_APP_FORBIDDEN = set('&|<>^%"`$;\n\r/\\') | {"\x00"}
+
+
+def is_blocked_path(path: Path, extra: list[str] | None = None) -> bool:
+    """True, wenn der Pfad auf der Sperrliste steht (Groß-/Kleinschreibung egal)."""
+    parts = [p.lower() for p in path.parts]
+    joined = "/" + "/".join(parts) + "/"
+    for entry in BLOCKED_DIRS | {e.lower().strip("/") for e in (extra or []) if "*" not in e}:
+        if "/" + entry + "/" in joined:
+            return True
+    name = path.name.lower()
+    patterns = BLOCKED_FILES | {e.lower() for e in (extra or []) if "*" in e}
+    return any(fnmatch.fnmatchcase(name, pat) for pat in patterns)
+
 
 def _http_json(url: str, timeout: float = 10) -> dict:
     req = urllib.request.Request(url, headers={"User-Agent": "astra-assistant/0.1"})
@@ -62,6 +96,7 @@ def build_registry(
     registry = ToolRegistry()
     tools_cfg = config.tools
     file_root = Path(tools_cfg.get("file_root", "~")).expanduser().resolve()
+    blocked_extra = [str(e) for e in tools_cfg.get("blocked_paths", []) or []]
     notify = notify or (lambda text: print(f"\n[ASTRA] {text}"))
     timers: dict[int, threading.Timer] = {}
     timer_counter = {"n": 0}
@@ -74,6 +109,9 @@ def build_registry(
         resolved = candidate.resolve()
         if resolved != file_root and file_root not in resolved.parents:
             raise PermissionError(f"Zugriff außerhalb von {file_root} ist nicht erlaubt.")
+        if is_blocked_path(resolved, blocked_extra):
+            raise PermissionError("Zugriff verweigert: geschützte Datei oder geschützter Ordner "
+                                  "(Schlüssel, Passwörter, Browser-Profile).")
         return resolved
 
     # ------------------------------------------------------------- Zeit & System
@@ -202,9 +240,20 @@ def build_registry(
         status="Starte Programm",
     )
     def open_application(name: str) -> str:
+        name = name.strip()
+        if not name or any(ch in _APP_FORBIDDEN for ch in name):
+            return (f"'{name}' ist kein gültiger Programmname (keine Pfade oder Sonderzeichen "
+                    "wie & | < > erlaubt).")
+        allow = [str(a).lower() for a in tools_cfg.get("app_allowlist", []) or []]
+        if allow and name.lower() not in allow:
+            return f"'{name}' steht nicht auf der Liste erlaubter Programme (tools.app_allowlist)."
         system = platform.system()
         if system == "Windows":
-            subprocess.Popen(["cmd", "/c", "start", "", name], shell=False)
+            # os.startfile nutzt ShellExecute direkt – ohne cmd.exe, das & oder | auswerten würde
+            try:
+                os.startfile(name)  # type: ignore[attr-defined]
+            except OSError:
+                return f"Programm '{name}' wurde nicht gefunden."
         elif system == "Darwin":
             subprocess.Popen(["open", "-a", name])
         else:
@@ -225,7 +274,8 @@ def build_registry(
     def list_directory(path: str = ".") -> dict:
         folder = _safe_path(path)
         entries = []
-        for child in sorted(folder.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:200]:
+        children = [c for c in folder.iterdir() if not is_blocked_path(c, blocked_extra)]
+        for child in sorted(children, key=lambda p: (not p.is_dir(), p.name.lower()))[:200]:
             entries.append(child.name + ("/" if child.is_dir() else ""))
         return {"ordner": str(folder), "eintraege": entries}
 
@@ -234,6 +284,7 @@ def build_registry(
         "Liest den Inhalt einer Textdatei (max. 20.000 Zeichen).",
         properties={"path": {"type": "string", "description": "Dateipfad"}},
         required=["path"],
+        confirm=bool(tools_cfg.get("confirm_file_read", False)),
         status="Lese Datei",
     )
     def read_text_file(path: str) -> str:
