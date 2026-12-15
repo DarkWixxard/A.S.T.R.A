@@ -334,6 +334,7 @@ def test_run_desktop_wires_server_tray_and_notifications(config, tmp_path, monke
 
 def test_second_start_only_opens_window(config, monkeypatch):
     monkeypatch.setattr("astra.desktop.port_in_use", lambda *a, **k: True)
+    monkeypatch.setattr("astra.instance.replace_outdated", lambda *a, **k: "same")
     opened, started = [], []
     assert run_desktop(config, lambda: started.append(1), None, opener=lambda: opened.append(1)) == 0
     assert opened == [1] and started == []

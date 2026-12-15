@@ -289,10 +289,18 @@ def run_desktop(config: Config, start_web: Callable[[], Any], notifier: Any | No
     host = str(config.web.get("host", "127.0.0.1"))
     port = int(config.web.get("port", 8765))
     opener = opener or (lambda: open_hud(config))
-    if port_in_use("127.0.0.1" if host in ("0.0.0.0", "::") else host, port):
-        # ASTRA läuft schon (z. B. per Autostart) -> nur das Fenster öffnen
-        opener()
-        return 0
+    probe = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    if port_in_use(probe, port):
+        # ASTRA läuft schon (z. B. per Autostart). Gleicher Code-Stand -> nur das Fenster öffnen,
+        # älterer Stand (nach einem Update) -> alte Instanz beenden und neu starten.
+        from . import instance
+
+        result = instance.replace_outdated(config, hud_url(config), lambda: not port_in_use(probe, port, 0.2))
+        if result != "replaced":
+            if result == "stuck":
+                log.warning("Ältere ASTRA-Instanz ließ sich nicht beenden – öffne ihr Fenster.")
+            opener()
+            return 0
 
     server = start_web()
 
@@ -301,6 +309,9 @@ def run_desktop(config: Config, start_web: Callable[[], Any], notifier: Any | No
             server.should_exit = True
 
     app = tray or TrayApp(config, stop=stop, opener=opener)
+    from . import instance
+
+    instance.register(config, app.quit)
     desk = config.section("desktop")
     if notifier is not None and desk.get("notifications", True):
         notifier.desktop_sender = app.notify
@@ -315,6 +326,9 @@ def run_desktop(config: Config, start_web: Callable[[], Any], notifier: Any | No
                 time.sleep(0.1)
             app.open()
 
-    app.run(setup=ready)
-    stop()
+    try:
+        app.run(setup=ready)
+    finally:
+        stop()
+        instance.unregister(config)
     return 0
