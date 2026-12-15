@@ -24,7 +24,8 @@ Sicherheit: Das HUD bekommt bei jedem Serverstart ein zufälliges Token (als
 diesem Token (?token=...) und vom eigenen Origin an, sonst Code 1008.
 Zusätzlich werden nur bekannte Host-Header akzeptiert (Schutz vor DNS-Rebinding).
 
-REST:  GET /api/research          Verlauf der Recherchen
+REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X-Astra-Token)
+       GET /api/research          Verlauf der Recherchen
        GET /api/research/current  laufende Recherche (falls vorhanden)
        GET /api/research/{id}     eine gespeicherte Recherche
 """
@@ -39,7 +40,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -71,6 +72,12 @@ def allowed_origins(config: Config) -> set[str]:
     """Origins, von denen sich ein Browser mit /ws verbinden darf."""
     port = int(config.web.get("port", 8765))
     return {f"{scheme}://{host}:{port}" for host in allowed_hosts(config) for scheme in ("http", "https")}
+
+
+def web_stt_mode(config: Config) -> str:
+    """'server' = Whisper auf diesem Rechner, 'browser' = Spracherkennung des Browsers."""
+    mode = str(config.voice.get("web_stt", "browser")).lower()
+    return "server" if mode == "server" or local_only(config) else "browser"
 
 
 def _host_name(host_header: str) -> str:
@@ -122,6 +129,7 @@ def create_app(
     hub: Hub,
     research: ResearchManager | None = None,
     notifier: Notifier | None = None,
+    transcriber: Any | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
     token = secrets.token_urlsafe(32)
@@ -163,7 +171,35 @@ def create_app(
             "sleep_after_seconds": config.web.get("schlaf_nach_sekunden", 120),
             "provider": "Lokal" if provider_of(config) == "ollama" else provider_of(config).capitalize(),
             "local_only": local_only(config),
+            "web_stt": web_stt_mode(config),
         })
+
+    transcriber_box: dict[str, Any] = {}
+
+    @app.post("/api/stt")
+    async def speech_to_text(request: Request) -> JSONResponse:
+        """Lokale Spracherkennung für das HUD (voice.web_stt: "server")."""
+        if not secrets.compare_digest(request.headers.get("x-astra-token", "").encode(), token.encode()):
+            raise HTTPException(403, "Kein gültiges Token")
+        if web_stt_mode(config) != "server":
+            raise HTTPException(404, "Server-Spracherkennung ist aus (voice.web_stt)")
+        audio = await request.body()
+        if "t" not in transcriber_box:
+            from ..voice.transcriber import Transcriber
+
+            transcriber_box["t"] = transcriber or Transcriber(config)
+        from ..voice.transcriber import TranscriberUnavailable
+
+        try:
+            text = await asyncio.to_thread(transcriber_box["t"].transcribe, audio)
+        except TranscriberUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(413, str(exc)) from exc
+        except Exception as exc:
+            log.exception("Spracherkennung fehlgeschlagen")
+            raise HTTPException(500, "Spracherkennung fehlgeschlagen") from exc
+        return JSONResponse({"text": text})
 
     @app.get("/api/research")
     async def research_history() -> JSONResponse:

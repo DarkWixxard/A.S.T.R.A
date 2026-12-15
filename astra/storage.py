@@ -55,6 +55,12 @@ CREATE TABLE IF NOT EXISTS facts (
     category   TEXT NOT NULL DEFAULT 'allgemein',
     created    TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS fact_vectors (
+    fact_id    INTEGER NOT NULL REFERENCES facts(id) ON DELETE CASCADE,
+    model      TEXT NOT NULL,
+    vector     BLOB NOT NULL,
+    PRIMARY KEY (fact_id, model)
+);
 CREATE TABLE IF NOT EXISTS reminders (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     message    TEXT NOT NULL,
@@ -121,6 +127,25 @@ class Storage:
     def delete_fact(self, fact_id: int) -> bool:
         with self.connect() as db:
             return db.execute("DELETE FROM facts WHERE id = ?", (fact_id,)).rowcount > 0
+
+    def update_fact(self, fact_id: int, fact: str, category: str | None = None) -> bool:
+        with self.connect() as db:
+            if category:
+                cur = db.execute("UPDATE facts SET fact = ?, category = ? WHERE id = ?", (fact, category, fact_id))
+            else:
+                cur = db.execute("UPDATE facts SET fact = ? WHERE id = ?", (fact, fact_id))
+            db.execute("DELETE FROM fact_vectors WHERE fact_id = ?", (fact_id,))
+            return cur.rowcount > 0
+
+    def fact_vectors(self, model: str) -> dict[int, bytes]:
+        with self.connect() as db:
+            rows = db.execute("SELECT fact_id, vector FROM fact_vectors WHERE model = ?", (model,)).fetchall()
+        return {int(r["fact_id"]): r["vector"] for r in rows}
+
+    def save_fact_vectors(self, model: str, items: list[tuple[int, bytes]]) -> None:
+        with self.connect() as db:
+            db.executemany("INSERT OR REPLACE INTO fact_vectors(fact_id, model, vector) VALUES (?, ?, ?)",
+                           [(fid, model, blob) for fid, blob in items])
 
     def facts(self) -> list[dict]:
         with self.connect() as db:

@@ -239,7 +239,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Ein Artikel wird als bereinigter, gekürzter Text geliefert; Inhalte werden als „nicht vertrauenswürdig“ gekennzeichnet.
 
 ### 2.5 Lokaler Modus (nach vorn gezogen)
-- **Status:** 🟡 größtenteils umgesetzt (15.12.2026) – `astra/brain_local.py` (Provider `"ollama"`, gleiche Werkzeug-Schleife inkl. Rückfragen, Audit-Log, Abbruch, Zusammenfassung, gespeichertem Verlauf), lokale Websuche nur mit Suchbegriffen (`astra/tools/local_search.py`: SearXNG oder DuckDuckGo), Piper als Sprachausgabe, Schalter `privacy.local_only` (`astra/privacy.py`), Anleitung in `docs/LOKAL.md`. Statt der OpenAI-kompatiblen Schnittstelle wird Ollamas `/api/chat` benutzt (Streaming und Werkzeuge zusammen zuverlässig, `num_ctx` einstellbar). **Offen:** Spracherkennung im HUD auf dem Server (bis dahin ist sie im Nur-lokal-Modus aus) und ein lokaler Recherche-Agent.
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/brain_local.py` (Provider `"ollama"`, gleiche Werkzeug-Schleife inkl. Rückfragen, Audit-Log, Abbruch, Zusammenfassung, gespeichertem Verlauf), lokale Websuche nur mit Suchbegriffen (`astra/tools/local_search.py`: SearXNG oder DuckDuckGo), Piper als Sprachausgabe, Schalter `privacy.local_only` (`astra/privacy.py`), Anleitung in `docs/LOKAL.md`. Statt der OpenAI-kompatiblen Schnittstelle wird Ollamas `/api/chat` benutzt (Streaming und Werkzeuge zusammen zuverlässig, `num_ctx` einstellbar). Spracherkennung im HUD läuft im Nur-lokal-Modus (oder mit `voice.web_stt: "server"`) über Whisper auf dem eigenen Rechner (`POST /api/stt`), inklusive Aktivierungswort. **Offen:** lokaler Recherche-Agent (kommt mit 3.3).
 - **Ziel:** Private Daten verlassen den Rechner nicht.
 - **Dateien:** neu `astra/brain_local.py` (Provider `"ollama"`), `astra/brain.py`, `astra/voice/tts.py` (Piper), `astra/voice/stt.py` (Whisper als Standard), `astra/interfaces/web.py` + `app.js` (Spracherkennung auf dem Server statt im Browser), `config.yaml`
 - **Technologien:** Ollama (oder llama.cpp), faster-whisper, Piper
@@ -250,6 +250,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Offen:** Grafikkarte und Arbeitsspeicher des Windows-Rechners bestimmen die Modellwahl.
 
 ### 2.6 Semantisches Gedächtnis und Gesprächs-Zusammenfassungen
+- **Status:** ✅ umgesetzt (15.12.2026) – Ab `memory.prompt_all_below` Fakten kommen nur die zur Frage passendsten in den Prompt (`Memory.relevant`). Bedeutungs-Suche über Ollama-Embeddings (`bge-m3`, Vektoren in der Tabelle `fact_vectors`), ohne Ollama per Wortvergleich mit deutscher Stammform-Kürzung und Komposita. Fast gleiche Fakten werden zusammengeführt, `remember(replaces=ID)` ersetzt Widersprüche. Am Gesprächsende (und beim Zusammenfassen) übernimmt `astra/memory_extract.py` neue Fakten automatisch. Statt `sqlite-vec` reicht bei einigen tausend Fakten der direkte Vergleich in Python.
 - **Ziel:** ASTRA „kennt dich“, ohne dass alle Fakten in jedem Prompt stehen.
 - **Dateien:** `astra/memory.py`, `astra/brain_common.py`
 - **Technologien:** lokale Embeddings, `sqlite-vec`
@@ -485,7 +486,7 @@ Qualitative Einschätzung zum Stand des Audits, keine exakte Messung.
 | 1 | KI-Kern und Modelle | 70 | Gemini und lokales Modell (Ollama); noch kein Routing |
 | 2 | Reasoning | 30 | Werkzeug-Schleife; keine Planung oder Prüfung |
 | 3 | Autonomie | 10 | Nur innerhalb einer Anfrage |
-| 4 | Memory | 40 | Fakten und Verlauf in SQLite, Zusammenfassung langer Gespräche; noch kein Retrieval |
+| 4 | Memory | 65 | Bedeutungs-Suche, nur passende Fakten im Prompt, Duplikate/Widersprüche, automatische Übernahme |
 | 5 | Research | 35 | Suche plus vollständige Seiten (`fetch_url`); noch kein Agent |
 | 6 | Voice | 55 | STT/TTS in drei Varianten, Nachfrage-Fenster; kein echtes Wake-Word, kein Barge-in |
 | 7 | Vision | 0 | – |
