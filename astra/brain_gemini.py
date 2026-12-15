@@ -39,6 +39,9 @@ BLOCKED_REASONS = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITAT
 
 DEFAULT_MODEL = "gemini-flash-latest"
 
+CANCELLED_NOTE = " [abgebrochen]"
+CANCELLED_RESULT = "Vom Benutzer abgebrochen – nicht ausgeführt."
+
 log = logging.getLogger("astra.brain")
 
 
@@ -134,6 +137,7 @@ class GeminiBrain:
         self.session_id: int | None = None
         self.system_prompt = build_system_prompt(config, memory)
         self._lock = threading.Lock()
+        self._cancel = threading.Event()
         if self.settings.get("web_search", True) and registry.get("web_search") is None:
             self._register_web_search()
         self._resume()
@@ -163,6 +167,16 @@ class GeminiBrain:
         """Sichtbare Nachrichten des laufenden Gesprächs (für das HUD)."""
         with self._lock:
             return ctx.visible_history(self.messages)
+
+    def cancel(self) -> None:
+        """Bricht die laufende Antwort ab (thread-sicher). Wirkt spätestens nach der
+        laufenden Runde; ein Werkzeug, das schon läuft, wird noch zu Ende ausgeführt."""
+        self._cancel.set()
+
+    @property
+    def cancelled(self) -> bool:
+        event = getattr(self, "_cancel", None)
+        return event is not None and event.is_set()
 
     # ------------------------------------------------------------ Speichern
     def _resume(self) -> None:
@@ -287,6 +301,7 @@ class GeminiBrain:
         confirm = confirm or (lambda _name, _input: False)
 
         with self._lock:
+            self._cancel.clear()
             checkpoint = len(self.messages)
             self.messages.append(types.Content(role="user", parts=[types.Part(text=text)]))
             answer_parts: list[str] = []
@@ -310,6 +325,11 @@ class GeminiBrain:
                                 raise
                             attempt += 1
 
+                    if self.cancelled:
+                        self._finish_cancelled(parts)
+                        on_text(CANCELLED_NOTE)
+                        break
+
                     if blocked:
                         # Gespräch auf den Stand vor der Anfrage zurücksetzen
                         del self.messages[checkpoint:]
@@ -329,6 +349,10 @@ class GeminiBrain:
                     if calls:
                         results = self._run_tools(calls, on_status, confirm)
                         self.messages.append(types.Content(role="user", parts=results))
+                        if self.cancelled:
+                            self._finish_cancelled([])
+                            on_text(CANCELLED_NOTE)
+                            break
                         continue
 
                     if finish == "MAX_TOKENS":
@@ -347,6 +371,19 @@ class GeminiBrain:
 
             return "".join(answer_parts).strip()
 
+    def _finish_cancelled(self, parts: list[types.Part]) -> None:
+        """Hält den Verlauf nach einem Abbruch gültig: bereits gestreamter Text bleibt
+        stehen, angefangene Werkzeug-Aufrufe bekommen ein Ergebnis „abgebrochen“."""
+        if parts:
+            self.messages.append(types.Content(role="model", parts=parts))
+            calls = [p.function_call for p in parts if p.function_call]
+            if calls:
+                self.messages.append(types.Content(role="user", parts=[
+                    _function_response(c, {"error": CANCELLED_RESULT}) for c in calls]))
+        # Das Modell soll beim nächsten Mal wieder auf eine eigene Antwort folgen
+        if self.messages and self.messages[-1].role == "user":
+            self.messages.append(types.Content(role="model", parts=[types.Part(text="[abgebrochen]")]))
+
     def _stream_turn(
         self,
         on_text: TextCallback,
@@ -361,6 +398,11 @@ class GeminiBrain:
             model=self.model, contents=self.messages, config=self._config(),
         )
         for chunk in stream:
+            if self.cancelled:
+                close = getattr(stream, "close", None)
+                if callable(close):
+                    close()
+                break
             feedback = getattr(chunk, "prompt_feedback", None)
             if feedback is not None and getattr(feedback, "block_reason", None):
                 blocked = True
@@ -399,7 +441,10 @@ class GeminiBrain:
             needs_confirm = bool(tool and tool.confirm)
             confirmed: bool | None = None
             error = self.registry.validate(name, data)
-            if error:
+            if self.cancelled:
+                output, is_error = CANCELLED_RESULT, True
+                audit(name, data, "abgebrochen", needs_confirm=needs_confirm)
+            elif error:
                 output, is_error = f"INVALID_INPUT: {error}", True
                 audit(name, data, "ungueltig", detail=error)
             elif needs_confirm and not (confirmed := bool(confirm(name, data))):
@@ -412,11 +457,15 @@ class GeminiBrain:
                       needs_confirm=needs_confirm, detail=output if is_error else "")
 
             response = {"error": output} if is_error else {"result": output}
-            kwargs: dict[str, Any] = {"name": name, "response": response}
-            if call.id:
-                kwargs["id"] = call.id
-            results.append(types.Part.from_function_response(**kwargs))
+            results.append(_function_response(call, response))
         return results
+
+
+def _function_response(call: types.FunctionCall, response: dict[str, Any]) -> types.Part:
+    kwargs: dict[str, Any] = {"name": call.name or "", "response": response}
+    if call.id:
+        kwargs["id"] = call.id
+    return types.Part.from_function_response(**kwargs)
 
 
 def friendly_error(exc: BaseException) -> str:

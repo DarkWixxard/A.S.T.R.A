@@ -266,6 +266,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Bildschirminhalt wird korrekt beschrieben; Screenshot wird nur nach Bestätigung erstellt.
 
 ### 2.8 Abbruch
+- **Status:** ✅ umgesetzt (15.12.2026) – Im HUD wird „Senden“ während einer Antwort zu „Stopp“ (auch Escape). `GeminiBrain.cancel()` beendet das Streaming sofort bzw. nach dem laufenden Werkzeug; offene Rückfragen gelten als abgelehnt; angefangene Werkzeug-Aufrufe bekommen das Ergebnis „abgebrochen“, damit der Verlauf gültig bleibt.
 - **Ziel:** Laufende Antworten und Werkzeug-Schleifen stoppen können.
 - **Dateien:** Gehirn-Klassen, `astra/interfaces/web.py`, `astra/web/static/app.js`
 - **Abhängigkeiten:** keine
