@@ -1,0 +1,92 @@
+"""Tests für die lokale Spracherkennung im HUD (POST /api/stt)."""
+
+from __future__ import annotations
+
+import re
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from astra.config import load_config
+from astra.interfaces.web import Hub, create_app, web_stt_mode
+from astra.voice.transcriber import Transcriber, TranscriberUnavailable
+
+
+class FakeTranscriber:
+    def __init__(self):
+        self.calls = []
+
+    def transcribe(self, audio):
+        self.calls.append(audio)
+        return "hey astra wie spät ist es"
+
+
+@pytest.fixture
+def config(tmp_path):
+    cfg = load_config()
+    cfg.data["memory"]["path"] = str(tmp_path / "memory.json")
+    cfg.data["voice"]["web_stt"] = "server"
+    return cfg
+
+
+def _client(config, transcriber):
+    client = TestClient(create_app(config, lambda: None, Hub(), transcriber=transcriber),
+                        base_url="http://127.0.0.1:8765")
+    token = re.search(r'astra-token" content="([^"]+)"', client.get("/").text).group(1)
+    return client, token
+
+
+def test_stt_with_token(config):
+    fake = FakeTranscriber()
+    client, token = _client(config, fake)
+    res = client.post("/api/stt", content=b"\x1aE\xdf\xa3audio", headers={"X-Astra-Token": token})
+    assert res.status_code == 200 and res.json()["text"] == "hey astra wie spät ist es"
+    assert fake.calls == [b"\x1aE\xdf\xa3audio"]
+    assert client.get("/api/config").json()["web_stt"] == "server"
+
+
+def test_stt_requires_token(config):
+    fake = FakeTranscriber()
+    client, _ = _client(config, fake)
+    assert client.post("/api/stt", content=b"x").status_code == 403
+    assert client.post("/api/stt", content=b"x", headers={"X-Astra-Token": "falsch"}).status_code == 403
+    assert fake.calls == []
+
+
+def test_stt_off_in_browser_mode(config):
+    config.data["voice"]["web_stt"] = "browser"
+    client, token = _client(config, FakeTranscriber())
+    assert client.post("/api/stt", content=b"x", headers={"X-Astra-Token": token}).status_code == 404
+
+
+def test_local_only_forces_server_stt(config):
+    config.data["voice"]["web_stt"] = "browser"
+    config.data["privacy"]["local_only"] = True
+    assert web_stt_mode(config) == "server"
+
+
+def test_missing_whisper_gives_hint(config, monkeypatch):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_whisper(name, *a, **k):
+        if name == "faster_whisper":
+            raise ImportError
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", no_whisper)
+    client, token = _client(config, Transcriber(config))
+    res = client.post("/api/stt", content=b"x", headers={"X-Astra-Token": token})
+    assert res.status_code == 503 and "faster-whisper" in res.json()["detail"]
+    with pytest.raises(TranscriberUnavailable):
+        Transcriber(config).transcribe(b"x")
+
+
+def test_transcriber_uses_model(config):
+    seg = SimpleNamespace(text=" Hallo Welt ")
+    model = SimpleNamespace(transcribe=lambda audio, language, vad_filter: ([seg], None))
+    assert Transcriber(config, model=model).transcribe(b"abc") == "Hallo Welt"
+    with pytest.raises(ValueError):
+        Transcriber(config, model=model).transcribe(b"0" * 10_000_001)

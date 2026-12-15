@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     provider = provider_of(config)
     check_credentials(provider)
     storage = open_storage(config)
-    memory = Memory(config.resolve_path(config.memory.get("path", "data/memory.json")), storage)
+    memory = Memory.from_config(config, storage)
 
     if args.models:
         if provider == "ollama":
