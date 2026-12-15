@@ -75,7 +75,8 @@ DEFAULTS: dict[str, Any] = {
     "notifications": {"desktop": True, "desktop_always": False, "ntfy_url": ""},
     "context": {"max_chars": 60000, "keep_turns": 4, "summary_model": "", "resume_hours": 12},
     "logging": {"path": "data/logs", "level": "INFO", "audit": True},
-    "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett", "extra_hosts": []},
+    "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett", "extra_hosts": [],
+            "schlaf_nach_sekunden": 120},
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {
         "model": "",
