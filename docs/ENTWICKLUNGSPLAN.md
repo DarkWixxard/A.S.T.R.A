@@ -144,6 +144,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Jeder Werkzeugaufruf erscheint im Audit-Log; keine Schlüssel oder Links im Klartext.
 
 ### 1.4 Kontextmanagement
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/context.py`: oberhalb von `context.max_chars` werden die ältesten Runden zusammengefasst (Zusammenfassung im System-Prompt), die letzten `context.keep_turns` Runden bleiben wörtlich; geschnitten wird nur vor Benutzernachrichten. Gemessen in Zeichen statt per Token-Zählung (spart eine Anfrage pro Runde).
 - **Beschreibung:** Der Verlauf wächst unbegrenzt und wird bei jeder Anfrage komplett geschickt.
 - **Ziel:** Gleichbleibende Kosten und Qualität auch bei langen Gesprächen.
 - **Dateien:** `astra/brain_gemini.py` (später auch das lokale Gehirn)
@@ -200,6 +201,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 ## Phase 2 – Fehlende Kernfähigkeiten
 
 ### 2.1 SQLite-Datenschicht
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/storage.py` mit allen sechs Tabellen; Gedächtnis liegt in `data/astra.db`, `memory.json` wird beim ersten Start übernommen (`memory.json.migriert`). Gespräche werden je Kanal (HUD, Terminal, Sprache) gespeichert und nach einem Neustart fortgesetzt (`context.resume_hours`); das HUD zeigt den fortgesetzten Verlauf an.
 - **Ziel:** Gemeinsame Grundlage für Verlauf, Fakten, Tasks, Erinnerungen und Benachrichtigungen.
 - **Dateien:** neu `astra/storage.py`; Umbau `astra/memory.py`
 - **Technologien:** `sqlite3`
@@ -226,6 +228,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** HUD zu → Erinnerung feuert → beim nächsten Öffnen wird sie angezeigt; zusätzlich erscheint eine Windows-Benachrichtigung.
 
 ### 2.4 Webseiten vollständig lesen (`fetch_url`)
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/tools/web_fetch.py` mit `trafilatura` (Fallback ohne), Text gekürzt und als nicht vertrauenswürdig markiert; Adressen im Heimnetz werden auch nach Weiterleitungen abgelehnt. Statt `httpx` reicht `urllib` aus der Standardbibliothek.
 - **Ziel:** Recherche auf Basis ganzer Artikel statt Such-Snippets.
 - **Dateien:** `astra/tools/builtin.py`
 - **Technologien:** `httpx`, `trafilatura`
@@ -477,8 +480,8 @@ Qualitative Einschätzung zum Stand des Audits, keine exakte Messung.
 | 1 | KI-Kern und Modelle | 60 | Gemini stabil angebunden; kein Routing, Claude inaktiv |
 | 2 | Reasoning | 30 | Werkzeug-Schleife; keine Planung oder Prüfung |
 | 3 | Autonomie | 10 | Nur innerhalb einer Anfrage |
-| 4 | Memory | 25 | JSON-Fakten; kein Retrieval, Verlauf flüchtig |
-| 5 | Research | 25 | Einzelne Suchanfragen, keine Seiten, kein Agent |
+| 4 | Memory | 40 | Fakten und Verlauf in SQLite, Zusammenfassung langer Gespräche; noch kein Retrieval |
+| 5 | Research | 35 | Suche plus vollständige Seiten (`fetch_url`); noch kein Agent |
 | 6 | Voice | 55 | STT/TTS in drei Varianten, Nachfrage-Fenster; kein echtes Wake-Word, kein Barge-in |
 | 7 | Vision | 0 | – |
 | 8 | Computer Control | 30 | Shell, Programme, URLs, Dateien; keine UI-Steuerung |

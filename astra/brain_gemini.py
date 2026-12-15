@@ -11,6 +11,7 @@ API-Schlüssel: Umgebungsvariable GEMINI_API_KEY (z. B. in der Datei .env).
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from typing import Any
@@ -26,6 +27,7 @@ from .brain_common import (
     TextCallback,
     build_system_prompt,
 )
+from . import context as ctx
 from .config import Config
 from .log import audit
 from .memory import Memory
@@ -36,6 +38,8 @@ BLOCKED_REASONS = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITAT
                    "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "MODEL_ARMOR"}
 
 DEFAULT_MODEL = "gemini-flash-latest"
+
+log = logging.getLogger("astra.brain")
 
 
 def _reason(value: Any) -> str:
@@ -115,16 +119,24 @@ class GeminiBrain:
         registry: ToolRegistry,
         memory: Memory,
         client: Any | None = None,
+        channel: str | None = None,
     ) -> None:
+        """channel: "web" | "cli" | "voice" – mit Kanal wird der Verlauf in der Datenbank
+        gespeichert und nach einem Neustart fortgesetzt (siehe context.resume_hours)."""
         self.config = config
         self.registry = registry
         self.memory = memory
         self.client = client or genai.Client()  # liest GEMINI_API_KEY
         self.messages: list[types.Content] = []
+        self.summary = ""
+        self.channel = channel
+        self.storage = getattr(memory, "storage", None) if channel else None
+        self.session_id: int | None = None
         self.system_prompt = build_system_prompt(config, memory)
         self._lock = threading.Lock()
         if self.settings.get("web_search", True) and registry.get("web_search") is None:
             self._register_web_search()
+        self._resume()
 
     @property
     def settings(self) -> dict[str, Any]:
@@ -135,11 +147,92 @@ class GeminiBrain:
         return self.settings.get("model") or DEFAULT_MODEL
 
     # ------------------------------------------------------------------ Helfer
+    @property
+    def context_settings(self) -> dict[str, Any]:
+        return self.config.section("context")
+
     def reset(self) -> None:
         """Startet ein neues Gespräch (Gedächtnis bleibt erhalten)."""
         with self._lock:
             self.messages = []
+            self.summary = ""
+            self.session_id = None
             self.system_prompt = build_system_prompt(self.config, self.memory)
+
+    def history(self) -> list[dict[str, str]]:
+        """Sichtbare Nachrichten des laufenden Gesprächs (für das HUD)."""
+        with self._lock:
+            return ctx.visible_history(self.messages)
+
+    # ------------------------------------------------------------ Speichern
+    def _resume(self) -> None:
+        """Setzt das letzte Gespräch dieses Kanals fort, wenn es jung genug ist."""
+        if self.storage is None:
+            return
+        hours = float(self.context_settings.get("resume_hours", 12))
+        if hours <= 0:
+            return
+        session = self.storage.latest_session(self.channel, max_age_hours=hours)
+        if session is None:
+            return
+        try:
+            messages = [types.Content.model_validate(m) for m in self.storage.load_messages(session["id"])]
+        except Exception:
+            log.exception("Gespeichertes Gespräch %s konnte nicht geladen werden", session["id"])
+            return
+        # Nur mit einer Benutzernachricht beginnen (sonst lehnt Gemini den Verlauf ab)
+        while messages and not ctx.is_user_turn(messages[0]):
+            messages.pop(0)
+        self.session_id = session["id"]
+        self.messages = messages
+        self.summary = session.get("summary", "")
+        log.info("Gespräch %s fortgesetzt (%d Nachrichten)", self.session_id, len(messages))
+
+    def _persist(self) -> None:
+        if self.storage is None:
+            return
+        try:
+            if self.session_id is None:
+                self.session_id = self.storage.new_session(self.channel or "cli")
+            self.storage.save_messages(
+                self.session_id,
+                [c.model_dump(mode="json", exclude_none=True) for c in self.messages],
+                self.summary,
+            )
+        except Exception:
+            log.exception("Gespräch konnte nicht gespeichert werden")
+
+    # ------------------------------------------------------ Kontextmanagement
+    def _maybe_compact(self, on_status: StatusCallback) -> None:
+        """Fasst die ältesten Runden zusammen, wenn der Verlauf zu lang wird."""
+        settings = self.context_settings
+        limit = int(settings.get("max_chars", 60_000))
+        size = ctx.estimate_chars(self.messages)
+        if limit <= 0 or size <= limit:
+            return
+        cut = ctx.find_cut(self.messages, max(1, int(settings.get("keep_turns", 4))))
+        if cut <= 0:
+            return
+        old = self.messages[:cut]
+        on_status("fasst Gespräch zusammen")
+        try:
+            response = generate_with_retry(
+                self.client,
+                model=settings.get("summary_model") or self.model,
+                contents=ctx.summary_prompt(self.summary, old),
+            )
+            summary = (response.text or "").strip()
+            if not summary:
+                raise ValueError("leere Zusammenfassung")
+        except Exception as exc:
+            log.warning("Zusammenfassung fehlgeschlagen: %s", exc)
+            if size <= 2 * limit:
+                return  # beim nächsten Mal erneut versuchen
+            summary = (self.summary + "\n(Ältere Runden wurden ohne Zusammenfassung entfernt.)").strip()
+        self.summary = summary
+        del self.messages[:cut]
+        log.info("Verlauf gekürzt: %d Nachrichten zusammengefasst, %d Zeichen -> %d",
+                 len(old), size, ctx.estimate_chars(self.messages))
 
     def _register_web_search(self) -> None:
         """Websuche als eigenes Werkzeug: eine separate Gemini-Anfrage mit
@@ -173,7 +266,7 @@ class GeminiBrain:
 
     def _config(self) -> types.GenerateContentConfig:
         return types.GenerateContentConfig(
-            system_instruction=self.system_prompt,
+            system_instruction=self.system_prompt + ctx.summary_section(self.summary),
             tools=[types.Tool(function_declarations=self.registry.gemini_declarations())],
             # Werkzeuge führen WIR aus (wegen der Rückfragen) – nicht das SDK
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
@@ -246,6 +339,9 @@ class GeminiBrain:
             except BaseException:
                 del self.messages[checkpoint:]
                 raise
+            else:
+                self._maybe_compact(on_status)
+                self._persist()
             finally:
                 on_status("bereit")
 
