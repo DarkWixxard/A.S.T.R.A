@@ -352,3 +352,24 @@ def test_launcher_file_exists():
     root = Path(__file__).resolve().parent.parent
     text = (root / "ASTRA.pyw").read_text(encoding="utf-8")
     assert '"--tray"' in text and sys.executable  # Startdatei für Autostart/Verknüpfung
+
+
+def test_http_nicht_json_antwort_ist_erfolg(monkeypatch):
+    """Spotify liefert bei Pause/Weiter teils Text statt JSON – das darf kein Fehler sein."""
+    import io
+    import urllib.request
+
+    from astra.integrations import spotify
+
+    class Resp(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    for body in (b"", b"  ", b"oZ3kF1x2snapshot", b"\xff\xfe"):
+        monkeypatch.setattr(urllib.request, "urlopen", lambda *a, _b=body, **k: Resp(_b))
+        assert spotify._http("PUT", "https://api.spotify.com/v1/me/player/pause", token="t") == (200, None)
