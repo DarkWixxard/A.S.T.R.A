@@ -34,6 +34,7 @@ REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X
 from __future__ import annotations
 
 import asyncio
+import threading
 import json
 import logging
 import secrets
@@ -46,6 +47,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from .. import instance
 from ..brain import AstraBrain, friendly_error, provider_of
 from ..config import PROJECT_ROOT, Config
 from ..research import ResearchManager
@@ -157,6 +159,17 @@ def create_app(
         meta = f'<meta name="astra-token" content="{token}">'
         html = html.replace("<head>", "<head>\n  " + meta, 1)
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/version")
+    async def version() -> JSONResponse:
+        return JSONResponse({"stamp": instance.STAMP})
+
+    @app.post("/api/shutdown")
+    async def shutdown(request: Request) -> JSONResponse:
+        # Nur mit dem Schlüssel aus data/astra-instance.json (fremde Webseiten kennen ihn nicht)
+        if not instance.check_token(request.headers.get(instance.TOKEN_HEADER)):
+            return JSONResponse({"ok": False}, status_code=403)
+        return JSONResponse({"ok": instance.trigger_shutdown()})
 
     @app.get("/api/config")
     async def ui_config() -> JSONResponse:
@@ -380,9 +393,39 @@ def run_web(
     notifier: Notifier | None = None,
     tasks: Any | None = None,
 ) -> None:
+    background: bool = False,
+) -> Any:
+    """Startet das HUD. background=True (Desktop-App): Server läuft in einem eigenen Thread,
+    zurück kommt der uvicorn-Server (``server.should_exit = True`` beendet ihn)."""
     import uvicorn
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
     print(f"\n  A.S.T.R.A HUD läuft auf  http://{host}:{port}\n")
     uvicorn.run(create_app(config, brain_factory, hub, research, notifier, tasks=tasks), host=host, port=port, log_level="warning")
+    app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks)
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
+    if not background:
+        from ..desktop import hud_url, port_in_use
+
+        probe = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+        if port_in_use(probe, port):
+            # Eine ältere ASTRA belegt den Port noch (z. B. die Desktop-App im Hintergrund)
+            result = instance.replace_outdated(config, hud_url(config), lambda: not port_in_use(probe, port, 0.2))
+            if result == "same":
+                print(f"\n  ASTRA läuft schon (gleicher Stand):  http://{host}:{port}\n")
+                return None
+            if result == "stuck":
+                print(f"\n  Port {port} ist belegt und die alte ASTRA ließ sich nicht beenden.\n"
+                      "  Bitte im Task-Manager python.exe / pythonw.exe beenden und neu starten.\n")
+                return None
+            print("  Ältere ASTRA-Instanz beendet – starte neu.")
+        instance.register(config, lambda: setattr(server, "should_exit", True))
+        print(f"\n  A.S.T.R.A HUD läuft auf  http://{host}:{port}\n")
+        try:
+            server.run()
+        finally:
+            instance.unregister(config)
+        return None
+    threading.Thread(target=server.run, name="astra-web", daemon=True).start()
+    return server

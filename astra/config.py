@@ -22,7 +22,8 @@ DEFAULTS: dict[str, Any] = {
     "provider": "gemini",
     "gemini": {
         "model": "gemini-flash-latest",
-        "reserve_modelle": [],
+        # None = eingebaute Reserveliste (gemini_models.DEFAULT_RESERVES), [] = keine Reserve
+        "reserve_modelle": None,
         "max_output_tokens": 8192,
         "web_search": True,
     },
@@ -110,6 +111,8 @@ DEFAULTS: dict[str, Any] = {
         "allow_send": False,
         "send_allowlist": [],
     },
+    "spotify": {"enabled": True, "client_id": "", "redirect_port": 8888, "token_path": "data/spotify_token.json"},
+    "desktop": {"app_window": True, "open_on_start": True, "notifications": True},
     "agents": {
         "research": {"max_queries": 4, "max_pages": 8, "min_sources": 5, "max_minutes": 20,
                      "page_chars": 6000, "model": "", "path": "data/reports"},

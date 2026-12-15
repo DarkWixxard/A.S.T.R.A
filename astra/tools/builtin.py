@@ -560,6 +560,11 @@ def build_registry(
 
     register_mail_tools(registry, config)
 
+    # ------------------------------------------------------------- Spotify / Musik
+    from ..integrations.spotify import register_spotify_tools
+
+    register_spotify_tools(registry, config)
+
     # ------------------------------------------------------- Hintergrund-Aufgaben
     if tasks is not None:
         _register_task_tools(registry, tasks)

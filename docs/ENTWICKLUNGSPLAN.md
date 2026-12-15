@@ -485,6 +485,9 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 | 4.9 Nextcloud-Daten auf das NAS | Nextcloud-Datenverzeichnis auf das selbst gebaute NAS umziehen, Backup-Konzept anpassen | mittel |
 | 4.10 Kalender komplett nach Nextcloud | Google-Kalender als `.ics` exportieren und in Nextcloud importieren, Handy über DAVx5, Google-Abo entfernen | leicht |
 
+- **Status 4.2 (Spotify-Teil):** ✅ umgesetzt (15.12.2026) – `astra/integrations/spotify.py`: Werkzeuge `music_play` (suchen & abspielen: Lied, Album, Playlist, Künstler), `music_pause`, `music_skip`, `music_volume`, `music_now_playing`. Mit Spotify-Konto über die Web API (Anmeldung per PKCE ohne Secret: `python -m astra --spotify-login`, Token in `data/spotify_token.json`, nie im Log; Steuerung braucht Premium), sonst über Medientasten (Windows, Linux mit `playerctl`). `music_play` zählt als „nach außen“ und wird nach gelesenen Mails nachgefragt. Im Nur-lokal-Modus nur Medientasten. Home Assistant und Messenger stehen noch aus. Doku: [SPOTIFY.md](SPOTIFY.md)
+- **Status 4.8:** ✅ umgesetzt (15.12.2026) – `astra/desktop.py` + `ASTRA.pyw`: `python -m astra --tray` startet den HUD-Server im Hintergrund und ein Tray-Icon im Farbthema (`assets/png`). HUD als eigenes App-Fenster (Edge/Chrome `--app`, eigenes Profil, Spracheingabe geht), Menü „HUD öffnen“, „Autostart mit Windows“ (HKCU\…\Run), „Verknüpfung auf dem Desktop“, „Beenden“. Benachrichtigungen laufen über das Tray-Icon, ein zweiter Start öffnet nur das Fenster. Doku: [DESKTOP.md](DESKTOP.md)
+
 ---
 
 ## 8. Fortschritt je Bereich
