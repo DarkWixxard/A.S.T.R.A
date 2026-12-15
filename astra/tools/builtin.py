@@ -488,6 +488,11 @@ def build_registry(
     # ---------------------------------------------------------------- Nextcloud
     _register_nextcloud(registry, config, memory, scheduler)
 
+    # ------------------------------------------------------------- E-Mail (lesen)
+    from ..integrations.mail_imap import register_mail_tools
+
+    register_mail_tools(registry, config)
+
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":
         if research is None:

@@ -156,6 +156,20 @@ nextcloud:
   reminder_minutes: 15       # Hinweis vor Terminbeginn (0 = aus)
 
 # ------------------------------------------------------------
+#  E-Mail lesen (nur lesend, Gelesen-Status bleibt unverändert)
+#  Bitte ein EIGENES Postfach für ASTRA benutzen und im echten Postfach nur
+#  ausgewählte Mails dorthin weiterleiten. Passwort nur in der .env: MAIL_PASSWORD=...
+#  Standardmäßig nur mit lokalem Modell (provider: ollama). Details: docs/EMAIL.md
+# ------------------------------------------------------------
+mail:
+  imap_host: ""              # z. B. imap.example.de (IMAPS, Port 993)
+  imap_port: 993
+  user: ""                   # z. B. astra@example.de
+  folders: ["INBOX"]         # nur diese Ordner darf ASTRA lesen
+  ca_file: ""                # eigene CA (PEM); Zertifikatsprüfung bleibt immer an
+  allow_cloud: false         # true = Mails dürfen auch an Gemini gehen (nicht empfohlen)
+
+# ------------------------------------------------------------
 #  Schreibtischsensor (ESP32 + BME280, siehe firmware/schreibtisch_sensor)
 #  Das Token gehört in die .env:  ESP32_TOKEN=...
 # ------------------------------------------------------------
