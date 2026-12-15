@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import logging
 import os
 import platform
 import shutil
@@ -23,6 +24,8 @@ from typing import TYPE_CHECKING, Callable
 from ..config import Config
 from ..memory import Memory
 from .registry import ToolRegistry
+
+log = logging.getLogger("astra.tools")
 
 if TYPE_CHECKING:
     from ..research import ResearchManager
@@ -479,6 +482,9 @@ def build_registry(
 
     register_desk_sensor(registry, config)
 
+    # ---------------------------------------------------------------- Nextcloud
+    _register_nextcloud(registry, config, memory, scheduler)
+
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":
         if research is None:
@@ -488,6 +494,24 @@ def build_registry(
         _register_research_tools(registry, research)
 
     return registry
+
+
+def _register_nextcloud(registry: ToolRegistry, config: Config, memory: Memory, scheduler: "Scheduler") -> None:
+    """Nextcloud-Werkzeuge nur, wenn nextcloud.url und NEXTCLOUD_APP_PASSWORD gesetzt sind."""
+    from ..integrations.nextcloud import NextcloudError, NextcloudService, register_nextcloud_tools
+
+    try:
+        service = NextcloudService.from_config(config)
+    except NextcloudError as exc:
+        log.warning("Nextcloud deaktiviert: %s", exc)
+        return
+    if service is None:
+        return
+    register_nextcloud_tools(registry, service)
+    # Termin-Hinweise einmal pro Scheduler (das HUD baut pro Fenster eine Registry)
+    if not getattr(scheduler, "_nextcloud_heartbeat", False):
+        scheduler._nextcloud_heartbeat = True
+        scheduler.add_heartbeat(lambda: service.check_upcoming(memory.storage, scheduler.notify))
 
 
 def _register_research_tools(registry: ToolRegistry, research: "ResearchManager") -> None:
