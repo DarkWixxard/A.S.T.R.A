@@ -36,6 +36,8 @@ class Notifier:
         self.settings: dict[str, Any] = config.section("notifications") if config is not None else {}
         self.app_name = app_name
         self.channels: list[Channel] = []
+        # Eigener Weg für Desktop-Benachrichtigungen (z. B. Tray-Icon der Desktop-App), sonst plyer
+        self.desktop_sender: Callable[[str], Any] | None = None
         self._lock = threading.Lock()
 
     def add_channel(self, channel: Channel) -> None:
@@ -79,6 +81,12 @@ class Notifier:
     def _desktop(self, text: str) -> None:
         if not self.settings.get("desktop", True):
             return
+        if self.desktop_sender is not None:
+            try:
+                self.desktop_sender(text[:250])
+                return
+            except Exception as exc:
+                log.debug("Tray-Benachrichtigung nicht möglich: %s", exc)
         try:
             from plyer import notification  # optional
 

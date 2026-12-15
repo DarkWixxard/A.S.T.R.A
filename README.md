@@ -15,7 +15,7 @@ Dein persönlicher KI-Assistent im Stil eines Film-Supercomputers – mit <b>Goo
 3. [Farbvarianten – such dir eine aus](#farbvarianten--such-dir-eine-aus)
 4. [Schnellstart](#schnellstart)
 5. [Zugang zu Gemini einrichten](#zugang-zu-gemini-einrichten)
-6. [Die drei Modi](#die-drei-modi)
+6. [Die Modi](#die-modi)
 7. [Was ASTRA kann (Werkzeuge)](#was-astra-kann-werkzeuge)
 8. [Konfiguration](#konfiguration)
 9. [Sicherheit](#sicherheit)
@@ -151,14 +151,16 @@ Welche Modelle dein Schlüssel nutzen kann, zeigt `python -m astra --models`.
 
 ---
 
-## Die drei Modi
+## Die Modi
 
 | Befehl | Modus | Beschreibung |
 |---|---|---|
+| `python -m astra --tray` | **Desktop-App** | HUD als eigenes Fenster + Tray-Icon, läuft im Hintergrund weiter (Autostart möglich). Auch per Doppelklick auf `ASTRA.pyw`. → [docs/DESKTOP.md](docs/DESKTOP.md) |
 | `python -m astra --web` | **Web-HUD** | Oberfläche im Browser. Sprache läuft über den Browser – keine Zusatzpakete nötig. |
 | `python -m astra --voice` | **Sprachmodus** | Reine Sprachsteuerung im Terminal (wie ein Smart-Speaker). |
 | `python -m astra` | **Text-Chat** | Klassischer Chat im Terminal. |
 | `python -m astra --models` | **Modelle** | Zeigt alle Gemini-Modelle, die du nutzen kannst. |
+| `python -m astra --spotify-login` | **Spotify** | Einmalig mit Spotify verbinden (Musik suchen & abspielen). → [docs/SPOTIFY.md](docs/SPOTIFY.md) |
 
 Mit Startskript: `start.bat` / `./start.sh` (Web), `… voice`, `… text`.
 
@@ -416,11 +418,9 @@ Tipps zum Sparen:
 
 - 📅 Kalender (Google/Outlook) und E-Mails per MCP-Server anbinden
 - 🏠 Smart Home (Home Assistant, Philips Hue)
-- 🎵 Spotify-Steuerung
 - 👁 Bildschirm/Kamera an ASTRA zeigen („Was siehst du?“)
 - 🔊 Lokales Aktivierungswort ohne Dauer-Spracherkennung (z. B. openWakeWord)
 - 📱 Zugriff vom Handy (mit Passwortschutz!)
-- 🖥 Desktop-App mit Tray-Icon (die App-Icons liegen schon bereit)
 
 Anleitung dazu: [docs/ERWEITERN.md](docs/ERWEITERN.md)
 

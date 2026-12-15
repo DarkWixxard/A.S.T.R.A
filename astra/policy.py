@@ -23,7 +23,8 @@ from typing import Any, Callable
 READ, OUTBOUND, WRITE = "lesen", "aussen", "schreiben"
 ALLOW, CONFIRM, DENY = "erlaubt", "bestaetigen", "gesperrt"
 
-OUTBOUND_TOOLS = frozenset({"open_url", "fetch_url", "web_search", "start_research"})
+OUTBOUND_TOOLS = frozenset({"open_url", "fetch_url", "web_search", "start_research",
+                            "music_play"})
 WRITE_TOOLS = frozenset({
     "run_shell_command", "write_text_file", "open_application", "remember", "forget",
     "remind_at", "cancel_reminder", "set_timer", "cancel_timer",
