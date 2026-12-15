@@ -79,6 +79,17 @@ DEFAULTS: dict[str, Any] = {
     "logging": {"path": "data/logs", "level": "INFO", "audit": True},
     "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett", "extra_hosts": [],
             "schlaf_nach_sekunden": 120},
+    "nextcloud": {
+        "url": "",
+        "user": "astra",
+        "ca_file": "",
+        "calendars": [],
+        "folders": [],
+        "timezone": "Europe/Berlin",
+        "refresh_minutes": 10,
+        "reminder_minutes": 15,
+        "cache_path": "data/cache/nextcloud",
+    },
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {
         "model": "",
