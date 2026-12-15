@@ -89,6 +89,11 @@ Jede Grafik gibt es in **7 Farben** – als **SVG** (beliebig skalierbar) und **
 | `assets/vorschau/` | Farbübersicht (PNG + HTML) |
 | `assets/fonts/` | Die verwendeten Schriften (frei nutzbar, siehe `LIZENZEN.md`) |
 
+**Schlafmodus:** Wartet ASTRA auf das Aktivierungswort oder passiert eine Weile nichts
+(`web.schlaf_nach_sekunden`, Standard 120), spaltet sich der Kern in einzelne Ringe auf, die
+schräg im Raum entlang einer Lichtachse schweben. Beim Aufwecken (Aktivierungswort, Klick,
+Tippen) fliegen die Ringe wieder zusammen und der Schriftzug blitzt auf.
+
 **Farbe des HUD wechseln:** in `config.yaml` bei `web.theme` eintragen (Standard: `violett`)
 und die Seite neu laden.
 
@@ -259,7 +264,12 @@ live, was erkannt wurde.
 **Videos:** Dafür brauchst du einen kostenlosen Schlüssel für die *YouTube Data API v3*. Trag
 ihn als `YOUTUBE_API_KEY` in die `.env` ein. Ohne Schlüssel gibt es nur Bilder.
 **Einstellungen** (Anzahl der Unterfragen, Bilder, Videos, parallele Suchen) findest du in
-`config.yaml` unter `research`. Bekommst du „Limit erreicht“-Fehler, stell `parallel: 1` ein.
+`config.yaml` unter `research`. Standard ist der **Spar-Modus** (`modus: "spar"`): eine einzige
+Gemini-Anfrage pro Recherche, das schont das Gratis-Limit. Mit `modus: "gruendlich"` bekommt jedes
+Unterthema eine eigene Suche (ausführlicher, braucht aber mehr Anfragen).
+
+**Gratis-Limit voll?** Unter `gemini.reserve_modelle` stehen Reservemodelle. Ist das Tageslimit
+eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes Modell hat ein eigenes Limit.
 
 Eigene Werkzeuge hinzufügen? → [docs/ERWEITERN.md](docs/ERWEITERN.md)
 

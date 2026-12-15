@@ -29,6 +29,7 @@ from .brain_common import (
 )
 from . import context as ctx
 from .config import Config
+from .gemini_models import mark_exhausted, model_chain
 from .log import audit
 from .memory import Memory
 from .tools import ToolRegistry
@@ -101,6 +102,11 @@ def wait_for_retry(exc: BaseException, attempt: int, max_wait: float = 60.0) -> 
     return True
 
 
+def should_switch_model(exc: BaseException) -> bool:
+    """Lohnt sich bei diesem Fehler ein anderes Modell? (Limit voll oder Modell unbekannt)"""
+    return isinstance(exc, errors.ClientError) and exc.code in (404, 429)
+
+
 def generate_with_retry(client: Any, **kwargs: Any) -> Any:
     """client.models.generate_content mit automatischem Warten bei Minutenlimits."""
     attempt = 0
@@ -111,6 +117,43 @@ def generate_with_retry(client: Any, **kwargs: Any) -> Any:
             if not wait_for_retry(exc, attempt):
                 raise
             attempt += 1
+
+
+def generate_with_fallback(
+    client: Any,
+    models: list[str],
+    on_switch: Any | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Wie generate_with_retry, probiert aber bei vollem Limit die Reservemodelle durch."""
+    last: BaseException | None = None
+    for i, model in enumerate(models):
+        try:
+            return generate_with_retry(client, model=model, **kwargs)
+        except errors.ClientError as exc:
+            if not should_switch_model(exc):
+                raise
+            mark_exhausted(model)
+            last = exc
+            if i + 1 < len(models) and on_switch:
+                on_switch(models[i + 1])
+    assert last is not None
+    raise last
+
+
+def strip_thought_signatures(messages: list[types.Content]) -> None:
+    """Gedanken-Signaturen gelten nur für das Modell, das sie erzeugt hat.
+
+    Beim Wechsel auf ein Reservemodell werden sie entfernt. Bei Werkzeugaufrufen
+    verlangen neuere Modelle eine Signatur; dafür gibt es von Google einen
+    dokumentierten Platzhalter, der die Prüfung überspringt.
+    """
+    for content in messages:
+        for part in content.parts or []:
+            if getattr(part, "thought_signature", None):
+                part.thought_signature = (
+                    b"skip_thought_signature_validator" if part.function_call else None
+                )
 
 
 class GeminiBrain:
@@ -147,8 +190,14 @@ class GeminiBrain:
         return self.config.section("gemini")
 
     @property
+    def models(self) -> list[str]:
+        """Hauptmodell + noch nicht erschöpfte Reservemodelle (config: reserve_modelle)."""
+        return model_chain(self.settings.get("model") or DEFAULT_MODEL,
+                           self.settings.get("reserve_modelle") or [])
+
+    @property
     def model(self) -> str:
-        return self.settings.get("model") or DEFAULT_MODEL
+        return self.models[0]
 
     # ------------------------------------------------------------------ Helfer
     @property
@@ -264,9 +313,9 @@ class GeminiBrain:
             status="sucht im Web",
         )
         def web_search(query: str) -> dict:
-            response = generate_with_retry(
+            response = generate_with_fallback(
                 self.client,
-                model=self.model,
+                self.models,
                 contents=query,
                 config=types.GenerateContentConfig(
                     tools=[types.Tool(google_search=types.GoogleSearch())],
@@ -315,18 +364,27 @@ class GeminiBrain:
                     attempt = 0
                     while True:
                         streamed_before = len(answer_parts)
+                        model = self.model
                         try:
                             parts, finish, blocked = self._stream_turn(on_text, on_status, answer_parts)
                             break
                         except errors.ClientError as exc:
-                            # Minutenlimit: kurz warten und neu versuchen – aber nur,
-                            # solange noch kein Text dieser Runde ausgegeben wurde.
-                            if len(answer_parts) != streamed_before or not is_rate_limit(exc):
+                            # Nur neu versuchen, solange noch kein Text dieser Runde
+                            # ausgegeben wurde – sonst stünde er doppelt da.
+                            if len(answer_parts) != streamed_before or not should_switch_model(exc):
                                 raise
-                            on_status("wartet auf Gemini-Limit")
-                            if not wait_for_retry(exc, attempt):
+                            if is_rate_limit(exc):
+                                on_status("wartet auf Gemini-Limit")
+                                if wait_for_retry(exc, attempt):
+                                    attempt += 1
+                                    continue
+                            # Limit voll (oder Modell unbekannt) -> Reservemodell
+                            mark_exhausted(model)
+                            if self.model == model:
                                 raise
-                            attempt += 1
+                            on_status(f"wechselt zu {self.model}")
+                            strip_thought_signatures(self.messages)
+                            attempt = 0
 
                     if self.cancelled:
                         self._finish_cancelled(parts)
