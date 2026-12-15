@@ -239,6 +239,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Ein Artikel wird als bereinigter, gekürzter Text geliefert; Inhalte werden als „nicht vertrauenswürdig“ gekennzeichnet.
 
 ### 2.5 Lokaler Modus (nach vorn gezogen)
+- **Status:** 🟡 größtenteils umgesetzt (15.12.2026) – `astra/brain_local.py` (Provider `"ollama"`, gleiche Werkzeug-Schleife inkl. Rückfragen, Audit-Log, Abbruch, Zusammenfassung, gespeichertem Verlauf), lokale Websuche nur mit Suchbegriffen (`astra/tools/local_search.py`: SearXNG oder DuckDuckGo), Piper als Sprachausgabe, Schalter `privacy.local_only` (`astra/privacy.py`), Anleitung in `docs/LOKAL.md`. Statt der OpenAI-kompatiblen Schnittstelle wird Ollamas `/api/chat` benutzt (Streaming und Werkzeuge zusammen zuverlässig, `num_ctx` einstellbar). **Offen:** Spracherkennung im HUD auf dem Server (bis dahin ist sie im Nur-lokal-Modus aus) und ein lokaler Recherche-Agent.
 - **Ziel:** Private Daten verlassen den Rechner nicht.
 - **Dateien:** neu `astra/brain_local.py` (Provider `"ollama"`), `astra/brain.py`, `astra/voice/tts.py` (Piper), `astra/voice/stt.py` (Whisper als Standard), `astra/interfaces/web.py` + `app.js` (Spracherkennung auf dem Server statt im Browser), `config.yaml`
 - **Technologien:** Ollama (oder llama.cpp), faster-whisper, Piper
@@ -480,7 +481,7 @@ Qualitative Einschätzung zum Stand des Audits, keine exakte Messung.
 
 | # | Bereich | % | Kurzbegründung |
 |---|---|---|---|
-| 1 | KI-Kern und Modelle | 60 | Gemini stabil angebunden; kein Routing, Claude inaktiv |
+| 1 | KI-Kern und Modelle | 70 | Gemini und lokales Modell (Ollama); noch kein Routing |
 | 2 | Reasoning | 30 | Werkzeug-Schleife; keine Planung oder Prüfung |
 | 3 | Autonomie | 10 | Nur innerhalb einer Anfrage |
 | 4 | Memory | 40 | Fakten und Verlauf in SQLite, Zusammenfassung langer Gespräche; noch kein Retrieval |
@@ -496,7 +497,7 @@ Qualitative Einschätzung zum Stand des Audits, keine exakte Messung.
 | 14 | Erweiterbarkeit | 35 | Gut dokumentierter Dekorator; keine Plugins |
 | 15 | Wissensmanagement | 5 | – |
 | 16 | UI und HUD | 70 | Ansprechend und funktional; keine Task- oder Memory-Ansicht |
-| 17 | Sicherheit und Datenschutz | 50 | WebSocket abgesichert, Sperrliste, Audit-Log; noch Cloud-Dienste |
+| 17 | Sicherheit und Datenschutz | 65 | WebSocket abgesichert, Sperrliste, Audit-Log, Nur-lokal-Modus; HUD-Spracheingabe noch nicht lokal |
 | 18 | Selbstüberwachung | 35 | Logdatei und Audit-Log; noch kein Monitoring |
 
 ---

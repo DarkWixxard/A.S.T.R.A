@@ -18,6 +18,7 @@ const state = {
   wakeWord: "hey astra",
   wakePattern: "",
   busy: 0,
+  localOnly: false,
   current: null,        // aktuelle Antwort-Blase
   speakBuffer: "",
   voice: null,
@@ -82,7 +83,9 @@ function tick() {
 
 /* ------------------------------------------------------------ Sprachausgabe */
 function germanVoices() {
-  return speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.lang.slice(0, 2)));
+  // Im Nur-lokal-Modus nur Stimmen, die der Browser selbst erzeugt (keine Cloud-Stimmen)
+  return speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.lang.slice(0, 2))
+    && (!state.localOnly || v.localService));
 }
 
 function voiceLabel(v) {
@@ -278,6 +281,12 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
 
 function setupRecognition() {
+  if (state.localOnly) {
+    // Chrome/Edge schicken die Aufnahme zur Erkennung an Google – im Nur-lokal-Modus aus.
+    $("sys-mic").textContent = "aus (nur lokal)";
+    $("btn-mic").title = "Spracheingabe im HUD ist im Nur-lokal-Modus aus – nutze den Sprachmodus (python -m astra --voice) mit Whisper.";
+    return;
+  }
   if (!SR) {
     $("sys-mic").textContent = "nicht unterstützt";
     $("btn-mic").title = "Spracheingabe wird von diesem Browser nicht unterstützt (Chrome/Edge verwenden)";
@@ -727,6 +736,7 @@ async function init() {
     state.lang = cfg.language === "en" ? "en-US" : "de-DE";
     state.wakeWord = (cfg.wake_word || "hey astra").toLowerCase();
     state.wakePattern = cfg.wake_pattern || "";
+    state.localOnly = !!cfg.local_only;
     if (cfg.web_voice) state.voicePref = cfg.web_voice;
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
@@ -751,8 +761,11 @@ async function init() {
     send(input.value); input.value = "";
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { send(input.value); input.value = ""; } });
-  $("btn-mic").onclick = startListening;
-  orb.onclick = startListening;
+  const micClick = () => state.localOnly
+    ? toast("Spracheingabe im HUD ist im Nur-lokal-Modus aus – nutze den Sprachmodus mit Whisper.")
+    : startListening();
+  $("btn-mic").onclick = micClick;
+  orb.onclick = micClick;
   $("btn-reset").onclick = () => {
     state.ws?.send(JSON.stringify({ type: "reset" }));
     log.innerHTML = "";

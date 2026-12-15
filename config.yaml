@@ -16,10 +16,39 @@ assistant:
 
 # ------------------------------------------------------------
 #  Welches KI-Gehirn soll ASTRA benutzen?
-#    "gemini"  -> Google Gemini (aktiv)
+#    "gemini"  -> Google Gemini (Cloud)
+#    "ollama"  -> lokales Modell auf deinem Rechner über Ollama (privat, siehe docs/LOKAL.md)
 #    "claude"  -> Anthropic Claude (Code ist auskommentiert, siehe docs/ANBIETER.md)
 # ------------------------------------------------------------
 provider: "gemini"
+
+# ------------------------------------------------------------
+#  Datenschutz: true = nichts Privates verlässt den Rechner.
+#  Verlangt provider: "ollama"; Sprachmodus nutzt dann Whisper und Piper/pyttsx3,
+#  im HUD ist die (Google-)Spracherkennung des Browsers aus. Siehe docs/LOKAL.md
+# ------------------------------------------------------------
+privacy:
+  local_only: false
+
+# --- LOKAL (Ollama) ------------------------------------------
+ollama:
+  url: "http://127.0.0.1:11434"
+  # Muss Werkzeuge unterstützen. Richtwerte nach Grafikkarten-Speicher:
+  #   8 GB: "qwen3:8b"   ·   12–16 GB: "qwen3:14b"   ·   24 GB: "qwen3:32b"
+  # Installierte Modelle anzeigen:  python -m astra --models
+  model: "qwen3:8b"
+  # Kontextlänge in Tokens (mehr = längeres Gedächtnis im Gespräch, braucht mehr Speicher)
+  num_ctx: 16384
+  temperature: 0.6
+  # Denkschritte des Modells (langsamer, manchmal klüger)
+  think: false
+  # Websuche: es gehen nur die Suchbegriffe hinaus (siehe search:)
+  web_search: true
+  timeout: 300
+
+search:
+  # Eigene SearXNG-Instanz (z. B. auf dem Pi), sonst wird DuckDuckGo benutzt
+  searxng_url: ""
 
 gemini:
   # "gemini-flash-latest" zeigt immer auf das aktuelle, günstige Flash-Modell.
@@ -49,8 +78,12 @@ voice:
   # Spracherkennung: "google" (online, kostenlos, einfach) oder "whisper" (lokal, offline)
   stt_engine: "google"
   whisper_model: "small"          # tiny | base | small | medium | large-v3
-  # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online) oder "pyttsx3" (offline)
+  # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online), "piper" (natürlich, offline)
+  # oder "pyttsx3" (Stimme des Betriebssystems, offline)
   tts_engine: "edge"
+  # Piper-Stimme (Datei .onnx, daneben die .onnx.json), siehe docs/LOKAL.md
+  piper_model: "data/piper/de_DE-thorsten-medium.onnx"
+  piper_speed: 1.0
   edge_voice: "de-DE-SeraphinaMultilingualNeural"   # Alternativen: de-DE-KatjaNeural, de-DE-ConradNeural, de-DE-FlorianMultilingualNeural
   edge_rate: "+5%"
   # Wie viele Sekunden Stille, bis dein Satz als fertig gilt (HUD + Sprachmodus).

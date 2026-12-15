@@ -47,6 +47,7 @@ from ..brain import AstraBrain, friendly_error, provider_of
 from ..config import PROJECT_ROOT, Config
 from ..research import ResearchManager
 from ..notify import Notifier
+from ..privacy import local_only
 from ..wake import pattern_from_config
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
@@ -159,7 +160,8 @@ def create_app(
             "web_rate": config.voice.get("web_rate", 1.05),
             "web_pitch": config.voice.get("web_pitch", 1.0),
             "pause_seconds": config.voice.get("pause_seconds", 1.5),
-            "provider": provider_of(config).capitalize(),
+            "provider": "Lokal" if provider_of(config) == "ollama" else provider_of(config).capitalize(),
+            "local_only": local_only(config),
         })
 
     @app.get("/api/research")

@@ -1,9 +1,12 @@
 """Sprachausgabe (Text-to-Speech).
 
 Engines:
-  * "edge"    – natürliche Microsoft-Neural-Stimmen über edge-tts (Internet nötig)
+  * "edge"    – natürliche Microsoft-Neural-Stimmen über edge-tts (Internet nötig,
+                der Text geht an Microsoft)
+  * "piper"   – natürliche Stimme komplett offline (pip install piper-tts, Stimmen-Datei
+                *.onnx + *.onnx.json, z. B. de_DE-thorsten-medium, siehe docs/LOKAL.md)
   * "pyttsx3" – Stimme des Betriebssystems, komplett offline
-Fällt "edge" aus, wird automatisch pyttsx3 verwendet.
+Fällt "edge" oder "piper" aus, wird automatisch pyttsx3 verwendet.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import os
 import re
 import tempfile
 import threading
+import wave
 
 from ..config import Config
 
@@ -33,6 +37,10 @@ class Speaker:
         self.engine = voice.get("tts_engine", "edge")
         self.edge_voice = voice.get("edge_voice", "de-DE-SeraphinaMultilingualNeural")
         self.edge_rate = voice.get("edge_rate", "+0%")
+        self.piper_model = voice.get("piper_model", "")
+        self.piper_speed = float(voice.get("piper_speed", 1.0))
+        self._config = config
+        self._piper = None
         self._pyttsx = None
         self._lock = threading.Lock()
 
@@ -48,6 +56,12 @@ class Speaker:
                     return
                 except Exception as exc:  # Netzwerkfehler etc.
                     print(f"[TTS] edge-tts fehlgeschlagen ({exc}) – nutze Offline-Stimme.")
+            elif self.engine == "piper":
+                try:
+                    self._say_piper(text)
+                    return
+                except Exception as exc:  # Paket oder Stimmen-Datei fehlt
+                    print(f"[TTS] Piper fehlgeschlagen ({exc}) – nutze Offline-Stimme.")
             self._say_pyttsx(text)
 
     # ------------------------------------------------------------------ Engines
@@ -68,6 +82,43 @@ class Speaker:
             while pygame.mixer.music.get_busy():
                 clock.tick(20)
             pygame.mixer.music.unload()
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def synthesize_piper(self, text: str, path: str) -> None:
+        """Schreibt die Piper-Ausgabe als WAV-Datei (auch für Tests ohne Lautsprecher)."""
+        if self._piper is None:
+            from piper import PiperVoice
+
+            model = self._config.resolve_path(self.piper_model) if self.piper_model else None
+            if model is None or not model.exists():
+                raise FileNotFoundError(f"Piper-Stimme nicht gefunden: {model} (voice.piper_model)")
+            self._piper = PiperVoice.load(str(model))
+        syn_config = None
+        if self.piper_speed != 1.0:
+            from piper import SynthesisConfig
+
+            syn_config = SynthesisConfig(length_scale=1.0 / max(self.piper_speed, 0.1))
+        with wave.open(path, "wb") as wav:
+            self._piper.synthesize_wav(text, wav, syn_config=syn_config)
+
+    def _say_piper(self, text: str) -> None:
+        import pygame
+
+        fd, path = tempfile.mkstemp(suffix=".wav")
+        os.close(fd)
+        try:
+            self.synthesize_piper(text, path)
+            if not pygame.mixer.get_init():
+                pygame.mixer.init()
+            sound = pygame.mixer.Sound(path)
+            channel = sound.play()
+            clock = pygame.time.Clock()
+            while channel is not None and channel.get_busy():
+                clock.tick(20)
         finally:
             try:
                 os.remove(path)

@@ -1,0 +1,88 @@
+# Lokaler Modus – ASTRA ohne Cloud
+
+Im lokalen Modus läuft das Sprachmodell auf deinem eigenen Rechner. Gespräche, Gedächtnis,
+gelesene Dateien und Erinnerungen verlassen das Haus nicht. Nach außen geht nur, was du
+ausdrücklich willst: die **Suchbegriffe** einer Websuche.
+
+| Teil | Cloud-Modus | Lokaler Modus |
+|---|---|---|
+| Gehirn | Google Gemini | Ollama (z. B. Qwen3) |
+| Spracherkennung (Sprachmodus) | Google | Whisper (`faster-whisper`) |
+| Sprachausgabe (Sprachmodus) | Microsoft edge-tts | Piper oder Stimme von Windows |
+| Websuche | Gemini + Google | SearXNG (eigener Server) oder DuckDuckGo, nur Suchbegriffe |
+| HUD-Spracheingabe | Browser (geht an Google) | aus – Sprachmodus benutzen |
+| HUD-Stimme | Browser-Stimmen | nur lokale Browser-Stimmen |
+
+## 1. Ollama installieren
+
+1. Ollama für Windows von <https://ollama.com/download> installieren (läuft danach im Hintergrund).
+2. Ein Modell laden, das **Werkzeuge** kann. Richtwerte nach Grafikkarten-Speicher:
+
+   | Grafikkarte (VRAM) | Modell | Befehl |
+   |---|---|---|
+   | ohne / bis 8 GB | `qwen3:8b` | `ollama pull qwen3:8b` |
+   | 12–16 GB | `qwen3:14b` | `ollama pull qwen3:14b` |
+   | 24 GB und mehr | `qwen3:32b` | `ollama pull qwen3:32b` |
+
+   Ohne passende Grafikkarte läuft das Modell auf dem Prozessor – das geht, ist aber langsam.
+3. Prüfen: `python -m astra --models` zeigt die installierten Modelle (wenn `provider: "ollama"`).
+
+## 2. ASTRA umstellen
+
+In `config.yaml`:
+
+```yaml
+provider: "ollama"
+
+privacy:
+  local_only: true      # sorgt dafür, dass nichts Privates hinausgeht
+
+ollama:
+  model: "qwen3:8b"
+```
+
+`local_only: true` stellt automatisch um: Spracherkennung auf Whisper, Sprachausgabe auf
+Piper (oder die Windows-Stimme), Handy-Benachrichtigungen nur an einen Server im Heimnetz.
+Ist `provider` nicht `ollama`, startet ASTRA gar nicht erst – so kann nichts versehentlich
+in die Cloud gehen.
+
+## 3. Sprache lokal (für `python -m astra --voice`)
+
+```
+pip install -r requirements-voice.txt
+pip install faster-whisper piper-tts
+```
+
+**Piper-Stimme:** zwei Dateien von <https://huggingface.co/rhasspy/piper-voices/tree/main/de/de_DE>
+herunterladen, z. B. für *thorsten / medium*:
+
+- `de_DE-thorsten-medium.onnx`
+- `de_DE-thorsten-medium.onnx.json`
+
+und beide nach `data/piper/` legen (Pfad in `voice.piper_model`). Fehlt die Stimme, nimmt
+ASTRA automatisch die Windows-Stimme.
+
+## 4. Websuche ohne Google (optional)
+
+Am privatesten ist eine eigene [SearXNG](https://docs.searxng.org/)-Instanz, z. B. auf dem
+Raspberry Pi. In den SearXNG-Einstellungen das Format `json` erlauben und in `config.yaml`
+eintragen:
+
+```yaml
+search:
+  searxng_url: "http://pi.lan:8888"
+```
+
+Ohne SearXNG sucht ASTRA bei DuckDuckGo. Abschalten: `ollama.web_search: false`.
+
+## Was (noch) nicht lokal geht
+
+- **Recherche-Agent** („recherchiere …“): braucht derzeit Gemini und ist im lokalen Modus aus.
+- **Spracheingabe im HUD:** Chrome und Edge schicken die Aufnahme an Google. Bis ASTRA die
+  Erkennung im HUD selbst übernimmt, im lokalen Modus den Sprachmodus benutzen.
+
+## Prüfen, dass nichts hinausgeht
+
+Internet am Router oder in der Windows-Firewall für Python sperren (Ollama läuft lokal):
+Chat, Werkzeuge, Gedächtnis, Erinnerungen und der Sprachmodus funktionieren weiter. Nur die
+Websuche meldet dann, dass sie nichts erreicht.
