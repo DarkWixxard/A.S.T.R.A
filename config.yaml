@@ -164,6 +164,11 @@ nextcloud:
   timezone: "Europe/Berlin"
   refresh_minutes: 10
   reminder_minutes: 15       # Hinweis vor Terminbeginn (0 = aus)
+  # Schreiben (Termine, Aufgaben, Notizen, Deck, Dateien) – jede Änderung nur nach Bestätigung.
+  # Vorher bitte ein Backup der Nextcloud einrichten.
+  write: false
+  write_calendar: ""         # Ziel-Kalender, z. B. "ASTRA" oder "Privat" (nie das Google-Abo)
+  write_tasklist: ""         # Ziel-Aufgabenliste (leer = erste beschreibbare)
 
 # ------------------------------------------------------------
 #  E-Mail lesen (nur lesend, Gelesen-Status bleibt unverändert)
@@ -178,6 +183,14 @@ mail:
   folders: ["INBOX"]         # nur diese Ordner darf ASTRA lesen
   ca_file: ""                # eigene CA (PEM); Zertifikatsprüfung bleibt immer an
   allow_cloud: false         # true = Mails dürfen auch an Gemini gehen (nicht empfohlen)
+  # Entwürfe und Senden – jede Mail nur nach Bestätigung mit vollständiger Vorschau
+  address: ""                # Absender (leer = user)
+  drafts_folder: "Drafts"    # Entwurfsordner, z. B. "Entwürfe" je nach Anbieter
+  smtp_host: ""              # z. B. smtp.example.de
+  smtp_port: 465             # 465 = TLS; 587 mit smtp_starttls: true
+  smtp_starttls: false
+  allow_send: false          # erst nach der Testphase einschalten
+  send_allowlist: []         # optional nur an diese Adressen/Domains, z. B. ["@example.de"]
 
 # ------------------------------------------------------------
 #  Hintergrund-Agenten (Phase 3)

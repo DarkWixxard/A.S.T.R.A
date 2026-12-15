@@ -19,11 +19,14 @@ CAL_PROPS = "<d:displayname/><d:resourcetype/><c:supported-calendar-component-se
 def list_calendars(client: DavClient) -> list[dict[str, Any]]:
     out = []
     for r in client.propfind(f"/remote.php/dav/calendars/{client.user}/", CAL_PROPS):
-        if "calendar" not in (r.props.get("resourcetype") or []):
+        rtype = r.props.get("resourcetype") or []
+        # Abonnements (z. B. Google-Kalender per iCal-Link) sind lesbar, aber schreibgeschützt
+        if "calendar" not in rtype and "subscribed" not in rtype:
             continue
         comps = r.props.get("supported-calendar-component-set") or []
         out.append({"href": r.href, "name": r.props.get("displayname") or r.href.rstrip("/").rsplit("/", 1)[-1],
-                    "events": "VEVENT" in comps or not comps, "tasks": "VTODO" in comps})
+                    "events": "VEVENT" in comps or not comps, "tasks": "VTODO" in comps,
+                    "read_only": "subscribed" in rtype})
     return out
 
 
@@ -79,6 +82,7 @@ def expand_events(ics_list: list[str], start: datetime, end: datetime, tz: ZoneI
                 "wochentag": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][begin.weekday()],
                 "kalender": calendar,
                 "_start": begin.isoformat(),
+                "id": str(ev.get("UID", "")),
                 "_uid": str(ev.get("UID", "")),
             }
             if ev.get("LOCATION"):
@@ -100,6 +104,7 @@ def parse_tasks(ics_list: list[str], tz: ZoneInfo, calendar: str = "") -> list[d
                 "titel": str(todo.get("SUMMARY", "(ohne Titel)")),
                 "erledigt": status == "COMPLETED" or todo.get("COMPLETED") is not None,
                 "liste": calendar,
+                "id": str(todo.get("UID", "")),
                 "_uid": str(todo.get("UID", "")),
             }
             due = todo.get("DUE")

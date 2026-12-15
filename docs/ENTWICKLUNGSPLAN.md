@@ -418,6 +418,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Laufende Tasks mit Fortschritt sichtbar; Abbrechen aus dem Panel möglich.
 
 ### 3.7 Nextcloud schreiben, bearbeiten und löschen
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/nextcloud/write.py` mit allen 15 Werkzeugen, jedes mit `confirm=True` und Vorschau in der Rückfrage (`ToolRegistry.preview`: vorher/nachher, Überschneidungen). Änderungen/Löschungen nur mit `If-Match` (ETag), neue Einträge mit `If-None-Match: *`; Abonnements (Google) werden abgelehnt; keine Teilnehmer/Einladungen; Cache wird danach geleert. Einschalten mit `nextcloud.write: true`. Im Hintergrund gesperrt über die Policy (PR 21).
 - **Beschreibung:** ASTRA kann in Nextcloud Termine, Aufgaben, Notizen, Deck-Karten und Dateien
   anlegen, ändern und löschen – **immer nur nach Bestätigung**. Ersetzt die frühere Idee, über
   die Google-Kalender-API zu schreiben.
@@ -456,6 +457,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
   - Ein Hintergrund-Task kann nichts ohne Freigabe ändern oder löschen.
 
 ### 3.8 E-Mail: Entwürfe und Senden
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/mail_send.py`: `save_mail_draft` (IMAP APPEND in `mail.drafts_folder`) und `send_mail` (SMTP mit TLS, nur mit `mail.allow_send: true`), beide immer mit Bestätigung und vollständiger Vorschau, Antworten mit Re:/In-Reply-To, optional `mail.send_allowlist`. Im Hintergrund über die Policy gesperrt. Das echte Postfach bleibt bis nach der Testphase außen vor.
 - **Ziel:** ASTRA schreibt Antwortentwürfe (im Entwurfsordner des Testpostfachs); Senden nur nach
   Bestätigung mit vollständiger Vorschau (Empfänger, Betreff, Text).
 - **Technologien:** IMAP (`APPEND` in den Entwurfsordner), `smtplib`

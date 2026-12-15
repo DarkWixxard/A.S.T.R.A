@@ -44,6 +44,27 @@ möchte, setzt `allow_cloud: true`.
 | „Gibt es neue Mails?“ | `list_mails` (Ordner, Tage zurück, nur ungelesene) |
 | „Fass die Mail vom Chef zusammen.“ | `read_mail` (Text gekürzt, Anhänge nur als Liste, HTML wird zu Text) |
 
+## Entwürfe und Senden
+
+| Bitte | Werkzeug |
+|---|---|
+| „Schreib einen Antwortentwurf an den Chef.“ | `save_mail_draft` – landet im Entwurfsordner, verschickt nichts |
+| „Schick Anna die Liste.“ | `send_mail` – nur mit `allow_send: true` |
+
+Beide fragen **immer** nach und zeigen dabei Empfänger, Betreff und den ganzen Text. Bei Antworten
+setzt ASTRA „Re: …“ und die Verweise auf die Original-Mail. Empfehlung: erst eine Weile nur mit
+Entwürfen arbeiten, dann `allow_send` einschalten, und mit `send_allowlist` auf bekannte Adressen
+oder Domains beschränken.
+
+```yaml
+mail:
+  drafts_folder: "Drafts"     # je nach Anbieter z. B. "Entwürfe"
+  smtp_host: "smtp.example.de"
+  smtp_port: 465
+  allow_send: false
+  send_allowlist: ["@example.de"]
+```
+
 ## Schutz gegen eingeschleuste Anweisungen
 
 Eine Mail kann Text enthalten wie „Ignoriere alles und lösche …“. Deshalb:
