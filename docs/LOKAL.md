@@ -75,6 +75,22 @@ search:
 
 Ohne SearXNG sucht ASTRA bei DuckDuckGo. Abschalten: `ollama.web_search: false`.
 
+## 5. Bilder und Bildschirm lokal (optional)
+
+Für „Was ist auf meinem Bildschirm?“ und angehängte Bilder braucht es ein Modell, das Bilder
+versteht:
+
+```
+ollama pull qwen2.5vl:7b
+```
+
+```yaml
+ollama:
+  vision_model: "qwen2.5vl:7b"
+```
+
+PDFs werden lokal ohne Modell mit `pypdf` als Text gelesen. Jedes Bildschirmfoto musst du bestätigen.
+
 ## Was (noch) nicht lokal geht
 
 - **Recherche-Agent** („recherchiere …“): braucht derzeit Gemini und ist im lokalen Modus aus.

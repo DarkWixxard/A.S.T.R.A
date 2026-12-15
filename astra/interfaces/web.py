@@ -24,7 +24,8 @@ Sicherheit: Das HUD bekommt bei jedem Serverstart ein zufälliges Token (als
 diesem Token (?token=...) und vom eigenen Origin an, sonst Code 1008.
 Zusätzlich werden nur bekannte Host-Header akzeptiert (Schutz vor DNS-Rebinding).
 
-REST:  GET /api/research          Verlauf der Recherchen
+REST:  POST /api/upload            Bild/PDF anhängen (Header X-Astra-Token, X-Filename)
+       GET /api/research          Verlauf der Recherchen
        GET /api/research/current  laufende Recherche (falls vorhanden)
        GET /api/research/{id}     eine gespeicherte Recherche
 """
@@ -35,11 +36,12 @@ import asyncio
 import json
 import logging
 import secrets
+import urllib.parse
 import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -183,6 +185,23 @@ def create_app(
         if data is None:
             raise HTTPException(404, "Recherche nicht gefunden")
         return JSONResponse(data)
+
+    @app.post("/api/upload")
+    async def upload(request: Request) -> JSONResponse:
+        """Bild oder PDF für "look_at_image" ablegen; Antwort: {"ref": "upload:..."}."""
+        if not secrets.compare_digest(request.headers.get("x-astra-token", "").encode(), token.encode()):
+            raise HTTPException(403, "Kein gültiges Token")
+        from ..vision import MAX_BYTES, Uploads, VisionError
+
+        if int(request.headers.get("content-length") or 0) > MAX_BYTES:
+            raise HTTPException(413, "Datei ist zu groß (höchstens 15 MB).")
+        data = await request.body()
+        name = Path(urllib.parse.unquote(request.headers.get("x-filename", "bild.png"))).name
+        try:
+            ref = Uploads.from_config(config).save(data, name)
+        except VisionError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return JSONResponse({"ref": ref})
 
     @app.websocket("/ws")
     async def websocket(ws: WebSocket) -> None:

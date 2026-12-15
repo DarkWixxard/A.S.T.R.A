@@ -45,6 +45,16 @@ ollama:
   # Websuche: es gehen nur die Suchbegriffe hinaus (siehe search:)
   web_search: true
   timeout: 300
+  # Multimodales Modell für Bilder/Bildschirm im lokalen Modus, z. B. "qwen2.5vl:7b" oder "gemma3:12b"
+  vision_model: ""
+
+# ------------------------------------------------------------
+#  Sehen: Bildschirm, Bilder und PDFs
+# ------------------------------------------------------------
+vision:
+  engine: "auto"             # auto = wie provider; "gemini" oder "ollama" erzwingt eins (local_only => ollama)
+  model: ""                  # leer = gemini.model
+  upload_path: "data/uploads"
 
 search:
   # Eigene SearXNG-Instanz (z. B. auf dem Pi), sonst wird DuckDuckGo benutzt

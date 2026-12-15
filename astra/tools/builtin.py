@@ -322,6 +322,69 @@ def build_registry(
             text = text[:MAX_READ_CHARS] + f"\n\n[... gekürzt, Datei hat {len(text)} Zeichen]"
         return text
 
+    # ------------------------------------------------------------------ Sehen
+    from ..vision import UNTRUSTED_NOTE as _VISION_NOTE
+    from ..vision import Uploads, Vision, VisionError, capture_screen, mime_for
+
+    vision_box: dict[str, Vision] = {}
+    uploads = Uploads.from_config(config)
+
+    def _vision() -> Vision:
+        if "v" not in vision_box:
+            vision_box["v"] = Vision(config)
+        return vision_box["v"]
+
+    def _describe(data: bytes, mime: str, question: str) -> dict:
+        try:
+            return {"hinweis": _VISION_NOTE, "beschreibung": _vision().describe(data, mime, question)}
+        except VisionError as exc:
+            return {"fehler": str(exc)}
+
+    @registry.tool(
+        "look_at_screen",
+        "Macht ein Bildschirmfoto und beschreibt es bzw. beantwortet eine Frage dazu "
+        "(\"Was ist auf meinem Bildschirm?\", \"Was steht in der Fehlermeldung?\"). "
+        "Der Benutzer muss jedes Bildschirmfoto bestätigen.",
+        properties={
+            "question": {"type": "string", "description": "Was am Bildschirm interessiert"},
+            "monitor": {"type": "integer", "description": "1 = Hauptbildschirm (Standard), 2 = zweiter, 0 = alle"},
+        },
+        confirm=True,
+        status="Schaue auf den Bildschirm",
+    )
+    def look_at_screen(question: str = "", monitor: int = 1) -> dict:
+        try:
+            data, mime = capture_screen(monitor)
+        except VisionError as exc:
+            return {"fehler": str(exc)}
+        return _describe(data, mime, question)
+
+    @registry.tool(
+        "look_at_image",
+        "Beschreibt ein Bild oder PDF bzw. beantwortet eine Frage dazu. Für vom Benutzer "
+        "angehängte Bilder die Referenz 'upload:...' aus der Nachricht angeben, sonst einen Dateipfad "
+        "(png, jpg, webp, gif, bmp, pdf).",
+        properties={
+            "path": {"type": "string", "description": "'upload:...' oder Dateipfad"},
+            "question": {"type": "string", "description": "Was am Bild interessiert"},
+        },
+        required=["path"],
+        confirm=bool(tools_cfg.get("confirm_file_read", False)),
+        status="Schaue mir das Bild an",
+    )
+    def look_at_image(path: str, question: str = "") -> dict:
+        try:
+            file = uploads.resolve(path) if path.startswith("upload:") else _safe_path(path)
+            mime = mime_for(file.name)
+        except VisionError as exc:
+            return {"fehler": str(exc)}
+        if file.stat().st_size > 15 * 1024 * 1024:
+            return {"fehler": "Datei ist zu groß (höchstens 15 MB)."}
+        from ..vision import shrink
+
+        data, mime = shrink(file.read_bytes(), mime)
+        return _describe(data, mime, question)
+
     @registry.tool(
         "write_text_file",
         "Schreibt Text in eine Datei (legt sie an oder überschreibt sie). "
