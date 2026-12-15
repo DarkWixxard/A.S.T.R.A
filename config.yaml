@@ -22,6 +22,10 @@ assistant:
 # ------------------------------------------------------------
 provider: "gemini"
 
+# Schnellbefehle: "nächstes Lied", "Pause", "lauter", "Lautstärke 40" … führt ASTRA
+# direkt aus, ohne KI-Modell – klappt also auch, wenn das Gemini-Limit aufgebraucht ist.
+quick_commands: true
+
 # ------------------------------------------------------------
 #  Datenschutz: true = nichts Privates verlässt den Rechner.
 #  Verlangt provider: "ollama"; Sprachmodus nutzt dann Whisper und Piper/pyttsx3,

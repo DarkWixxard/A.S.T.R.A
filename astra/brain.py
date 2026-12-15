@@ -35,10 +35,21 @@ def provider_of(config: Config) -> str:
     return str(config.data.get("provider", "gemini")).strip().lower()
 
 
-def create_brain(config: Config, registry: ToolRegistry, memory: Memory, channel: str | None = None) -> Any:
+def create_brain(config: Config, registry: ToolRegistry, memory: Memory, channel: str | None = None,
+                 quick: bool = False) -> Any:
     """Erzeugt das Gehirn passend zu config.yaml -> provider.
 
-    channel ("web", "cli", "voice"): Verlauf wird gespeichert und nach einem Neustart fortgesetzt."""
+    channel ("web", "cli", "voice"): Verlauf wird gespeichert und nach einem Neustart fortgesetzt.
+    quick: einfache Befehle ("nächstes Lied", "Pause") ohne KI-Modell ausführen (astra/quick.py)."""
+    brain = _create(config, registry, memory, channel)
+    if quick:
+        from .quick import QuickBrain
+
+        return QuickBrain(brain, registry, config)
+    return brain
+
+
+def _create(config: Config, registry: ToolRegistry, memory: Memory, channel: str | None) -> Any:
     provider = provider_of(config)
     if provider == "gemini":
         return GeminiBrain(config, registry, memory, channel=channel)

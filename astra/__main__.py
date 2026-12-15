@@ -125,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         def brain_factory() -> AstraBrain:
             registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler,
                                       tasks=tasks)
-            return create_brain(config, registry, memory, channel="web")
+            return create_brain(config, registry, memory, channel="web", quick=True)
 
         if args.tray:
             from .desktop import run_desktop
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         scheduler.start()
         tasks.start()
         registry = build_registry(config, memory, notify=notifier, scheduler=scheduler, tasks=tasks)
-        brain = create_brain(config, registry, memory, channel="voice")
+        brain = create_brain(config, registry, memory, channel="voice", quick=True)
         run_voice_chat(brain, config, speaker)
         return 0
 
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     scheduler.start()
     tasks.start()
     registry = build_registry(config, memory, notify=notifier, scheduler=scheduler, tasks=tasks)
-    brain = create_brain(config, registry, memory, channel="cli")
+    brain = create_brain(config, registry, memory, channel="cli", quick=True)
     run_text_chat(brain, config)
     return 0
 
