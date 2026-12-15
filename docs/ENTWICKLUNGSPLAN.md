@@ -260,6 +260,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Unter 500 Fakten wird der passende gefunden; keine doppelten Einträge.
 
 ### 2.7 Vision
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/vision.py` mit den Werkzeugen `look_at_screen` (Bildschirmfoto über `mss`, **immer** mit Bestätigung, Bildschirm wählbar) und `look_at_image` (Bilder und PDFs aus `tools.file_root` oder vom HUD angehängt). Ein Vision-Helfer beschreibt das Bild und gibt dem Gehirn nur Text zurück (hält den Verlauf klein): mit Gemini direkt, lokal über `ollama.vision_model` (z. B. qwen2.5vl), PDFs lokal mit `pypdf` als Text; `privacy.local_only` erzwingt lokal. Im HUD: Büroklammer, Einfügen (Strg+V) oder Hineinziehen; Upload über `POST /api/upload` mit Token.
 - **Ziel:** „Was ist auf meinem Bildschirm?“, Bilder und PDFs verstehen.
 - **Dateien:** `astra/tools/builtin.py`, Gehirn-Klassen, HUD (Bild-Upload)
 - **Technologien:** `mss` (Screenshot), multimodale Eingaben

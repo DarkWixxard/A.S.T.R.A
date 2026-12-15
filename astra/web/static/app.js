@@ -235,8 +235,58 @@ function handle(msg) {
   }
 }
 
+/* ------------------------------------------------------------ Anhänge */
+// Bilder/PDFs werden hochgeladen; die Nachricht verweist mit „upload:…“ darauf,
+// ASTRA schaut sie sich dann mit dem Werkzeug look_at_image an.
+const Attach = {
+  items: [],   // { name, ref | null }
+  render() {
+    const box = $("attach-chips");
+    box.innerHTML = "";
+    this.items.forEach((it, i) => {
+      const chip = document.createElement("span");
+      chip.className = "chip" + (it.ref ? "" : " wait");
+      chip.textContent = (it.ref ? "🖼 " : "… ") + it.name;
+      chip.title = "Klicken zum Entfernen";
+      chip.onclick = () => { this.items.splice(i, 1); this.render(); };
+      box.appendChild(chip);
+    });
+  },
+  async add(file) {
+    if (!/^(image\/|application\/pdf)/.test(file.type)) { toast("Nur Bilder und PDFs können angehängt werden."); return; }
+    if (file.size > 15 * 1024 * 1024) { toast("Datei ist zu groß (höchstens 15 MB)."); return; }
+    const item = { name: file.name || "bild.png", ref: null };
+    this.items.push(item); this.render();
+    const post = () => fetch("/api/upload", { method: "POST", body: file,
+      headers: { "X-Astra-Token": wsToken, "X-Filename": encodeURIComponent(item.name) } });
+    try {
+      let res = await post();
+      if (res.status === 403) { await refreshToken(); res = await post(); }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || res.statusText);
+      item.ref = data.ref;
+    } catch (err) {
+      this.items = this.items.filter((x) => x !== item);
+      toast("Anhängen fehlgeschlagen: " + err.message);
+    }
+    this.render();
+  },
+  pending() { return this.items.some((it) => !it.ref); },
+  take() {
+    const done = this.items.filter((it) => it.ref);
+    this.items = []; this.render();
+    return done;
+  },
+};
+
 function send(text) {
   text = text.trim();
+  if (Attach.pending()) { toast("Anhang wird noch hochgeladen …", 2500); return; }
+  const files = Attach.items.length && state.ws?.readyState === 1 ? Attach.take() : [];
+  if (files.length) {
+    text = (text || "Was siehst du darauf?") + "\n" +
+      files.map((f) => `[Angehängt: ${f.ref} (${f.name})]`).join("\n");
+  }
   if (!text || !state.ws || state.ws.readyState !== 1) return;
   speechSynthesis.cancel();
   state.speakBuffer = "";
@@ -917,6 +967,18 @@ async function init() {
     send(input.value); input.value = "";
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { send(input.value); input.value = ""; } });
+  $("btn-attach").onclick = () => $("file-attach").click();
+  $("file-attach").onchange = (e) => { [...e.target.files].forEach((f) => Attach.add(f)); e.target.value = ""; };
+  input.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) { e.preventDefault(); files.forEach((f) => Attach.add(f)); }
+  });
+  document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+  document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault(); document.body.classList.remove("dragging");
+    [...(e.dataTransfer?.files || [])].forEach((f) => Attach.add(f));
+  });
   const micClick = () => (!recognition && state.localOnly)
     ? toast("Spracheingabe im HUD ist im Nur-lokal-Modus aus.")
     : startListening();

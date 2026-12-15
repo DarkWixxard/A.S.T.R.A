@@ -42,7 +42,9 @@ DEFAULTS: dict[str, Any] = {
         "think": False,
         "web_search": True,
         "timeout": 300,
+        "vision_model": "",
     },
+    "vision": {"engine": "auto", "model": "", "upload_path": "data/uploads"},
     "search": {"searxng_url": ""},
     "privacy": {"local_only": False},
     "voice": {

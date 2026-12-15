@@ -354,3 +354,15 @@ body.clear .rcard.dock { display: none; }
   .voicebar { padding: 0 16px 8px; }
   .meter { width: 70px; }
 }
+
+/* Anhänge (Bilder/PDFs) */
+.attach { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: transparent;
+  cursor: pointer; display: grid; place-items: center; }
+.attach svg { width: 20px; fill: var(--primary); }
+.attach:hover { border-color: var(--primary); box-shadow: 0 0 14px var(--glow); }
+.chips { display: flex; gap: 6px; }
+.chips:empty { display: none; }
+.chip { font-size: 12px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--primary);
+  color: var(--primary); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.chip.wait { opacity: .6; }
+body.dragging .inputbar input { border-color: var(--primary); }
