@@ -366,3 +366,22 @@ body.clear .rcard.dock { display: none; }
   color: var(--primary); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .chip.wait { opacity: .6; }
 body.dragging .inputbar input { border-color: var(--primary); }
+
+/* Aufgaben-Panel */
+.tb .badge { margin-left: 6px; padding: 0 5px; border-radius: 8px; background: var(--primary); color: var(--bg); font-size: 9px; }
+.tb .badge[hidden] { display: none; }
+.activity-pop { width: 420px; max-height: 72vh; }
+.activity-pop h3:not(:first-child) { margin-top: 14px; }
+.act-item { border-bottom: 1px dashed var(--line); padding: 8px 2px; font-size: 14px; }
+.act-item .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.act-item .goal { color: var(--text); }
+.act-item small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; white-space: pre-line;
+  overflow: hidden; text-overflow: ellipsis; max-height: 3.6em; }
+.act-item .st { font-family: var(--font-title); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--primary); }
+.act-item .st.failed, .act-item .st.cancelled { color: var(--muted); }
+.act-bar { height: 3px; background: var(--line); margin-top: 6px; border-radius: 2px; overflow: hidden; }
+.act-bar i { display: block; height: 100%; background: var(--primary); box-shadow: 0 0 8px var(--glow); transition: width .4s; }
+.act-cancel { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 3px; cursor: pointer;
+  font-size: 11px; padding: 1px 6px; }
+.act-cancel:hover { border-color: var(--primary); color: var(--primary); }
+.act-empty { color: var(--muted); font-size: 13px; padding: 4px 2px; }
