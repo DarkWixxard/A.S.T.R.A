@@ -197,6 +197,20 @@ function handle(msg) {
     case "confirm_request":
       askConfirm(msg);
       break;
+    case "notify_backlog": {
+      // Benachrichtigungen, die ankamen, während das HUD geschlossen war
+      const items = msg.items || [];
+      for (const it of items) {
+        const when = (it.created || "").replace("T", " ").slice(0, 16);
+        addMsg("system", `⏰ ${it.text}${when ? ` (${when})` : ""}`);
+      }
+      if (items.length === 1) { toast(items[0].text); speak(items[0].text); }
+      else if (items.length > 1) {
+        const t = `Du hast ${items.length} verpasste Benachrichtigungen.`;
+        toast(t); speak(t);
+      }
+      break;
+    }
     case "notify":
       addMsg("system", "⏰ " + msg.text);
       toast(msg.text);

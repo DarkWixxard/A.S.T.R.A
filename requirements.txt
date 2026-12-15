@@ -7,4 +7,5 @@ rich>=13.0
 fastapi>=0.110
 uvicorn[standard]>=0.29
 psutil>=5.9
+plyer>=2.1            # Desktop-Benachrichtigungen (Erinnerungen, wenn das HUD zu ist)
 trafilatura>=1.12      # Webseiten als bereinigten Text lesen (fetch_url)

@@ -190,6 +190,75 @@ class Storage:
             return int(db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
 
 
+    # ------------------------------------------------------------- Erinnerungen
+    def add_reminder(self, message: str, due: datetime, recurrence: str = "") -> dict:
+        created = _now()
+        due_s = due.isoformat(timespec="seconds")
+        with self.connect() as db:
+            cur = db.execute(
+                "INSERT INTO reminders(message, due, recurrence, status, created) VALUES (?, ?, ?, 'offen', ?)",
+                (message, due_s, recurrence, created),
+            )
+            return {"id": cur.lastrowid, "message": message, "due": due_s, "recurrence": recurrence,
+                    "status": "offen", "created": created}
+
+    def reminders(self, status: str | None = "offen") -> list[dict]:
+        with self.connect() as db:
+            if status is None:
+                rows = db.execute("SELECT * FROM reminders ORDER BY due").fetchall()
+            else:
+                rows = db.execute("SELECT * FROM reminders WHERE status = ? ORDER BY due", (status,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def due_reminders(self, now: datetime) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM reminders WHERE status = 'offen' AND due <= ? ORDER BY due",
+                              (now.isoformat(timespec="seconds"),)).fetchall()
+        return [dict(r) for r in rows]
+
+    def claim_reminder(self, reminder_id: int, due: str, next_due: datetime | None) -> bool:
+        """Markiert eine fällige Erinnerung als ausgelöst – nur einmal, auch bei mehreren Prozessen/Threads.
+        Mit next_due wird sie auf den nächsten Termin verschoben statt erledigt."""
+        with self.connect() as db:
+            if next_due is None:
+                cur = db.execute("UPDATE reminders SET status = 'erledigt' WHERE id = ? AND due = ? AND status = 'offen'",
+                                 (reminder_id, due))
+            else:
+                cur = db.execute("UPDATE reminders SET due = ? WHERE id = ? AND due = ? AND status = 'offen'",
+                                 (next_due.isoformat(timespec="seconds"), reminder_id, due))
+            return cur.rowcount > 0
+
+    def cancel_reminder(self, reminder_id: int) -> bool:
+        with self.connect() as db:
+            cur = db.execute("UPDATE reminders SET status = 'abgebrochen' WHERE id = ? AND status = 'offen'",
+                             (reminder_id,))
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------- Benachrichtigungen
+    def add_notification(self, text: str, source: str = "") -> int:
+        with self.connect() as db:
+            cur = db.execute("INSERT INTO notifications(text, source, created) VALUES (?, ?, ?)",
+                             (text, source, _now()))
+            return int(cur.lastrowid)
+
+    def undelivered_notifications(self) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM notifications WHERE delivered IS NULL ORDER BY id").fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_delivered(self, notification_ids: list[int]) -> None:
+        if not notification_ids:
+            return
+        with self.connect() as db:
+            db.executemany("UPDATE notifications SET delivered = ? WHERE id = ? AND delivered IS NULL",
+                           [(_now(), i) for i in notification_ids])
+
+    def recent_notifications(self, limit: int = 20) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM notifications ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+
 def open_storage(config: Any) -> Storage:
     """Öffnet die Datenbank laut config.yaml (storage.path, Standard data/astra.db)."""
     return Storage(config.resolve_path(config.section("storage").get("path", "data/astra.db")))

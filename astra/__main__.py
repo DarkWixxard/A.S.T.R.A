@@ -11,6 +11,8 @@ from .config import load_config
 from .log import setup_logging
 from .storage import open_storage
 from .memory import Memory
+from .notify import Notifier, console_channel
+from .scheduler import Scheduler
 from .tools import build_registry
 
 
@@ -47,7 +49,8 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(config)
     provider = provider_of(config)
     check_credentials(provider)
-    memory = Memory(config.resolve_path(config.memory.get("path", "data/memory.json")), open_storage(config))
+    storage = open_storage(config)
+    memory = Memory(config.resolve_path(config.memory.get("path", "data/memory.json")), storage)
 
     if args.models:
         from .brain_gemini import list_models
@@ -58,19 +61,26 @@ def main(argv: list[str] | None = None) -> int:
         print("\n  Tipp: 'gemini-flash-latest' zeigt immer auf das aktuelle Flash-Modell.\n")
         return 0
 
+    # Ein Benachrichtigungs-Ausgang und ein Scheduler für den ganzen Prozess
+    notifier = Notifier(storage, config, app_name=config.assistant.get("name", "ASTRA"))
+    scheduler = Scheduler(storage, notifier,
+                          heartbeat_minutes=config.section("scheduler").get("heartbeat_minutes", 5))
+
     if args.web:
         from .interfaces.web import Hub, run_web
         from .research import ResearchManager
 
         hub = Hub()
+        notifier.add_channel(hub.deliver)
+        scheduler.start()
         # Ein gemeinsamer Recherche-Agent für alle offenen HUD-Fenster
         research = ResearchManager(config, emit=hub.broadcast) if provider == "gemini" else None
 
         def brain_factory() -> AstraBrain:
-            registry = build_registry(config, memory, notify=hub.notify, research=research)
+            registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler)
             return create_brain(config, registry, memory, channel="web")
 
-        run_web(config, brain_factory, hub, research)
+        run_web(config, brain_factory, hub, research, notifier)
         return 0
 
     if args.voice:
@@ -79,17 +89,21 @@ def main(argv: list[str] | None = None) -> int:
 
         speaker = Speaker(config)
 
-        def notify(text: str) -> None:
-            print(f"\n[ASTRA] {text}")
-            speaker.say(text)
-
-        brain = create_brain(config, build_registry(config, memory, notify=notify), memory, channel="voice")
+        notifier.add_channel(console_channel(speaker.say))
+        notifier.deliver_pending(lambda items: all(console_channel(speaker.say)(i["text"], "") for i in items))
+        scheduler.start()
+        registry = build_registry(config, memory, notify=notifier, scheduler=scheduler)
+        brain = create_brain(config, registry, memory, channel="voice")
         run_voice_chat(brain, config, speaker)
         return 0
 
     from .interfaces.cli import run_text_chat
 
-    brain = create_brain(config, build_registry(config, memory), memory, channel="cli")
+    notifier.add_channel(console_channel())
+    notifier.deliver_pending(lambda items: all(console_channel()(i["text"], "") for i in items))
+    scheduler.start()
+    registry = build_registry(config, memory, notify=notifier, scheduler=scheduler)
+    brain = create_brain(config, registry, memory, channel="cli")
     run_text_chat(brain, config)
     return 0
 

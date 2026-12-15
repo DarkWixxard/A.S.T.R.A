@@ -118,6 +118,22 @@ storage:
   path: "data/astra.db"
 
 # ------------------------------------------------------------
+#  Erinnerungen und Benachrichtigungen
+# ------------------------------------------------------------
+scheduler:
+  # Wie oft der Heartbeat läuft (Minuten). Später prüft er hier z. B. Termine und Mails.
+  heartbeat_minutes: 5
+
+notifications:
+  # Desktop-Benachrichtigung (Windows/macOS/Linux), wenn gerade kein HUD offen ist
+  desktop: true
+  # true = auch dann, wenn das HUD offen ist
+  desktop_always: false
+  # Optional aufs Handy über einen eigenen ntfy-Server, z. B. "https://ntfy.mein-pi.lan/astra".
+  # Leer = aus. Ein Zugangstoken gehört in die .env:  NTFY_TOKEN=...
+  ntfy_url: ""
+
+# ------------------------------------------------------------
 #  Gesprächsverlauf: lange Gespräche werden automatisch zusammengefasst
 # ------------------------------------------------------------
 context:
