@@ -13,6 +13,15 @@ from typing import Any, Callable
 
 log = logging.getLogger("astra.tools")
 
+# Werkzeuge, die etwas verändern oder Daten nach außen geben. Sind nicht vertrauenswürdige
+# Inhalte (z. B. E-Mails) im Gespräch, fragen sie immer nach – auch wenn sie sonst ohne
+# Rückfrage laufen. Schutz gegen eingeschleuste Anweisungen ("Prompt Injection").
+SENSITIVE_WHEN_TAINTED = frozenset({
+    "run_shell_command", "write_text_file", "open_url", "open_application", "fetch_url",
+    "web_search", "remember", "forget", "remind_at", "cancel_reminder", "set_timer",
+    "start_research",
+})
+
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
     "integer": (int,),
@@ -34,6 +43,10 @@ class Tool:
     confirm: bool = False
     # Kurzer Text, der während der Ausführung angezeigt wird
     status: str = ""
+    # True = liefert nicht vertrauenswürdige Inhalte (E-Mails); danach gilt das Gespräch als "belastet"
+    taints: bool = False
+    # True = verändert etwas; im belasteten Gespräch nur mit Bestätigung
+    sensitive: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -59,6 +72,8 @@ class Tool:
 class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, Tool] = {}
+        # Wurden im Gespräch nicht vertrauenswürdige Inhalte gelesen? (siehe SENSITIVE_WHEN_TAINTED)
+        self.tainted = False
 
     # ------------------------------------------------------------ Registrierung
     def tool(
@@ -69,6 +84,8 @@ class ToolRegistry:
         required: list[str] | None = None,
         confirm: bool = False,
         status: str = "",
+        taints: bool = False,
+        sensitive: bool = False,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
             self._tools[name] = Tool(
@@ -79,6 +96,8 @@ class ToolRegistry:
                 func=func,
                 confirm=confirm,
                 status=status,
+                taints=taints,
+                sensitive=sensitive,
             )
             return func
 
@@ -86,6 +105,20 @@ class ToolRegistry:
 
     def get(self, name: str) -> Tool | None:
         return self._tools.get(name)
+
+    def needs_confirm(self, name: str) -> bool:
+        """Bestätigung nötig? Immer bei confirm=True, im belasteten Gespräch auch bei
+        verändernden Werkzeugen."""
+        tool = self._tools.get(name)
+        if tool is None:
+            return False
+        if tool.confirm:
+            return True
+        return self.tainted and (tool.sensitive or name in SENSITIVE_WHEN_TAINTED)
+
+    def clear_taint(self) -> None:
+        """Neues Gespräch: keine fremden Inhalte mehr im Kontext."""
+        self.tainted = False
 
     def names(self) -> list[str]:
         return sorted(self._tools)
@@ -155,6 +188,8 @@ class ToolRegistry:
         except Exception as exc:  # Fehler gehen als Ergebnis zurück an Claude
             log.exception("Werkzeug %s fehlgeschlagen", name)
             return f"Fehler bei {name}: {exc}", True
+        if tool.taints:
+            self.tainted = True
         if isinstance(result, str):
             return result, False
         return json.dumps(result, ensure_ascii=False, indent=2, default=str), False

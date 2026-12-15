@@ -479,6 +479,11 @@ def build_registry(
 
     register_desk_sensor(registry, config)
 
+    # ------------------------------------------------------------- E-Mail (lesen)
+    from ..integrations.mail_imap import register_mail_tools
+
+    register_mail_tools(registry, config)
+
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":
         if research is None:

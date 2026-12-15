@@ -207,6 +207,7 @@ class LocalBrain:
     def reset(self) -> None:
         with self._lock:
             self.messages = []
+            self.registry.clear_taint()
             self.summary = ""
             self.session_id = None
             self.system_prompt = build_system_prompt(self.config, self.memory)
@@ -346,7 +347,7 @@ class LocalBrain:
             name = call["function"]["name"]
             data = self.registry.coerce(name, dict(call["function"].get("arguments") or {}))
             tool = self.registry.get(name)
-            needs_confirm = bool(tool and tool.confirm)
+            needs_confirm = self.registry.needs_confirm(name)
             confirmed: bool | None = None
             error = self.registry.validate(name, data)
             if self.cancelled:

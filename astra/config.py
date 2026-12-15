@@ -77,6 +77,14 @@ DEFAULTS: dict[str, Any] = {
     "logging": {"path": "data/logs", "level": "INFO", "audit": True},
     "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett", "extra_hosts": [],
             "schlaf_nach_sekunden": 120},
+    "mail": {
+        "imap_host": "",
+        "imap_port": 993,
+        "user": "",
+        "folders": ["INBOX"],
+        "ca_file": "",
+        "allow_cloud": False,
+    },
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {
         "model": "",

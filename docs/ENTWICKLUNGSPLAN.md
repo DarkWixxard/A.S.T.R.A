@@ -327,6 +327,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
   Inhalte bei Fragen aber an die Gemini-API – mit dem lokalen Modus (2.5) fällt das weg.
 
 ### 2.10 E-Mail lesen – zuerst nur ein Testpostfach
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/mail_imap.py` mit `list_mails` und `read_mail` (EXAMINE + `BODY.PEEK`, nur freigegebene Ordner, HTML zu Text, Anhänge als Liste). Standardmäßig nur mit lokalem Modell (`mail.allow_cloud` zum Freischalten). Erste Schutzregel: Nach dem Lesen einer Mail fragen alle verändernden Werkzeuge nach (`ToolRegistry.tainted`, bis zum nächsten neuen Gespräch). Anleitung in `docs/EMAIL.md`. **Offen:** Zusammenfassung neuer Mails über den Heartbeat.
 - **Beschreibung:** ASTRA liest E-Mails, aber zunächst **nur aus einem eigenen Testpostfach**.
   Grund: IMAP-Zugangsdaten öffnen technisch immer das **ganze** Postfach; eine Beschränkung auf
   einen Ordner gälte nur in ASTRAs Code. Ein eigenes Postfach beschränkt den Zugriff dagegen
