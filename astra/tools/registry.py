@@ -11,7 +11,13 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from ..policy import CONFIRM, OUTBOUND_TOOLS, WRITE_TOOLS, decide
+
 log = logging.getLogger("astra.tools")
+
+# Werkzeuge, die etwas verändern oder Daten nach außen geben (Risikostufen: astra/policy.py).
+# Sind nicht vertrauenswürdige Inhalte (z. B. E-Mails) im Gespräch, fragen sie immer nach.
+SENSITIVE_WHEN_TAINTED = OUTBOUND_TOOLS | WRITE_TOOLS
 
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
@@ -34,6 +40,10 @@ class Tool:
     confirm: bool = False
     # Kurzer Text, der während der Ausführung angezeigt wird
     status: str = ""
+    # True = liefert nicht vertrauenswürdige Inhalte (E-Mails); danach gilt das Gespräch als "belastet"
+    taints: bool = False
+    # True = verändert etwas; im belasteten Gespräch nur mit Bestätigung
+    sensitive: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -59,6 +69,8 @@ class Tool:
 class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, Tool] = {}
+        # Wurden im Gespräch nicht vertrauenswürdige Inhalte gelesen? (siehe SENSITIVE_WHEN_TAINTED)
+        self.tainted = False
 
     # ------------------------------------------------------------ Registrierung
     def tool(
@@ -69,6 +81,9 @@ class ToolRegistry:
         required: list[str] | None = None,
         confirm: bool = False,
         status: str = "",
+        taints: bool = False,
+        sensitive: bool = False,
+        preview: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
             self._tools[name] = Tool(
@@ -79,6 +94,9 @@ class ToolRegistry:
                 func=func,
                 confirm=confirm,
                 status=status,
+                taints=taints,
+                sensitive=sensitive,
+                extra={"preview": preview} if preview else {},
             )
             return func
 
@@ -86,6 +104,30 @@ class ToolRegistry:
 
     def get(self, name: str) -> Tool | None:
         return self._tools.get(name)
+
+    def needs_confirm(self, name: str) -> bool:
+        """Bestätigung nötig? Immer bei confirm=True, im belasteten Gespräch auch bei
+        verändernden Werkzeugen."""
+        tool = self._tools.get(name)
+        if tool is None:
+            return False
+        return decide(name, tool, tainted=self.tainted) == CONFIRM
+
+    def preview(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Eingabe für die Rückfrage, ergänzt um eine Vorschau (z. B. vorher/nachher)."""
+        tool = self._tools.get(name)
+        func = tool.extra.get("preview") if tool else None
+        if func is None:
+            return data
+        try:
+            return {**data, **func(dict(data))}
+        except Exception as exc:  # noqa: BLE001 - die Vorschau darf die Rückfrage nie verhindern
+            log.info("Vorschau für %s nicht möglich: %s", name, exc)
+            return {**data, "vorschau": f"(Vorschau nicht möglich: {exc})"}
+
+    def clear_taint(self) -> None:
+        """Neues Gespräch: keine fremden Inhalte mehr im Kontext."""
+        self.tainted = False
 
     def names(self) -> list[str]:
         return sorted(self._tools)
@@ -155,6 +197,8 @@ class ToolRegistry:
         except Exception as exc:  # Fehler gehen als Ergebnis zurück an Claude
             log.exception("Werkzeug %s fehlgeschlagen", name)
             return f"Fehler bei {name}: {exc}", True
+        if tool.taints:
+            self.tainted = True
         if isinstance(result, str):
             return result, False
         return json.dumps(result, ensure_ascii=False, indent=2, default=str), False

@@ -45,6 +45,16 @@ ollama:
   # Websuche: es gehen nur die Suchbegriffe hinaus (siehe search:)
   web_search: true
   timeout: 300
+  # Multimodales Modell für Bilder/Bildschirm im lokalen Modus, z. B. "qwen2.5vl:7b" oder "gemma3:12b"
+  vision_model: ""
+
+# ------------------------------------------------------------
+#  Sehen: Bildschirm, Bilder und PDFs
+# ------------------------------------------------------------
+vision:
+  engine: "auto"             # auto = wie provider; "gemini" oder "ollama" erzwingt eins (local_only => ollama)
+  model: ""                  # leer = gemini.model
+  upload_path: "data/uploads"
 
 search:
   # Eigene SearXNG-Instanz (z. B. auf dem Pi), sonst wird DuckDuckGo benutzt
@@ -99,6 +109,10 @@ voice:
   # Wie viele Sekunden Stille, bis dein Satz als fertig gilt (HUD + Sprachmodus).
   # Schickt ASTRA zu früh ab? Höher stellen (z. B. 2). Wartet es zu lange? Niedriger (z. B. 1).
   pause_seconds: 1.5
+  # Spracheingabe im HUD: "browser" (Chrome/Edge, Aufnahme geht an Google) oder
+  # "server" (Whisper auf diesem Rechner, privat; pip install faster-whisper).
+  # Im Nur-lokal-Modus immer "server".
+  web_stt: "browser"
   # --- Stimme im Web-HUD (Browser-Stimmen) ---
   # Teil des Namens, z. B. "Katja", "Conrad", "Seraphina", "Florian". Leer = automatisch.
   # Einfacher: im HUD links unter "Optionen -> Stimme" auswählen (wird im Browser gemerkt).
@@ -136,6 +150,87 @@ tools:
   default_location: "Erlangen"
 
 # ------------------------------------------------------------
+#  Nextcloud (nur lesen: Kalender, Aufgaben, Notizen, Deck, Dateien)
+#  Leer lassen = aus. Eigener Benutzer "astra" mit App-Passwort empfohlen;
+#  das App-Passwort gehört NUR in die .env:  NEXTCLOUD_APP_PASSWORD=...
+#  Details: docs/NEXTCLOUD.md
+# ------------------------------------------------------------
+nextcloud:
+  url: ""                    # z. B. https://cloud.example.de (nur HTTPS)
+  user: "astra"
+  ca_file: ""                # eigene CA im Heimnetz (PEM); die Zertifikatsprüfung bleibt immer an
+  calendars: []              # leer = alle freigegebenen Kalender, sonst Namen
+  folders: []                # Dateizugriff nur in diesen Ordnern, z. B. ["/ASTRA", "/Dokumente"]
+  timezone: "Europe/Berlin"
+  refresh_minutes: 10
+  reminder_minutes: 15       # Hinweis vor Terminbeginn (0 = aus)
+  # Schreiben (Termine, Aufgaben, Notizen, Deck, Dateien) – jede Änderung nur nach Bestätigung.
+  # Vorher bitte ein Backup der Nextcloud einrichten.
+  write: false
+  write_calendar: ""         # Ziel-Kalender, z. B. "ASTRA" oder "Privat" (nie das Google-Abo)
+  write_tasklist: ""         # Ziel-Aufgabenliste (leer = erste beschreibbare)
+
+# ------------------------------------------------------------
+#  E-Mail lesen (nur lesend, Gelesen-Status bleibt unverändert)
+#  Bitte ein EIGENES Postfach für ASTRA benutzen und im echten Postfach nur
+#  ausgewählte Mails dorthin weiterleiten. Passwort nur in der .env: MAIL_PASSWORD=...
+#  Standardmäßig nur mit lokalem Modell (provider: ollama). Details: docs/EMAIL.md
+# ------------------------------------------------------------
+mail:
+  imap_host: ""              # z. B. imap.example.de (IMAPS, Port 993)
+  imap_port: 993
+  user: ""                   # z. B. astra@example.de
+  folders: ["INBOX"]         # nur diese Ordner darf ASTRA lesen
+  ca_file: ""                # eigene CA (PEM); Zertifikatsprüfung bleibt immer an
+  allow_cloud: false         # true = Mails dürfen auch an Gemini gehen (nicht empfohlen)
+  # Entwürfe und Senden – jede Mail nur nach Bestätigung mit vollständiger Vorschau
+  address: ""                # Absender (leer = user)
+  drafts_folder: "Drafts"    # Entwurfsordner, z. B. "Entwürfe" je nach Anbieter
+  smtp_host: ""              # z. B. smtp.example.de
+  smtp_port: 465             # 465 = TLS; 587 mit smtp_starttls: true
+  smtp_starttls: false
+  allow_send: false          # erst nach der Testphase einschalten
+  send_allowlist: []         # optional nur an diese Adressen/Domains, z. B. ["@example.de"]
+
+# ------------------------------------------------------------
+#  Spotify / Musik (Phase 4.2) – Details: docs/SPOTIFY.md
+#  Ohne client_id: nur Medientasten (Play/Pause, Weiter, Zurück, Lauter/Leiser).
+#  Mit client_id + einmal  python -m astra --spotify-login : Suchen & Abspielen,
+#  Lautstärke in %, "Was läuft gerade?" (Steuerung braucht Spotify Premium).
+# ------------------------------------------------------------
+spotify:
+  enabled: true
+  client_id: ""              # aus developer.spotify.com/dashboard (oder .env: SPOTIFY_CLIENT_ID)
+  redirect_port: 8888        # Redirect-URI in der Spotify-App: http://127.0.0.1:8888/callback
+  token_path: "data/spotify_token.json"
+
+# ------------------------------------------------------------
+#  Desktop-App mit Tray-Icon (Phase 4.8) – Details: docs/DESKTOP.md
+#  Start: python -m astra --tray   (oder Doppelklick auf ASTRA.pyw)
+# ------------------------------------------------------------
+desktop:
+  app_window: true           # HUD als eigenes App-Fenster (Edge/Chrome --app), sonst Standardbrowser
+  open_on_start: true        # beim Start gleich das HUD öffnen
+  notifications: true        # Erinnerungen & Meldungen als Windows-Benachrichtigung
+
+# ------------------------------------------------------------
+#  Hintergrund-Agenten (Phase 3)
+#  "Recherchiere gründlich …" startet den Recherche-Agenten im Hintergrund:
+#  Plan -> Suche -> Seiten lesen -> Bericht -> Prüfen -> data/reports/*.md
+#  Läuft mit Gemini oder rein lokal (provider: ollama). Hintergrund-Aufgaben
+#  dürfen nie etwas schreiben oder ausführen (siehe astra/policy.py).
+# ------------------------------------------------------------
+agents:
+  research:
+    max_queries: 4           # Suchanfragen
+    max_pages: 8             # höchstens so viele Seiten lesen
+    min_sources: 5           # weniger brauchbare Quellen -> Hinweis im Ergebnis
+    max_minutes: 20          # Zeitbudget fürs Lesen
+    page_chars: 6000         # so viel Text pro Seite geht ans Modell
+    model: ""                # leer = gemini.model bzw. ollama.model
+    path: "data/reports"
+
+# ------------------------------------------------------------
 #  Schreibtischsensor (ESP32 + BME280, siehe firmware/schreibtisch_sensor)
 #  Das Token gehört in die .env:  ESP32_TOKEN=...
 # ------------------------------------------------------------
@@ -155,6 +250,15 @@ memory:
   # Alte Gedächtnis-Datei: wird beim ersten Start automatisch in die Datenbank
   # übernommen und danach in memory.json.migriert umbenannt.
   path: "data/memory.json"
+  # Bedeutungs-Suche über Ollama-Embeddings ("auto" = wenn Ollama läuft, sonst Wortvergleich;
+  # "aus" = immer Wortvergleich). Modell einmal laden:  ollama pull bge-m3
+  embeddings: "auto"
+  embed_model: "bge-m3"
+  # Bis zu so vielen Fakten stehen alle im Prompt, darüber nur die passendsten
+  prompt_all_below: 40
+  prompt_top_k: 12
+  # Am Ende eines Gesprächs neue Fakten automatisch übernehmen (eine zusätzliche Anfrage)
+  auto_extract: true
 
 storage:
   # Datenbank für Gedächtnis und Gesprächsverlauf (SQLite, eine Datei)

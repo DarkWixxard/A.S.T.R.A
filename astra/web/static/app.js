@@ -19,6 +19,7 @@ const state = {
   wakePattern: "",
   busy: 0,
   localOnly: false,
+  webStt: "browser",
   current: null,        // aktuelle Antwort-Blase
   speakBuffer: "",
   voice: null,
@@ -182,6 +183,9 @@ function handle(msg) {
       if (msg.text === "bereit") break;
       if (!speechSynthesis.speaking) setOrb("thinking", msg.text);
       break;
+    case "task":
+      Activity.update(msg);
+      break;
     case "history":
       // Fortgesetztes Gespräch (nach Neustart) – nur einmal pro Seitenaufruf anzeigen
       if (state.historyShown) break;
@@ -234,8 +238,58 @@ function handle(msg) {
   }
 }
 
+/* ------------------------------------------------------------ Anhänge */
+// Bilder/PDFs werden hochgeladen; die Nachricht verweist mit „upload:…“ darauf,
+// ASTRA schaut sie sich dann mit dem Werkzeug look_at_image an.
+const Attach = {
+  items: [],   // { name, ref | null }
+  render() {
+    const box = $("attach-chips");
+    box.innerHTML = "";
+    this.items.forEach((it, i) => {
+      const chip = document.createElement("span");
+      chip.className = "chip" + (it.ref ? "" : " wait");
+      chip.textContent = (it.ref ? "🖼 " : "… ") + it.name;
+      chip.title = "Klicken zum Entfernen";
+      chip.onclick = () => { this.items.splice(i, 1); this.render(); };
+      box.appendChild(chip);
+    });
+  },
+  async add(file) {
+    if (!/^(image\/|application\/pdf)/.test(file.type)) { toast("Nur Bilder und PDFs können angehängt werden."); return; }
+    if (file.size > 15 * 1024 * 1024) { toast("Datei ist zu groß (höchstens 15 MB)."); return; }
+    const item = { name: file.name || "bild.png", ref: null };
+    this.items.push(item); this.render();
+    const post = () => fetch("/api/upload", { method: "POST", body: file,
+      headers: { "X-Astra-Token": wsToken, "X-Filename": encodeURIComponent(item.name) } });
+    try {
+      let res = await post();
+      if (res.status === 403) { await refreshToken(); res = await post(); }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || res.statusText);
+      item.ref = data.ref;
+    } catch (err) {
+      this.items = this.items.filter((x) => x !== item);
+      toast("Anhängen fehlgeschlagen: " + err.message);
+    }
+    this.render();
+  },
+  pending() { return this.items.some((it) => !it.ref); },
+  take() {
+    const done = this.items.filter((it) => it.ref);
+    this.items = []; this.render();
+    return done;
+  },
+};
+
 function send(text) {
   text = text.trim();
+  if (Attach.pending()) { toast("Anhang wird noch hochgeladen …", 2500); return; }
+  const files = Attach.items.length && state.ws?.readyState === 1 ? Attach.take() : [];
+  if (files.length) {
+    text = (text || "Was siehst du darauf?") + "\n" +
+      files.map((f) => `[Angehängt: ${f.ref} (${f.name})]`).join("\n");
+  }
   if (!text || !state.ws || state.ws.readyState !== 1) return;
   speechSynthesis.cancel();
   state.speakBuffer = "";
@@ -244,6 +298,112 @@ function send(text) {
   setOrb("thinking");
   setBusy(state.busy + 1);
 }
+
+/* ------------------------------------------------------------ Aufgaben-Panel */
+// Hintergrund-Aufgaben live (Ereignisse "task"), dazu Erinnerungen und letzte Meldungen.
+const Activity = {
+  tasks: new Map(),
+  STATUS: { queued: "wartet", running: "läuft", done: "fertig", failed: "fehler", cancelled: "abgebrochen" },
+  KIND: { research: "Recherche" },
+  async api(path, opts = {}) {
+    const go = () => fetch(path, { ...opts, headers: { "X-Astra-Token": wsToken, ...(opts.headers || {}) } });
+    let res = await go();
+    if (res.status === 403) { await refreshToken(); res = await go(); }
+    if (!res.ok) throw new Error(res.statusText);
+    return res.json();
+  },
+  update(t) {
+    const before = this.tasks.get(t.id);
+    this.tasks.set(t.id, { ...(before || {}), ...t });
+    this.badge();
+    if ($("activity").hidden) return;
+    // Nur Fortschritt geändert? Dann an Ort und Stelle aktualisieren (Knöpfe bleiben klickbar).
+    const item = document.querySelector(`.act-item[data-id="${t.id}"]`);
+    if (item && before && before.status === t.status) {
+      const small = item.querySelector("small");
+      if (small) small.textContent = t.text || "";
+      const fill = item.querySelector(".act-bar i");
+      if (fill) fill.style.width = `${Math.round((t.progress || 0) * 100)}%`;
+      return;
+    }
+    this.renderTasks();
+  },
+  badge() {
+    const open = [...this.tasks.values()].filter((t) => t.status === "running" || t.status === "queued").length;
+    const b = $("tasks-badge");
+    b.textContent = open;
+    b.hidden = !open;
+  },
+  el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; },
+  renderTasks() {
+    const box = $("act-tasks");
+    box.innerHTML = "";
+    const items = [...this.tasks.values()].sort((a, b) => b.id - a.id).slice(0, 12);
+    if (!items.length) box.appendChild(this.el("div", "act-empty", "Keine Hintergrund-Aufgaben. Sag z. B. „Recherchiere gründlich …“."));
+    items.forEach((t) => {
+      const item = this.el("div", "act-item");
+      item.dataset.id = t.id;
+      const row = this.el("div", "row");
+      row.appendChild(this.el("span", "goal", `${this.KIND[t.kind] || t.kind}: ${t.goal}`));
+      const right = this.el("span");
+      right.appendChild(this.el("span", "st " + t.status, this.STATUS[t.status] || t.status));
+      if (t.status === "running" || t.status === "queued") {
+        const btn = this.el("button", "act-cancel", "Abbrechen");
+        btn.title = "Aufgabe abbrechen";
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try { await this.api(`/api/tasks/${t.id}/cancel`, { method: "POST" }); } catch { toast("Abbrechen fehlgeschlagen."); }
+        };
+        right.append(" ", btn);
+      }
+      row.appendChild(right);
+      item.appendChild(row);
+      const note = ["abgebrochen", "fertig", "wartet", "startet"].includes(t.text) ? "" : t.text;
+      item.appendChild(this.el("small", null, note || ""));
+      if (t.status === "running" || t.status === "queued") {
+        const bar = this.el("div", "act-bar");
+        const fill = this.el("i");
+        fill.style.width = `${Math.round((t.progress || 0) * 100)}%`;
+        bar.appendChild(fill);
+        item.appendChild(bar);
+      }
+      box.appendChild(item);
+    });
+  },
+  list(id, items, render, empty) {
+    const box = $(id);
+    box.innerHTML = "";
+    if (!items.length) box.appendChild(this.el("div", "act-empty", empty));
+    items.forEach((it) => box.appendChild(render(it)));
+  },
+  async load() {
+    const data = await this.api("/api/activity");
+    data.aufgaben.forEach((t) => this.tasks.set(t.id, t));
+    this.badge();
+    this.renderTasks();
+    this.list("act-reminders", data.erinnerungen, (r) => {
+      const item = this.el("div", "act-item");
+      const row = this.el("div", "row");
+      row.append(this.el("span", "goal", r.nachricht), this.el("span", "st", `${r.wochentag} ${r.faellig}`));
+      item.appendChild(row);
+      if (r.wiederholung && r.wiederholung !== "einmalig") item.appendChild(this.el("small", null, r.wiederholung));
+      return item;
+    }, "Keine offenen Erinnerungen.");
+    this.list("act-notes", data.meldungen, (n) => {
+      const item = this.el("div", "act-item");
+      item.appendChild(this.el("span", "goal", n.text));
+      item.appendChild(this.el("small", null, `${(n.zeit || "").replace("T", " ").slice(0, 16)} · ${n.quelle || "astra"}`));
+      return item;
+    }, "Noch keine Meldungen.");
+  },
+  async toggle() {
+    const pop = $("activity");
+    if (!pop.hidden) { pop.hidden = true; return; }
+    $("history").hidden = true;
+    pop.hidden = false;
+    try { await this.load(); } catch { toast("Aufgaben konnten nicht geladen werden."); }
+  },
+};
 
 // Solange ASTRA antwortet, wird „Senden“ zu „Stopp“ (Escape geht auch).
 function setBusy(n) {
@@ -282,10 +442,11 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
 
 function setupRecognition() {
+  if (state.webStt === "server") return setupServerRecognition();
   if (state.localOnly) {
     // Chrome/Edge schicken die Aufnahme zur Erkennung an Google – im Nur-lokal-Modus aus.
     $("sys-mic").textContent = "aus (nur lokal)";
-    $("btn-mic").title = "Spracheingabe im HUD ist im Nur-lokal-Modus aus – nutze den Sprachmodus (python -m astra --voice) mit Whisper.";
+    $("btn-mic").title = "Spracheingabe im HUD ist im Nur-lokal-Modus aus.";
     return;
   }
   if (!SR) {
@@ -387,6 +548,77 @@ function handleUtterance(text) {
   }
 }
 
+// Spracherkennung auf dem eigenen Server (Whisper) statt im Browser: Die Aufnahme geht
+// nur an ASTRA (POST /api/stt), nie an Google. Aufgenommen wird, solange gesprochen wird;
+// nach state.pauseMs Stille ist der Satz fertig. Im Aktivierungswort-Modus läuft das
+// dauerhaft weiter, erkannt wird aber nur, was nach Sprache klingt.
+const SPEECH_DB = -50;          // lauter als das = Sprache
+function setupServerRecognition() {
+  if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) {
+    $("sys-mic").textContent = "nicht unterstützt";
+    return;
+  }
+  $("sys-mic").textContent = "bereit (lokal)";
+  let recorder = null;
+  let stopRequested = false;
+
+  const onEnd = () => {
+    state.recognizing = false;
+    $("btn-mic").classList.remove("active");
+    if (orb.dataset.state === "listening") setOrb("idle");
+    if ($("opt-wake").checked && !stopRequested) setTimeout(startListening, 300);
+  };
+
+  recognition = {
+    async start() {
+      await Meter.start();
+      if (!Meter.stream || state.recognizing) return;
+      state.recognizing = true;
+      stopRequested = false;
+      $("btn-mic").classList.add("active");
+      if (!$("opt-wake").checked || Date.now() < state.followUpUntil) setOrb("listening");
+      const chunks = [];
+      recorder = new MediaRecorder(Meter.stream);
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      let spoke = false, lastVoice = Date.now();
+      const started = Date.now();
+      recorder.onstop = async () => {
+        clearInterval(watch);
+        if (!spoke || stopRequested) return onEnd();
+        setOrb("thinking", "erkennt Sprache");
+        try {
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          const res = await fetch("/api/stt", { method: "POST", body: blob,
+            headers: { "X-Astra-Token": wsToken, "Content-Type": blob.type } });
+          const data = await res.json();
+          if (!res.ok) { toast(data.detail || "Spracherkennung fehlgeschlagen."); stopRequested = true; }
+          else if (data.text) {
+            $("transcript").textContent = data.text;
+            handleUtterance(data.text);
+          }
+        } catch { toast("Spracherkennung nicht erreichbar."); }
+        if (orb.dataset.state === "thinking" && !state.busy) setOrb("idle");
+        onEnd();
+      };
+      const watch = setInterval(() => {
+        const now = Date.now();
+        if (Meter.rms > SPEECH_DB) { spoke = true; lastVoice = now; }
+        const silentFor = now - lastVoice;
+        if ((spoke && silentFor > state.pauseMs) || now - started > 30000
+            || (!spoke && !$("opt-wake").checked && now - started > 8000)
+            || (!spoke && $("opt-wake").checked && now - started > 15000)) {
+          if (recorder.state !== "inactive") recorder.stop();
+        }
+      }, 100);
+      recorder.start(250);
+    },
+    stop() {
+      stopRequested = true;
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+    },
+  };
+}
+
 function startListening() {
   if (!recognition || state.recognizing || Meter.muted) return;
   Meter.start();
@@ -399,6 +631,7 @@ const Meter = {
   muted: false,
   stream: null,
   peak: -90,
+  rms: -90,
 
   async start() {
     if (this.stream || !navigator.mediaDevices?.getUserMedia) return;
@@ -417,6 +650,7 @@ const Meter = {
       const rms = this.muted ? -90 : Math.max(-90, 20 * Math.log10(Math.sqrt(sum / buf.length) || 1e-9));
       const pk = this.muted ? -90 : Math.max(-90, 20 * Math.log10(max || 1e-9));
       this.peak = Math.max(pk, this.peak - 0.6);          // Spitzenwert fällt langsam ab
+      this.rms = rms;
       $("lvl").textContent = rms.toFixed(1);
       $("pk").textContent = this.peak.toFixed(1);
       $("meter-fill").style.width = `${Math.min(100, Math.max(0, (rms + 70) / 60 * 100))}%`;
@@ -816,6 +1050,7 @@ async function init() {
     state.wakeWord = (cfg.wake_word || "hey astra").toLowerCase();
     state.wakePattern = cfg.wake_pattern || "";
     state.localOnly = !!cfg.local_only;
+    state.webStt = cfg.web_stt || "browser";
     if (cfg.web_voice) state.voicePref = cfg.web_voice;
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
@@ -841,8 +1076,20 @@ async function init() {
     send(input.value); input.value = "";
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { send(input.value); input.value = ""; } });
-  const micClick = () => state.localOnly
-    ? toast("Spracheingabe im HUD ist im Nur-lokal-Modus aus – nutze den Sprachmodus mit Whisper.")
+  $("btn-attach").onclick = () => $("file-attach").click();
+  $("file-attach").onchange = (e) => { [...e.target.files].forEach((f) => Attach.add(f)); e.target.value = ""; };
+  input.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) { e.preventDefault(); files.forEach((f) => Attach.add(f)); }
+  });
+  document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+  document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault(); document.body.classList.remove("dragging");
+    [...(e.dataTransfer?.files || [])].forEach((f) => Attach.add(f));
+  });
+  const micClick = () => (!recognition && state.localOnly)
+    ? toast("Spracheingabe im HUD ist im Nur-lokal-Modus aus.")
     : startListening();
   $("btn-mic").onclick = micClick;
   orb.onclick = micClick;
@@ -861,7 +1108,9 @@ async function init() {
   $("opt-wake").onchange = (e) => { if (e.target.checked) startListening(); else recognition?.stop(); };
   document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => send(c.textContent)));
   $("btn-mute").onclick = () => Meter.toggleMute();
-  $("tb-history").onclick = () => Research.toggleHistory();
+  $("tb-history").onclick = () => { $("activity").hidden = true; Research.toggleHistory(); };
+  $("tb-tasks").onclick = () => Activity.toggle();
+  Activity.load().catch(() => { /* Server evtl. noch nicht bereit */ });
   $("tb-tidy").onclick = () => Research.tidy();
   $("tb-clear").onclick = () => Research.toggleClear();
   Research.restore();

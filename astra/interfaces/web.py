@@ -24,7 +24,9 @@ Sicherheit: Das HUD bekommt bei jedem Serverstart ein zufälliges Token (als
 diesem Token (?token=...) und vom eigenen Origin an, sonst Code 1008.
 Zusätzlich werden nur bekannte Host-Header akzeptiert (Schutz vor DNS-Rebinding).
 
-REST:  GET /api/research          Verlauf der Recherchen
+REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X-Astra-Token)
+       POST /api/upload            Bild/PDF anhängen (Header X-Astra-Token, X-Filename)
+       GET /api/research          Verlauf der Recherchen
        GET /api/research/current  laufende Recherche (falls vorhanden)
        GET /api/research/{id}     eine gespeicherte Recherche
 """
@@ -32,14 +34,16 @@ REST:  GET /api/research          Verlauf der Recherchen
 from __future__ import annotations
 
 import asyncio
+import threading
 import json
 import logging
 import secrets
+import urllib.parse
 import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -71,6 +75,12 @@ def allowed_origins(config: Config) -> set[str]:
     """Origins, von denen sich ein Browser mit /ws verbinden darf."""
     port = int(config.web.get("port", 8765))
     return {f"{scheme}://{host}:{port}" for host in allowed_hosts(config) for scheme in ("http", "https")}
+
+
+def web_stt_mode(config: Config) -> str:
+    """'server' = Whisper auf diesem Rechner, 'browser' = Spracherkennung des Browsers."""
+    mode = str(config.voice.get("web_stt", "browser")).lower()
+    return "server" if mode == "server" or local_only(config) else "browser"
 
 
 def _host_name(host_header: str) -> str:
@@ -122,6 +132,8 @@ def create_app(
     hub: Hub,
     research: ResearchManager | None = None,
     notifier: Notifier | None = None,
+    transcriber: Any | None = None,
+    tasks: Any | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
     token = secrets.token_urlsafe(32)
@@ -163,7 +175,35 @@ def create_app(
             "sleep_after_seconds": config.web.get("schlaf_nach_sekunden", 120),
             "provider": "Lokal" if provider_of(config) == "ollama" else provider_of(config).capitalize(),
             "local_only": local_only(config),
+            "web_stt": web_stt_mode(config),
         })
+
+    transcriber_box: dict[str, Any] = {}
+
+    @app.post("/api/stt")
+    async def speech_to_text(request: Request) -> JSONResponse:
+        """Lokale Spracherkennung für das HUD (voice.web_stt: "server")."""
+        if not secrets.compare_digest(request.headers.get("x-astra-token", "").encode(), token.encode()):
+            raise HTTPException(403, "Kein gültiges Token")
+        if web_stt_mode(config) != "server":
+            raise HTTPException(404, "Server-Spracherkennung ist aus (voice.web_stt)")
+        audio = await request.body()
+        if "t" not in transcriber_box:
+            from ..voice.transcriber import Transcriber
+
+            transcriber_box["t"] = transcriber or Transcriber(config)
+        from ..voice.transcriber import TranscriberUnavailable
+
+        try:
+            text = await asyncio.to_thread(transcriber_box["t"].transcribe, audio)
+        except TranscriberUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(413, str(exc)) from exc
+        except Exception as exc:
+            log.exception("Spracherkennung fehlgeschlagen")
+            raise HTTPException(500, "Spracherkennung fehlgeschlagen") from exc
+        return JSONResponse({"text": text})
 
     @app.get("/api/research")
     async def research_history() -> JSONResponse:
@@ -183,6 +223,50 @@ def create_app(
         if data is None:
             raise HTTPException(404, "Recherche nicht gefunden")
         return JSONResponse(data)
+
+    @app.post("/api/upload")
+    async def upload(request: Request) -> JSONResponse:
+        """Bild oder PDF für "look_at_image" ablegen; Antwort: {"ref": "upload:..."}."""
+        if not secrets.compare_digest(request.headers.get("x-astra-token", "").encode(), token.encode()):
+            raise HTTPException(403, "Kein gültiges Token")
+        from ..vision import MAX_BYTES, Uploads, VisionError
+
+        if int(request.headers.get("content-length") or 0) > MAX_BYTES:
+            raise HTTPException(413, "Datei ist zu groß (höchstens 15 MB).")
+        data = await request.body()
+        name = Path(urllib.parse.unquote(request.headers.get("x-filename", "bild.png"))).name
+        try:
+            ref = Uploads.from_config(config).save(data, name)
+        except VisionError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return JSONResponse({"ref": ref})
+
+    def _check_token(request: Request) -> None:
+        if not secrets.compare_digest(request.headers.get("x-astra-token", "").encode(), token.encode()):
+            raise HTTPException(403, "Kein gültiges Token")
+
+    @app.get("/api/activity")
+    async def activity(request: Request) -> JSONResponse:
+        """Aufgaben, Erinnerungen und letzte Meldungen für das Panel im HUD."""
+        _check_token(request)
+        from ..scheduler import describe as describe_reminder
+
+        storage = tasks.storage if tasks is not None else (notifier.storage if notifier is not None else None)
+        if storage is None:
+            return JSONResponse({"aufgaben": [], "erinnerungen": [], "meldungen": []})
+        return JSONResponse({
+            "aufgaben": [task_payload(t) for t in storage.tasks(limit=20)] if tasks is not None else [],
+            "erinnerungen": [describe_reminder(r) for r in storage.reminders("offen")][:20],
+            "meldungen": [{"text": n["text"], "quelle": n["source"], "zeit": n["created"]}
+                          for n in storage.recent_notifications(15)],
+        })
+
+    @app.post("/api/tasks/{task_id}/cancel")
+    async def cancel_task(task_id: int, request: Request) -> JSONResponse:
+        _check_token(request)
+        if tasks is None:
+            raise HTTPException(404, "Keine Hintergrund-Aufgaben")
+        return JSONResponse({"ok": tasks.cancel(task_id)})
 
     @app.websocket("/ws")
     async def websocket(ws: WebSocket) -> None:
@@ -280,16 +364,35 @@ def create_app(
     return app
 
 
+def task_payload(task: dict[str, Any]) -> dict[str, Any]:
+    """Aufgabe im selben Format wie die WebSocket-Ereignisse {"type": "task"}."""
+    state = task.get("state") or {}
+    return {"id": task["id"], "kind": task["kind"], "goal": task["goal"], "status": task["status"],
+            "progress": float(state.get("_progress", 1.0 if task["status"] == "done" else 0.0)),
+            "text": task.get("result") if task["status"] in ("done", "failed") else state.get("_text", ""),
+            "file": state.get("file", ""), "updated": task["updated"]}
+
+
 def run_web(
     config: Config,
     brain_factory: Callable[[], AstraBrain],
     hub: Hub,
     research: ResearchManager | None = None,
     notifier: Notifier | None = None,
-) -> None:
+    tasks: Any | None = None,
+    background: bool = False,
+) -> Any:
+    """Startet das HUD. background=True (Desktop-App): Server läuft in einem eigenen Thread,
+    zurück kommt der uvicorn-Server (``server.should_exit = True`` beendet ihn)."""
     import uvicorn
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
-    print(f"\n  A.S.T.R.A HUD läuft auf  http://{host}:{port}\n")
-    uvicorn.run(create_app(config, brain_factory, hub, research, notifier), host=host, port=port, log_level="warning")
+    app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks)
+    if not background:
+        print(f"\n  A.S.T.R.A HUD läuft auf  http://{host}:{port}\n")
+        uvicorn.run(app, host=host, port=port, log_level="warning")
+        return None
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
+    threading.Thread(target=server.run, name="astra-web", daemon=True).start()
+    return server

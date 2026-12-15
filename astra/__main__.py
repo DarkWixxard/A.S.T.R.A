@@ -1,4 +1,4 @@
-"""Startpunkt:  python -m astra  [--voice | --web | --models]  [--config PFAD]"""
+"""Startpunkt:  python -m astra  [--voice | --web | --tray | --models | --spotify-login]  [--config PFAD]"""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from .memory import Memory
 from .notify import Notifier, console_channel
 from .privacy import enforce_local_only
 from .scheduler import Scheduler
+from .tasks import create_task_manager
 from .tools import build_registry
 
 
@@ -28,6 +29,27 @@ def check_credentials(provider: str) -> None:
         )
 
 
+def spotify_login(config) -> int:
+    from .integrations.spotify import SpotifyError, client_from_config
+
+    client = client_from_config(config)
+    if client is None:
+        raise SystemExit(
+            "\n  Spotify ist nicht eingerichtet (oder der Nur-lokal-Modus ist an).\n"
+            "  1. https://developer.spotify.com/dashboard -> App anlegen\n"
+            f"  2. Redirect-URI eintragen:  "
+            f"http://127.0.0.1:{int(config.section('spotify').get('redirect_port', 8888))}/callback\n"
+            "  3. Client-ID in config.yaml bei spotify.client_id eintragen (oder .env: SPOTIFY_CLIENT_ID)\n"
+        )
+    print("\n  Der Browser öffnet sich – bitte bei Spotify anmelden und zustimmen …")
+    try:
+        client.login()
+    except SpotifyError as exc:
+        raise SystemExit(f"\n  {exc}\n") from exc
+    print("  Fertig: ASTRA ist mit Spotify verbunden.\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="astra",
@@ -36,7 +58,10 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--voice", action="store_true", help="Sprachmodus (Mikrofon + Lautsprecher)")
     mode.add_argument("--web", action="store_true", help="Web-HUD im Browser starten")
+    mode.add_argument("--tray", action="store_true",
+                      help="Desktop-App: HUD als App-Fenster + Tray-Icon, läuft im Hintergrund weiter")
     mode.add_argument("--models", action="store_true", help="verfügbare Gemini-Modelle anzeigen")
+    mode.add_argument("--spotify-login", action="store_true", help="ASTRA einmalig mit Spotify verbinden")
     parser.add_argument("--config", help="Pfad zu einer anderen config.yaml")
     args = parser.parse_args(argv)
 
@@ -50,10 +75,12 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(config)
     for note in enforce_local_only(config):
         print(f"  [nur lokal] {note}")
+    if args.spotify_login:
+        return spotify_login(config)
     provider = provider_of(config)
     check_credentials(provider)
     storage = open_storage(config)
-    memory = Memory(config.resolve_path(config.memory.get("path", "data/memory.json")), storage)
+    memory = Memory.from_config(config, storage)
 
     if args.models:
         if provider == "ollama":
@@ -80,22 +107,32 @@ def main(argv: list[str] | None = None) -> int:
     notifier = Notifier(storage, config, app_name=config.assistant.get("name", "ASTRA"))
     scheduler = Scheduler(storage, notifier,
                           heartbeat_minutes=config.section("scheduler").get("heartbeat_minutes", 5))
+    # Hintergrund-Aufgaben (Recherche-Agent usw.), setzt Unterbrochenes nach einem Neustart fort
+    tasks = create_task_manager(config, storage, notifier)
 
-    if args.web:
+    if args.web or args.tray:
         from .interfaces.web import Hub, run_web
         from .research import ResearchManager
 
         hub = Hub()
         notifier.add_channel(hub.deliver)
+        tasks.emit = hub.broadcast
         scheduler.start()
+        tasks.start()
         # Ein gemeinsamer Recherche-Agent für alle offenen HUD-Fenster
         research = ResearchManager(config, emit=hub.broadcast) if provider == "gemini" else None
 
         def brain_factory() -> AstraBrain:
-            registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler)
+            registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler,
+                                      tasks=tasks)
             return create_brain(config, registry, memory, channel="web")
 
-        run_web(config, brain_factory, hub, research, notifier)
+        if args.tray:
+            from .desktop import run_desktop
+
+            return run_desktop(config, lambda: run_web(config, brain_factory, hub, research, notifier,
+                                                       tasks=tasks, background=True), notifier)
+        run_web(config, brain_factory, hub, research, notifier, tasks=tasks)
         return 0
 
     if args.voice:
@@ -107,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         notifier.add_channel(console_channel(speaker.say))
         notifier.deliver_pending(lambda items: all(console_channel(speaker.say)(i["text"], "") for i in items))
         scheduler.start()
-        registry = build_registry(config, memory, notify=notifier, scheduler=scheduler)
+        tasks.start()
+        registry = build_registry(config, memory, notify=notifier, scheduler=scheduler, tasks=tasks)
         brain = create_brain(config, registry, memory, channel="voice")
         run_voice_chat(brain, config, speaker)
         return 0
@@ -117,7 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     notifier.add_channel(console_channel())
     notifier.deliver_pending(lambda items: all(console_channel()(i["text"], "") for i in items))
     scheduler.start()
-    registry = build_registry(config, memory, notify=notifier, scheduler=scheduler)
+    tasks.start()
+    registry = build_registry(config, memory, notify=notifier, scheduler=scheduler, tasks=tasks)
     brain = create_brain(config, registry, memory, channel="cli")
     run_text_chat(brain, config)
     return 0

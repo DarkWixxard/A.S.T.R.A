@@ -24,6 +24,7 @@ def config(tmp_path):
     cfg.data["provider"] = "ollama"
     cfg.data["tools"]["file_root"] = str(tmp_path)
     cfg.data["memory"]["path"] = str(tmp_path / "memory.json")
+    cfg.data["memory"]["auto_extract"] = False  # keine Hintergrund-Anfragen in Tests
     cfg.data["ollama"]["web_search"] = False
     return cfg
 

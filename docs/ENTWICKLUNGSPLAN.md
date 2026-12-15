@@ -239,7 +239,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Ein Artikel wird als bereinigter, gekürzter Text geliefert; Inhalte werden als „nicht vertrauenswürdig“ gekennzeichnet.
 
 ### 2.5 Lokaler Modus (nach vorn gezogen)
-- **Status:** 🟡 größtenteils umgesetzt (15.12.2026) – `astra/brain_local.py` (Provider `"ollama"`, gleiche Werkzeug-Schleife inkl. Rückfragen, Audit-Log, Abbruch, Zusammenfassung, gespeichertem Verlauf), lokale Websuche nur mit Suchbegriffen (`astra/tools/local_search.py`: SearXNG oder DuckDuckGo), Piper als Sprachausgabe, Schalter `privacy.local_only` (`astra/privacy.py`), Anleitung in `docs/LOKAL.md`. Statt der OpenAI-kompatiblen Schnittstelle wird Ollamas `/api/chat` benutzt (Streaming und Werkzeuge zusammen zuverlässig, `num_ctx` einstellbar). **Offen:** Spracherkennung im HUD auf dem Server (bis dahin ist sie im Nur-lokal-Modus aus) und ein lokaler Recherche-Agent.
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/brain_local.py` (Provider `"ollama"`, gleiche Werkzeug-Schleife inkl. Rückfragen, Audit-Log, Abbruch, Zusammenfassung, gespeichertem Verlauf), lokale Websuche nur mit Suchbegriffen (`astra/tools/local_search.py`: SearXNG oder DuckDuckGo), Piper als Sprachausgabe, Schalter `privacy.local_only` (`astra/privacy.py`), Anleitung in `docs/LOKAL.md`. Statt der OpenAI-kompatiblen Schnittstelle wird Ollamas `/api/chat` benutzt (Streaming und Werkzeuge zusammen zuverlässig, `num_ctx` einstellbar). Spracherkennung im HUD läuft im Nur-lokal-Modus (oder mit `voice.web_stt: "server"`) über Whisper auf dem eigenen Rechner (`POST /api/stt`), inklusive Aktivierungswort. **Offen:** lokaler Recherche-Agent (kommt mit 3.3).
 - **Ziel:** Private Daten verlassen den Rechner nicht.
 - **Dateien:** neu `astra/brain_local.py` (Provider `"ollama"`), `astra/brain.py`, `astra/voice/tts.py` (Piper), `astra/voice/stt.py` (Whisper als Standard), `astra/interfaces/web.py` + `app.js` (Spracherkennung auf dem Server statt im Browser), `config.yaml`
 - **Technologien:** Ollama (oder llama.cpp), faster-whisper, Piper
@@ -250,6 +250,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Offen:** Grafikkarte und Arbeitsspeicher des Windows-Rechners bestimmen die Modellwahl.
 
 ### 2.6 Semantisches Gedächtnis und Gesprächs-Zusammenfassungen
+- **Status:** ✅ umgesetzt (15.12.2026) – Ab `memory.prompt_all_below` Fakten kommen nur die zur Frage passendsten in den Prompt (`Memory.relevant`). Bedeutungs-Suche über Ollama-Embeddings (`bge-m3`, Vektoren in der Tabelle `fact_vectors`), ohne Ollama per Wortvergleich mit deutscher Stammform-Kürzung und Komposita. Fast gleiche Fakten werden zusammengeführt, `remember(replaces=ID)` ersetzt Widersprüche. Am Gesprächsende (und beim Zusammenfassen) übernimmt `astra/memory_extract.py` neue Fakten automatisch. Statt `sqlite-vec` reicht bei einigen tausend Fakten der direkte Vergleich in Python.
 - **Ziel:** ASTRA „kennt dich“, ohne dass alle Fakten in jedem Prompt stehen.
 - **Dateien:** `astra/memory.py`, `astra/brain_common.py`
 - **Technologien:** lokale Embeddings, `sqlite-vec`
@@ -259,6 +260,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Unter 500 Fakten wird der passende gefunden; keine doppelten Einträge.
 
 ### 2.7 Vision
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/vision.py` mit den Werkzeugen `look_at_screen` (Bildschirmfoto über `mss`, **immer** mit Bestätigung, Bildschirm wählbar) und `look_at_image` (Bilder und PDFs aus `tools.file_root` oder vom HUD angehängt). Ein Vision-Helfer beschreibt das Bild und gibt dem Gehirn nur Text zurück (hält den Verlauf klein): mit Gemini direkt, lokal über `ollama.vision_model` (z. B. qwen2.5vl), PDFs lokal mit `pypdf` als Text; `privacy.local_only` erzwingt lokal. Im HUD: Büroklammer, Einfügen (Strg+V) oder Hineinziehen; Upload über `POST /api/upload` mit Token.
 - **Ziel:** „Was ist auf meinem Bildschirm?“, Bilder und PDFs verstehen.
 - **Dateien:** `astra/tools/builtin.py`, Gehirn-Klassen, HUD (Bild-Upload)
 - **Technologien:** `mss` (Screenshot), multimodale Eingaben
@@ -275,6 +277,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Stopp-Knopf beendet die Schleife spätestens nach der laufenden Runde; der Verlauf bleibt gültig.
 
 ### 2.9 Nextcloud lesen (Kalender, Aufgaben, Notizen, Deck, Dateien)
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/nextcloud/` (`dav.py`, `calendar.py`, `apps.py`, `service.py`, `tools.py`) mit den Werkzeugen `list_events`, `next_event`, `list_tasks`, `list_notes`, `read_note`, `list_deck_cards`, `nc_list_files`, `nc_read_file`; Zwischenspeicher in `data/cache/nextcloud`, Termin-Hinweise über den Heartbeat (jeder nur einmal). Statt `caldav`/`httpx` ein kleiner WebDAV-Client auf `urllib` (weniger Pakete, gleiche Prüfungen). Anleitung in `docs/NEXTCLOUD.md`. **Offen:** Hinweise bei fälligen Aufgaben, Suchbegriff-Filter für `next_event`/`list_notes`.
 - **Beschreibung:** ASTRA liest Daten aus der eigenen Nextcloud auf dem Raspberry Pi 5. Der
   Google-Kalender wird **in Nextcloud** über „Neues Abonnement aus Link (schreibgeschützt)“
   mit der privaten iCal-Adresse von Google abonniert – ASTRA braucht dadurch nur noch **eine**
@@ -327,6 +330,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
   Inhalte bei Fragen aber an die Gemini-API – mit dem lokalen Modus (2.5) fällt das weg.
 
 ### 2.10 E-Mail lesen – zuerst nur ein Testpostfach
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/mail_imap.py` mit `list_mails` und `read_mail` (EXAMINE + `BODY.PEEK`, nur freigegebene Ordner, HTML zu Text, Anhänge als Liste). Standardmäßig nur mit lokalem Modell (`mail.allow_cloud` zum Freischalten). Erste Schutzregel: Nach dem Lesen einer Mail fragen alle verändernden Werkzeuge nach (`ToolRegistry.tainted`, bis zum nächsten neuen Gespräch). Anleitung in `docs/EMAIL.md`. **Offen:** Zusammenfassung neuer Mails über den Heartbeat.
 - **Beschreibung:** ASTRA liest E-Mails, aber zunächst **nur aus einem eigenen Testpostfach**.
   Grund: IMAP-Zugangsdaten öffnen technisch immer das **ganze** Postfach; eine Beschränkung auf
   einen Ordner gälte nur in ASTRAs Code. Ein eigenes Postfach beschränkt den Zugriff dagegen
@@ -363,6 +367,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 ## Phase 3 – Autonomie, Background Work, Multi-Agent
 
 ### 3.1 Task-Manager und Worker
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/tasks.py`: Worker-Thread arbeitet die Tabelle `tasks` ab (`queued` → `running` → `done`/`failed`/`cancelled`), Agenten speichern nach jedem Schritt ihren Stand und machen nach einem Neustart dort weiter; Abbrechen wirkt auch über einen Neustart. Werkzeuge `start_background_task`, `background_tasks`, `cancel_background_task`; Fortschritt als `{"type": "task"}`-Ereignis ans HUD, Ergebnis als Benachrichtigung. Statt asyncio ein Thread (wie Scheduler und Recherche).
 - **Ziel:** Aufgaben laufen im Hintergrund, während der Chat benutzbar bleibt.
 - **Dateien:** neu `astra/tasks.py`; `astra/interfaces/web.py`
 - **Technologien:** asyncio
@@ -372,6 +377,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Task läuft weiter, während gechattet wird; überlebt einen Neustart und setzt fort.
 
 ### 3.2 Agenten-Basis und Orchestrator
+- **Status:** ✅ Basis umgesetzt (15.12.2026) – `astra/agents/base.py` (Agent mit eigener Werkzeug-Teilmenge), `astra/llm.py` (einfache Modell-Anfragen für Gemini und Ollama). Delegieren läuft über `start_background_task(kind, goal)`. Die Chat-Gehirne bleiben vorerst getrennt.
 - **Ziel:** Spezialisierte Agenten mit eigenem Prompt und eigener Werkzeug-Teilmenge.
 - **Dateien:** neu `astra/agents/`; Gehirn-Klassen werden zur gemeinsamen Basis
 - **Abhängigkeiten:** 3.1
@@ -379,6 +385,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** `delegate("research", …)` nutzt nur Recherche-Werkzeuge.
 
 ### 3.3 Research-Agent
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/agents/research.py`: Plan → Suche → Seiten lesen → Notizen mit wörtlichen Zitaten (nur solche, die wirklich auf der Seite stehen) → Bericht mit Belegen [n] → Prüfen → `data/reports/*.md` → Benachrichtigung. Läuft auch rein lokal (lokale Suche + Ollama). Budget über `agents.research` (Suchanfragen, Seiten, Minuten). Parallele Werkzeugaufrufe noch nicht.
 - **Ziel:** Mehrstufige, auch längere Recherche mit Bericht – die wichtigste öffentlich gezeigte ROSE-Fähigkeit.
 - **Dateien:** `astra/agents/research.py`
 - **Abhängigkeiten:** 3.1, 2.4
@@ -387,12 +394,14 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Bericht mit mindestens 5 Quellen und Zitaten; Fortsetzen nach Abbruch funktioniert.
 
 ### 3.4 Verifier
+- **Status:** ✅ umgesetzt (15.12.2026) – Teil des Recherche-Agenten: prüft den Entwurf gegen die Notizen, lässt nicht belegte Aussagen einmal überarbeiten und listet, was dann noch offen ist, unter „Prüfhinweise“ im Bericht.
 - **Ziel:** Ergebnisse vor der Ausgabe gegen Ziel und Quellen prüfen.
 - **Abhängigkeiten:** 3.3
 - **Schwierigkeit:** mittel · **Priorität:** P2
 - **Testkriterien:** Eine absichtlich falsche Behauptung im Entwurf wird erkannt.
 
 ### 3.5 Policy-Schicht
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/policy.py`: Risikostufen `lesen`/`aussen`/`schreiben`; im Gespräch fragt alles mit Risiko nach, sobald fremde Inhalte gelesen wurden; Hintergrund-Aufgaben dürfen nie `schreiben` oder Werkzeuge mit Bestätigung – stattdessen Benachrichtigung „Freigabe ausstehend“ und Eintrag im Audit-Log (`BackgroundGate`).
 - **Ziel:** Autonomie ohne Kontrollverlust.
 - **Dateien:** neu `astra/policy.py`; `astra/tools/registry.py`
 - **Abhängigkeiten:** 1.3, 3.1
@@ -401,6 +410,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Ein Background-Task kann keinen Shell-Befehl und keinen Kalendereintrag ohne Freigabe ausführen.
 
 ### 3.6 Task- und Notification-Panel im HUD
+- **Status:** ✅ umgesetzt (15.12.2026) – Knopf „Aufgaben“ in der Werkzeugleiste (Zähler für laufende Aufgaben) öffnet ein Panel mit Hintergrund-Aufgaben (Fortschritt live über WebSocket, Abbrechen per Knopf), offenen Erinnerungen und den letzten Meldungen. REST: `GET /api/activity`, `POST /api/tasks/{id}/cancel` (beide mit `X-Astra-Token`).
 - **Ziel:** Sichtbarkeit von Hintergrundarbeit, Erinnerungen und Gedächtnis.
 - **Dateien:** `astra/web/static/index.html`, `app.js`, `style.css`; `astra/interfaces/web.py`
 - **Abhängigkeiten:** 3.1, 2.3
@@ -408,6 +418,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Laufende Tasks mit Fortschritt sichtbar; Abbrechen aus dem Panel möglich.
 
 ### 3.7 Nextcloud schreiben, bearbeiten und löschen
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/nextcloud/write.py` mit allen 15 Werkzeugen, jedes mit `confirm=True` und Vorschau in der Rückfrage (`ToolRegistry.preview`: vorher/nachher, Überschneidungen). Änderungen/Löschungen nur mit `If-Match` (ETag), neue Einträge mit `If-None-Match: *`; Abonnements (Google) werden abgelehnt; keine Teilnehmer/Einladungen; Cache wird danach geleert. Einschalten mit `nextcloud.write: true`. Im Hintergrund gesperrt über die Policy (PR 21).
 - **Beschreibung:** ASTRA kann in Nextcloud Termine, Aufgaben, Notizen, Deck-Karten und Dateien
   anlegen, ändern und löschen – **immer nur nach Bestätigung**. Ersetzt die frühere Idee, über
   die Google-Kalender-API zu schreiben.
@@ -446,6 +457,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
   - Ein Hintergrund-Task kann nichts ohne Freigabe ändern oder löschen.
 
 ### 3.8 E-Mail: Entwürfe und Senden
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/integrations/mail_send.py`: `save_mail_draft` (IMAP APPEND in `mail.drafts_folder`) und `send_mail` (SMTP mit TLS, nur mit `mail.allow_send: true`), beide immer mit Bestätigung und vollständiger Vorschau, Antworten mit Re:/In-Reply-To, optional `mail.send_allowlist`. Im Hintergrund über die Policy gesperrt. Das echte Postfach bleibt bis nach der Testphase außen vor.
 - **Ziel:** ASTRA schreibt Antwortentwürfe (im Entwurfsordner des Testpostfachs); Senden nur nach
   Bestätigung mit vollständiger Vorschau (Empfänger, Betreff, Text).
 - **Technologien:** IMAP (`APPEND` in den Entwurfsordner), `smtplib`
@@ -473,6 +485,9 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 | 4.9 Nextcloud-Daten auf das NAS | Nextcloud-Datenverzeichnis auf das selbst gebaute NAS umziehen, Backup-Konzept anpassen | mittel |
 | 4.10 Kalender komplett nach Nextcloud | Google-Kalender als `.ics` exportieren und in Nextcloud importieren, Handy über DAVx5, Google-Abo entfernen | leicht |
 
+- **Status 4.2 (Spotify-Teil):** ✅ umgesetzt (15.12.2026) – `astra/integrations/spotify.py`: Werkzeuge `music_play` (suchen & abspielen: Lied, Album, Playlist, Künstler), `music_pause`, `music_skip`, `music_volume`, `music_now_playing`. Mit Spotify-Konto über die Web API (Anmeldung per PKCE ohne Secret: `python -m astra --spotify-login`, Token in `data/spotify_token.json`, nie im Log; Steuerung braucht Premium), sonst über Medientasten (Windows, Linux mit `playerctl`). `music_play` zählt als „nach außen“ und wird nach gelesenen Mails nachgefragt. Im Nur-lokal-Modus nur Medientasten. Home Assistant und Messenger stehen noch aus. Doku: [SPOTIFY.md](SPOTIFY.md)
+- **Status 4.8:** ✅ umgesetzt (15.12.2026) – `astra/desktop.py` + `ASTRA.pyw`: `python -m astra --tray` startet den HUD-Server im Hintergrund und ein Tray-Icon im Farbthema (`assets/png`). HUD als eigenes App-Fenster (Edge/Chrome `--app`, eigenes Profil, Spracheingabe geht), Menü „HUD öffnen“, „Autostart mit Windows“ (HKCU\…\Run), „Verknüpfung auf dem Desktop“, „Beenden“. Benachrichtigungen laufen über das Tray-Icon, ein zweiter Start öffnet nur das Fenster. Doku: [DESKTOP.md](DESKTOP.md)
+
 ---
 
 ## 8. Fortschritt je Bereich
@@ -484,7 +499,7 @@ Qualitative Einschätzung zum Stand des Audits, keine exakte Messung.
 | 1 | KI-Kern und Modelle | 70 | Gemini und lokales Modell (Ollama); noch kein Routing |
 | 2 | Reasoning | 30 | Werkzeug-Schleife; keine Planung oder Prüfung |
 | 3 | Autonomie | 10 | Nur innerhalb einer Anfrage |
-| 4 | Memory | 40 | Fakten und Verlauf in SQLite, Zusammenfassung langer Gespräche; noch kein Retrieval |
+| 4 | Memory | 65 | Bedeutungs-Suche, nur passende Fakten im Prompt, Duplikate/Widersprüche, automatische Übernahme |
 | 5 | Research | 35 | Suche plus vollständige Seiten (`fetch_url`); noch kein Agent |
 | 6 | Voice | 55 | STT/TTS in drei Varianten, Nachfrage-Fenster; kein echtes Wake-Word, kein Barge-in |
 | 7 | Vision | 0 | – |

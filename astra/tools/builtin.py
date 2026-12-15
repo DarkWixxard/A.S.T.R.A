@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import logging
 import os
 import platform
 import shutil
@@ -24,9 +25,12 @@ from ..config import Config
 from ..memory import Memory
 from .registry import ToolRegistry
 
+log = logging.getLogger("astra.tools")
+
 if TYPE_CHECKING:
     from ..research import ResearchManager
     from ..scheduler import Scheduler
+    from ..tasks import TaskManager
 
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -89,6 +93,7 @@ def build_registry(
     notify: Callable[..., object] | None = None,
     research: "ResearchManager | None" = None,
     scheduler: "Scheduler | None" = None,
+    tasks: "TaskManager | None" = None,
 ) -> ToolRegistry:
     """Erstellt die Registry mit allen eingebauten Werkzeugen.
 
@@ -322,6 +327,71 @@ def build_registry(
             text = text[:MAX_READ_CHARS] + f"\n\n[... gekürzt, Datei hat {len(text)} Zeichen]"
         return text
 
+    # ------------------------------------------------------------------ Sehen
+    from ..vision import UNTRUSTED_NOTE as _VISION_NOTE
+    from ..vision import Uploads, Vision, VisionError, capture_screen, mime_for
+
+    vision_box: dict[str, Vision] = {}
+    uploads = Uploads.from_config(config)
+
+    def _vision() -> Vision:
+        if "v" not in vision_box:
+            vision_box["v"] = Vision(config)
+        return vision_box["v"]
+
+    def _describe(data: bytes, mime: str, question: str) -> dict:
+        try:
+            return {"hinweis": _VISION_NOTE, "beschreibung": _vision().describe(data, mime, question)}
+        except VisionError as exc:
+            return {"fehler": str(exc)}
+
+    @registry.tool(
+        "look_at_screen",
+        "Macht ein Bildschirmfoto und beschreibt es bzw. beantwortet eine Frage dazu "
+        "(\"Was ist auf meinem Bildschirm?\", \"Was steht in der Fehlermeldung?\"). "
+        "Der Benutzer muss jedes Bildschirmfoto bestätigen.",
+        properties={
+            "question": {"type": "string", "description": "Was am Bildschirm interessiert"},
+            "monitor": {"type": "integer", "description": "1 = Hauptbildschirm (Standard), 2 = zweiter, 0 = alle"},
+        },
+        confirm=True,
+        status="Schaue auf den Bildschirm",
+        taints=True,
+    )
+    def look_at_screen(question: str = "", monitor: int = 1) -> dict:
+        try:
+            data, mime = capture_screen(monitor)
+        except VisionError as exc:
+            return {"fehler": str(exc)}
+        return _describe(data, mime, question)
+
+    @registry.tool(
+        "look_at_image",
+        "Beschreibt ein Bild oder PDF bzw. beantwortet eine Frage dazu. Für vom Benutzer "
+        "angehängte Bilder die Referenz 'upload:...' aus der Nachricht angeben, sonst einen Dateipfad "
+        "(png, jpg, webp, gif, bmp, pdf).",
+        properties={
+            "path": {"type": "string", "description": "'upload:...' oder Dateipfad"},
+            "question": {"type": "string", "description": "Was am Bild interessiert"},
+        },
+        required=["path"],
+        confirm=bool(tools_cfg.get("confirm_file_read", False)),
+        status="Schaue mir das Bild an",
+        taints=True,
+    )
+    def look_at_image(path: str, question: str = "") -> dict:
+        try:
+            file = uploads.resolve(path) if path.startswith("upload:") else _safe_path(path)
+            mime = mime_for(file.name)
+        except VisionError as exc:
+            return {"fehler": str(exc)}
+        if file.stat().st_size > 15 * 1024 * 1024:
+            return {"fehler": "Datei ist zu groß (höchstens 15 MB)."}
+        from ..vision import shrink
+
+        data, mime = shrink(file.read_bytes(), mime)
+        return _describe(data, mime, question)
+
     @registry.tool(
         "write_text_file",
         "Schreibt Text in eine Datei (legt sie an oder überschreibt sie). "
@@ -449,16 +519,19 @@ def build_registry(
         properties={
             "fact": {"type": "string", "description": "Die Information als vollständiger Satz"},
             "category": {"type": "string", "description": "z. B. person, vorliebe, termin, projekt"},
+            "replaces": {"type": "integer",
+                         "description": "ID eines veralteten oder widersprüchlichen Eintrags, der ersetzt wird"},
         },
         required=["fact"],
         status="Speichere im Gedächtnis",
     )
-    def remember(fact: str, category: str = "allgemein") -> dict:
-        return memory.remember(fact, category)
+    def remember(fact: str, category: str = "allgemein", replaces: int | None = None) -> dict:
+        return memory.remember(fact, category, replaces)
 
     @registry.tool(
         "recall",
-        "Durchsucht das Langzeitgedächtnis. Leere Suche = alle Einträge.",
+        "Durchsucht das Langzeitgedächtnis nach Bedeutung (auch ohne exakt gleiche Wörter). "
+        "Leere Suche = alle Einträge.",
         properties={"query": {"type": "string", "description": "Suchbegriff"}},
         status="Durchsuche Gedächtnis",
     )
@@ -479,6 +552,23 @@ def build_registry(
 
     register_desk_sensor(registry, config)
 
+    # ---------------------------------------------------------------- Nextcloud
+    _register_nextcloud(registry, config, memory, scheduler)
+
+    # ------------------------------------------------------------- E-Mail (lesen)
+    from ..integrations.mail_imap import register_mail_tools
+
+    register_mail_tools(registry, config)
+
+    # ------------------------------------------------------------- Spotify / Musik
+    from ..integrations.spotify import register_spotify_tools
+
+    register_spotify_tools(registry, config)
+
+    # ------------------------------------------------------- Hintergrund-Aufgaben
+    if tasks is not None:
+        _register_task_tools(registry, tasks)
+
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":
         if research is None:
@@ -488,6 +578,57 @@ def build_registry(
         _register_research_tools(registry, research)
 
     return registry
+
+
+def _register_nextcloud(registry: ToolRegistry, config: Config, memory: Memory, scheduler: "Scheduler") -> None:
+    """Nextcloud-Werkzeuge nur, wenn nextcloud.url und NEXTCLOUD_APP_PASSWORD gesetzt sind."""
+    from ..integrations.nextcloud import (NextcloudError, NextcloudService, NextcloudWriter,
+                                          register_nextcloud_tools, register_nextcloud_write_tools)
+
+    try:
+        service = NextcloudService.from_config(config)
+    except NextcloudError as exc:
+        log.warning("Nextcloud deaktiviert: %s", exc)
+        return
+    if service is None:
+        return
+    register_nextcloud_tools(registry, service)
+    if config.section("nextcloud").get("write", False):
+        register_nextcloud_write_tools(registry, NextcloudWriter(service))
+    # Termin-Hinweise einmal pro Scheduler (das HUD baut pro Fenster eine Registry)
+    if not getattr(scheduler, "_nextcloud_heartbeat", False):
+        scheduler._nextcloud_heartbeat = True
+        scheduler.add_heartbeat(lambda: service.check_upcoming(memory.storage, scheduler.notify))
+
+
+def _register_task_tools(registry: ToolRegistry, tasks: "TaskManager") -> None:
+    @registry.tool(
+        "start_background_task",
+        "Startet eine Aufgabe im Hintergrund; der Chat bleibt währenddessen frei. "
+        "kind 'research' = gründliche Recherche im Web mit schriftlichem Bericht und Quellen "
+        "(dauert einige Minuten, funktioniert auch rein lokal). Das Ergebnis kommt als Benachrichtigung.",
+        properties={
+            "kind": {"type": "string", "enum": tasks.kinds(), "description": "Art der Aufgabe"},
+            "goal": {"type": "string", "description": "Ziel bzw. Thema, möglichst genau"},
+        },
+        required=["kind", "goal"],
+        status="startet Hintergrund-Aufgabe",
+    )
+    def start_background_task(kind: str, goal: str) -> dict:
+        return tasks.create(kind, goal)
+
+    @registry.tool("background_tasks", "Zeigt die Hintergrund-Aufgaben mit Status und Fortschritt.")
+    def background_tasks() -> list:
+        return tasks.list(10) or ["(keine Hintergrund-Aufgaben)"]
+
+    @registry.tool(
+        "cancel_background_task",
+        "Bricht eine wartende oder laufende Hintergrund-Aufgabe ab.",
+        properties={"task_id": {"type": "integer", "description": "ID aus background_tasks"}},
+        required=["task_id"],
+    )
+    def cancel_background_task(task_id: int) -> str:
+        return "Abgebrochen." if tasks.cancel(task_id) else f"Keine offene Aufgabe mit ID {task_id}."
 
 
 def _register_research_tools(registry: ToolRegistry, research: "ResearchManager") -> None:
