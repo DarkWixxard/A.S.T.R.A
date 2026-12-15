@@ -87,6 +87,33 @@ class FontPaths:
         return pen.getCommands()
 
 
+def arc_text(font: "FontPaths", text: str, cx: float, cy: float, r: float, center_deg: float,
+             size: float, spacing: float = 0, style: str = "") -> str:
+    """Schrift, die sich an einen Kreis anschmiegt: jeder Buchstabe wird einzeln auf
+    den Bogen gesetzt und entlang der Rundung gedreht.
+
+    center_deg: Mitte des Texts in Grad (0 = rechts, 90 = unten, SVG-Richtung).
+    In der unteren Kreishälfte läuft der Text andersherum, damit er nicht auf dem
+    Kopf steht – er bleibt dabei innen lesbar von links nach rechts.
+    """
+    bottom = 0 < center_deg % 360 < 180
+    total = font.width(text, size, spacing)
+    span = math.degrees(total / r)
+    start = center_deg + span / 2 if bottom else center_deg - span / 2
+    out, cursor = [], 0.0
+    for ch in text:
+        w = font.width(ch, size)
+        if ch.strip():
+            off = math.degrees((cursor + w / 2) / r)
+            a = start - off if bottom else start + off
+            x, y = pol(cx, cy, r, a)
+            rot = a - 90 if bottom else a + 90
+            d = font.path(ch, size, 0, size * 0.35, anchor="middle")
+            out.append(f'<path d="{d}" transform="translate({x:.2f},{y:.2f}) rotate({rot:.2f})"/>')
+        cursor += w + spacing
+    return f'<g {style}>{"".join(out)}</g>'
+
+
 @lru_cache(maxsize=None)
 def brush() -> FontPaths:
     return FontPaths(BRUSH_FONT)
@@ -206,12 +233,9 @@ def emblem(p: dict[str, str], uid: str, cx: float = 256, cy: float = 256, s: flo
     for text, deg, r, size in (("A.S.T.R.A // CORE 01", -56, 233, 10),
                                ("SYS.ONLINE  98.7", 126, 233, 9.5),
                                ("NEURAL LINK", 206, 206, 8)):
-        x, y = pol(cx, cy, S(r), deg)
-        d = t.path(text, S(size), 0, S(size) * 0.35, anchor="middle", spacing=S(1.6))
-        # untere Hälfte andersherum drehen, damit der Text nicht auf dem Kopf steht
-        rot = deg - 90 if 0 < deg % 360 < 180 else deg + 90
-        labels.append(f'<path d="{d}" transform="translate({x:.1f},{y:.1f}) rotate({rot:.1f})" '
-                      f'{st(fill=ac, opacity=0.9)}/>')
+        # gebogen: die Buchstaben folgen der Rundung des Rings
+        labels.append(arc_text(t, text, cx, cy, S(r), deg, S(size), spacing=S(1.6),
+                               style=st(fill=ac, opacity=0.9)))
 
     # kleine Rechteck-Marker außen
     markers = []
@@ -229,10 +253,8 @@ def emblem(p: dict[str, str], uid: str, cx: float = 256, cy: float = 256, s: flo
     # Gradzahlen rund um den Ring (000, 030, …) – wie auf einem Peilring
     degrees = []
     for deg in range(0, 360, 30):
-        x, y = pol(cx, cy, S(197), deg - 90)
-        d = t.path(f"{deg:03d}", S(6.5), 0, S(6.5) * 0.35, anchor="middle", spacing=S(0.8))
-        degrees.append(f'<path d="{d}" transform="translate({x:.1f},{y:.1f}) rotate({deg:.1f})" '
-                       f'{st(fill=ac, opacity=0.55)}/>')
+        degrees.append(arc_text(t, f"{deg:03d}", cx, cy, S(197), deg - 90, S(6.5), spacing=S(0.8),
+                                style=st(fill=ac, opacity=0.55)))
 
     # Doppelklammern an den vier Diagonalen
     frame = []
