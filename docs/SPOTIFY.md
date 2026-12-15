@@ -35,6 +35,24 @@ Nichts einzurichten. ASTRA drückt unter Windows die virtuellen Medientasten –
 
 Solange eine App im „Development mode“ ist, darf sie nur von Konten genutzt werden, die du im Dashboard unter **User Management** einträgst – dein eigenes Konto als Besitzer geht immer.
 
+## Schnellbefehle (ohne KI-Modell)
+
+Kurze Befehle führt ASTRA direkt aus, ohne Gemini zu fragen. Das geht schneller, kostet keine
+Anfrage und klappt auch, wenn das Gemini-Tageslimit aufgebraucht ist:
+
+| Beispiel | Wirkung |
+|---|---|
+| „Nächstes Lied“, „Spiel nächstes Lied“, „Überspring das Lied“ | nächstes Lied |
+| „Vorheriges Lied“, „Letztes Lied nochmal“ | vorheriges Lied |
+| „Pause“, „Stopp die Musik“, „Musik aus“ | Pause |
+| „Spiel weiter“, „Musik wieder an“ | weiterspielen |
+| „Lauter“, „etwas leiser“, „viel lauter“, „Lautstärke auf 40“ | Lautstärke |
+| „Was läuft gerade?“, „Welches Lied ist das?“ | aktueller Titel |
+| „Spiel Lo-Fi Beats **auf Spotify**“ | suchen und abspielen |
+
+Erkannt wird nur, wenn der ganze Satz so ein Befehl ist. Alles andere, z. B. „Spiel Lo-Fi Beats“
+ohne „auf Spotify“, beantwortet wie bisher das Modell. Abschalten: `quick_commands: false` in `config.yaml`.
+
 ## Sicherheit
 
 - ASTRA bekommt nur die Rechte `user-read-playback-state`, `user-modify-playback-state` und `user-read-currently-playing` – keine Playlists ändern, kein Zugriff auf Profil oder Bibliothek.
