@@ -11,16 +11,13 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from ..policy import CONFIRM, OUTBOUND_TOOLS, WRITE_TOOLS, decide
+
 log = logging.getLogger("astra.tools")
 
-# Werkzeuge, die etwas verändern oder Daten nach außen geben. Sind nicht vertrauenswürdige
-# Inhalte (z. B. E-Mails) im Gespräch, fragen sie immer nach – auch wenn sie sonst ohne
-# Rückfrage laufen. Schutz gegen eingeschleuste Anweisungen ("Prompt Injection").
-SENSITIVE_WHEN_TAINTED = frozenset({
-    "run_shell_command", "write_text_file", "open_url", "open_application", "fetch_url",
-    "web_search", "remember", "forget", "remind_at", "cancel_reminder", "set_timer",
-    "start_research",
-})
+# Werkzeuge, die etwas verändern oder Daten nach außen geben (Risikostufen: astra/policy.py).
+# Sind nicht vertrauenswürdige Inhalte (z. B. E-Mails) im Gespräch, fragen sie immer nach.
+SENSITIVE_WHEN_TAINTED = OUTBOUND_TOOLS | WRITE_TOOLS
 
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
@@ -112,9 +109,7 @@ class ToolRegistry:
         tool = self._tools.get(name)
         if tool is None:
             return False
-        if tool.confirm:
-            return True
-        return self.tainted and (tool.sensitive or name in SENSITIVE_WHEN_TAINTED)
+        return decide(name, tool, tainted=self.tainted) == CONFIRM
 
     def clear_taint(self) -> None:
         """Neues Gespräch: keine fremden Inhalte mehr im Kontext."""

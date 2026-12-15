@@ -14,6 +14,7 @@ from .memory import Memory
 from .notify import Notifier, console_channel
 from .privacy import enforce_local_only
 from .scheduler import Scheduler
+from .tasks import create_task_manager
 from .tools import build_registry
 
 
@@ -80,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     notifier = Notifier(storage, config, app_name=config.assistant.get("name", "ASTRA"))
     scheduler = Scheduler(storage, notifier,
                           heartbeat_minutes=config.section("scheduler").get("heartbeat_minutes", 5))
+    # Hintergrund-Aufgaben (Recherche-Agent usw.), setzt Unterbrochenes nach einem Neustart fort
+    tasks = create_task_manager(config, storage, notifier)
 
     if args.web:
         from .interfaces.web import Hub, run_web
@@ -87,12 +90,15 @@ def main(argv: list[str] | None = None) -> int:
 
         hub = Hub()
         notifier.add_channel(hub.deliver)
+        tasks.emit = hub.broadcast
         scheduler.start()
+        tasks.start()
         # Ein gemeinsamer Recherche-Agent für alle offenen HUD-Fenster
         research = ResearchManager(config, emit=hub.broadcast) if provider == "gemini" else None
 
         def brain_factory() -> AstraBrain:
-            registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler)
+            registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler,
+                                      tasks=tasks)
             return create_brain(config, registry, memory, channel="web")
 
         run_web(config, brain_factory, hub, research, notifier)
@@ -107,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         notifier.add_channel(console_channel(speaker.say))
         notifier.deliver_pending(lambda items: all(console_channel(speaker.say)(i["text"], "") for i in items))
         scheduler.start()
-        registry = build_registry(config, memory, notify=notifier, scheduler=scheduler)
+        tasks.start()
+        registry = build_registry(config, memory, notify=notifier, scheduler=scheduler, tasks=tasks)
         brain = create_brain(config, registry, memory, channel="voice")
         run_voice_chat(brain, config, speaker)
         return 0
@@ -117,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     notifier.add_channel(console_channel())
     notifier.deliver_pending(lambda items: all(console_channel()(i["text"], "") for i in items))
     scheduler.start()
-    registry = build_registry(config, memory, notify=notifier, scheduler=scheduler)
+    tasks.start()
+    registry = build_registry(config, memory, notify=notifier, scheduler=scheduler, tasks=tasks)
     brain = create_brain(config, registry, memory, channel="cli")
     run_text_chat(brain, config)
     return 0

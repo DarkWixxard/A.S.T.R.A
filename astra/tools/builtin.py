@@ -30,6 +30,7 @@ log = logging.getLogger("astra.tools")
 if TYPE_CHECKING:
     from ..research import ResearchManager
     from ..scheduler import Scheduler
+    from ..tasks import TaskManager
 
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -92,6 +93,7 @@ def build_registry(
     notify: Callable[..., object] | None = None,
     research: "ResearchManager | None" = None,
     scheduler: "Scheduler | None" = None,
+    tasks: "TaskManager | None" = None,
 ) -> ToolRegistry:
     """Erstellt die Registry mit allen eingebauten Werkzeugen.
 
@@ -558,6 +560,10 @@ def build_registry(
 
     register_mail_tools(registry, config)
 
+    # ------------------------------------------------------- Hintergrund-Aufgaben
+    if tasks is not None:
+        _register_task_tools(registry, tasks)
+
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":
         if research is None:
@@ -585,6 +591,36 @@ def _register_nextcloud(registry: ToolRegistry, config: Config, memory: Memory, 
     if not getattr(scheduler, "_nextcloud_heartbeat", False):
         scheduler._nextcloud_heartbeat = True
         scheduler.add_heartbeat(lambda: service.check_upcoming(memory.storage, scheduler.notify))
+
+
+def _register_task_tools(registry: ToolRegistry, tasks: "TaskManager") -> None:
+    @registry.tool(
+        "start_background_task",
+        "Startet eine Aufgabe im Hintergrund; der Chat bleibt währenddessen frei. "
+        "kind 'research' = gründliche Recherche im Web mit schriftlichem Bericht und Quellen "
+        "(dauert einige Minuten, funktioniert auch rein lokal). Das Ergebnis kommt als Benachrichtigung.",
+        properties={
+            "kind": {"type": "string", "enum": tasks.kinds(), "description": "Art der Aufgabe"},
+            "goal": {"type": "string", "description": "Ziel bzw. Thema, möglichst genau"},
+        },
+        required=["kind", "goal"],
+        status="startet Hintergrund-Aufgabe",
+    )
+    def start_background_task(kind: str, goal: str) -> dict:
+        return tasks.create(kind, goal)
+
+    @registry.tool("background_tasks", "Zeigt die Hintergrund-Aufgaben mit Status und Fortschritt.")
+    def background_tasks() -> list:
+        return tasks.list(10) or ["(keine Hintergrund-Aufgaben)"]
+
+    @registry.tool(
+        "cancel_background_task",
+        "Bricht eine wartende oder laufende Hintergrund-Aufgabe ab.",
+        properties={"task_id": {"type": "integer", "description": "ID aus background_tasks"}},
+        required=["task_id"],
+    )
+    def cancel_background_task(task_id: int) -> str:
+        return "Abgebrochen." if tasks.cancel(task_id) else f"Keine offene Aufgabe mit ID {task_id}."
 
 
 def _register_research_tools(registry: ToolRegistry, research: "ResearchManager") -> None:
