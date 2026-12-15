@@ -283,12 +283,67 @@ class Storage:
             rows = db.execute("SELECT * FROM notifications ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
+    # ------------------------------------------------------- Hintergrund-Aufgaben
+    def add_task(self, kind: str, goal: str, state: dict | None = None) -> dict:
+        now = _now()
+        with self.connect() as db:
+            cur = db.execute("INSERT INTO tasks(kind, goal, status, state, created, updated) "
+                             "VALUES (?, ?, 'queued', ?, ?, ?)",
+                             (kind, goal, json.dumps(state or {}, ensure_ascii=False), now, now))
+            task_id = int(cur.lastrowid)
+        return self.task(task_id)  # type: ignore[return-value]
+
+    def task(self, task_id: int) -> dict | None:
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        return _task_row(row) if row else None
+
+    def tasks(self, statuses: tuple[str, ...] | None = None, limit: int = 50) -> list[dict]:
+        with self.connect() as db:
+            if statuses:
+                marks = ",".join("?" * len(statuses))
+                rows = db.execute(f"SELECT * FROM tasks WHERE status IN ({marks}) ORDER BY id LIMIT ?",
+                                  (*statuses, limit)).fetchall()
+            else:
+                rows = db.execute("SELECT * FROM tasks ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [_task_row(r) for r in rows]
+
+    def update_task(self, task_id: int, *, status: str | None = None, state: dict | None = None,
+                    result: str | None = None, only_if: tuple[str, ...] | None = None) -> bool:
+        """Ändert eine Aufgabe. only_if: nur, wenn der Status noch einer dieser Werte ist."""
+        fields, values = ["updated = ?"], [_now()]
+        if status is not None:
+            fields.append("status = ?")
+            values.append(status)
+        if state is not None:
+            fields.append("state = ?")
+            values.append(json.dumps(state, ensure_ascii=False))
+        if result is not None:
+            fields.append("result = ?")
+            values.append(result)
+        sql = f"UPDATE tasks SET {', '.join(fields)} WHERE id = ?"
+        values.append(task_id)
+        if only_if:
+            sql += f" AND status IN ({','.join('?' * len(only_if))})"
+            values.extend(only_if)
+        with self.connect() as db:
+            return db.execute(sql, values).rowcount > 0
+
     # -------------------------------------------------------------- Einmal-Marken
     def mark_once(self, key: str) -> bool:
         """True beim ersten Aufruf mit diesem Schlüssel, danach False (z. B. Termin-Hinweise)."""
         with self.connect() as db:
             cur = db.execute("INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)", ("once:" + key, _now()))
             return cur.rowcount > 0
+
+
+def _task_row(row: Any) -> dict:
+    item = dict(row)
+    try:
+        item["state"] = json.loads(item.get("state") or "{}")
+    except json.JSONDecodeError:
+        item["state"] = {}
+    return item
 
 
 def open_storage(config: Any) -> Storage:

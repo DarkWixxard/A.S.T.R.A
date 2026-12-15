@@ -367,6 +367,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 ## Phase 3 – Autonomie, Background Work, Multi-Agent
 
 ### 3.1 Task-Manager und Worker
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/tasks.py`: Worker-Thread arbeitet die Tabelle `tasks` ab (`queued` → `running` → `done`/`failed`/`cancelled`), Agenten speichern nach jedem Schritt ihren Stand und machen nach einem Neustart dort weiter; Abbrechen wirkt auch über einen Neustart. Werkzeuge `start_background_task`, `background_tasks`, `cancel_background_task`; Fortschritt als `{"type": "task"}`-Ereignis ans HUD, Ergebnis als Benachrichtigung. Statt asyncio ein Thread (wie Scheduler und Recherche).
 - **Ziel:** Aufgaben laufen im Hintergrund, während der Chat benutzbar bleibt.
 - **Dateien:** neu `astra/tasks.py`; `astra/interfaces/web.py`
 - **Technologien:** asyncio
@@ -376,6 +377,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Task läuft weiter, während gechattet wird; überlebt einen Neustart und setzt fort.
 
 ### 3.2 Agenten-Basis und Orchestrator
+- **Status:** ✅ Basis umgesetzt (15.12.2026) – `astra/agents/base.py` (Agent mit eigener Werkzeug-Teilmenge), `astra/llm.py` (einfache Modell-Anfragen für Gemini und Ollama). Delegieren läuft über `start_background_task(kind, goal)`. Die Chat-Gehirne bleiben vorerst getrennt.
 - **Ziel:** Spezialisierte Agenten mit eigenem Prompt und eigener Werkzeug-Teilmenge.
 - **Dateien:** neu `astra/agents/`; Gehirn-Klassen werden zur gemeinsamen Basis
 - **Abhängigkeiten:** 3.1
@@ -383,6 +385,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** `delegate("research", …)` nutzt nur Recherche-Werkzeuge.
 
 ### 3.3 Research-Agent
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/agents/research.py`: Plan → Suche → Seiten lesen → Notizen mit wörtlichen Zitaten (nur solche, die wirklich auf der Seite stehen) → Bericht mit Belegen [n] → Prüfen → `data/reports/*.md` → Benachrichtigung. Läuft auch rein lokal (lokale Suche + Ollama). Budget über `agents.research` (Suchanfragen, Seiten, Minuten). Parallele Werkzeugaufrufe noch nicht.
 - **Ziel:** Mehrstufige, auch längere Recherche mit Bericht – die wichtigste öffentlich gezeigte ROSE-Fähigkeit.
 - **Dateien:** `astra/agents/research.py`
 - **Abhängigkeiten:** 3.1, 2.4
@@ -391,12 +394,14 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 - **Testkriterien:** Bericht mit mindestens 5 Quellen und Zitaten; Fortsetzen nach Abbruch funktioniert.
 
 ### 3.4 Verifier
+- **Status:** ✅ umgesetzt (15.12.2026) – Teil des Recherche-Agenten: prüft den Entwurf gegen die Notizen, lässt nicht belegte Aussagen einmal überarbeiten und listet, was dann noch offen ist, unter „Prüfhinweise“ im Bericht.
 - **Ziel:** Ergebnisse vor der Ausgabe gegen Ziel und Quellen prüfen.
 - **Abhängigkeiten:** 3.3
 - **Schwierigkeit:** mittel · **Priorität:** P2
 - **Testkriterien:** Eine absichtlich falsche Behauptung im Entwurf wird erkannt.
 
 ### 3.5 Policy-Schicht
+- **Status:** ✅ umgesetzt (15.12.2026) – `astra/policy.py`: Risikostufen `lesen`/`aussen`/`schreiben`; im Gespräch fragt alles mit Risiko nach, sobald fremde Inhalte gelesen wurden; Hintergrund-Aufgaben dürfen nie `schreiben` oder Werkzeuge mit Bestätigung – stattdessen Benachrichtigung „Freigabe ausstehend“ und Eintrag im Audit-Log (`BackgroundGate`).
 - **Ziel:** Autonomie ohne Kontrollverlust.
 - **Dateien:** neu `astra/policy.py`; `astra/tools/registry.py`
 - **Abhängigkeiten:** 1.3, 3.1

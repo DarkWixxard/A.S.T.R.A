@@ -180,6 +180,23 @@ mail:
   allow_cloud: false         # true = Mails dürfen auch an Gemini gehen (nicht empfohlen)
 
 # ------------------------------------------------------------
+#  Hintergrund-Agenten (Phase 3)
+#  "Recherchiere gründlich …" startet den Recherche-Agenten im Hintergrund:
+#  Plan -> Suche -> Seiten lesen -> Bericht -> Prüfen -> data/reports/*.md
+#  Läuft mit Gemini oder rein lokal (provider: ollama). Hintergrund-Aufgaben
+#  dürfen nie etwas schreiben oder ausführen (siehe astra/policy.py).
+# ------------------------------------------------------------
+agents:
+  research:
+    max_queries: 4           # Suchanfragen
+    max_pages: 8             # höchstens so viele Seiten lesen
+    min_sources: 5           # weniger brauchbare Quellen -> Hinweis im Ergebnis
+    max_minutes: 20          # Zeitbudget fürs Lesen
+    page_chars: 6000         # so viel Text pro Seite geht ans Modell
+    model: ""                # leer = gemini.model bzw. ollama.model
+    path: "data/reports"
+
+# ------------------------------------------------------------
 #  Schreibtischsensor (ESP32 + BME280, siehe firmware/schreibtisch_sensor)
 #  Das Token gehört in die .env:  ESP32_TOKEN=...
 # ------------------------------------------------------------

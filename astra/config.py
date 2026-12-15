@@ -100,6 +100,10 @@ DEFAULTS: dict[str, Any] = {
         "ca_file": "",
         "allow_cloud": False,
     },
+    "agents": {
+        "research": {"max_queries": 4, "max_pages": 8, "min_sources": 5, "max_minutes": 20,
+                     "page_chars": 6000, "model": "", "path": "data/reports"},
+    },
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
     "research": {
         "model": "",
