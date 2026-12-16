@@ -124,7 +124,7 @@ voice:
   web_rate: 1.05                  # Sprechtempo: 0.5 (langsam) – 2.0 (schnell)
   web_pitch: 1.0                  # Tonhöhe:     0.5 (tief)    – 1.5 (hoch)
   # Aktivierungswort – ASTRA reagiert nur, wenn der Satz dieses Wort enthält
-  wake_word: "hey astra"
+  wake_word: "astra"
   # Typische Verhörer für den Namen (gelten nur zusammen mit "hey", z. B. "hey aster")
   wake_word_variants: ["aster", "astro", "estra", "austra"]
   # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
