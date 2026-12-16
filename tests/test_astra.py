@@ -774,3 +774,17 @@ def test_modellnamen_werden_beim_start_geprueft(monkeypatch):
     assert gemini_models.chain_for(cfg) == ["gut", "auch-gut"]
     assert brain_gemini.check_model_names(client, cfg) == []   # nur einmal pro Start
     gemini_models.reset()
+
+
+def test_research_max_bloecke():
+    from astra.config import Config
+    from astra.research import ResearchManager
+    cfg = Config()
+    rm = ResearchManager(cfg, emit=lambda _e: None)
+    assert rm._max_blocks(4) == 16                     # Standard aus der Config
+    cfg.data["research"]["max_bloecke"] = 2
+    assert rm._max_blocks(4) == 4                      # nie weniger als unterthemen
+    cfg.data["research"]["max_bloecke"] = 999
+    assert rm._max_blocks(4) == 40                     # Obergrenze
+    cfg.data["research"]["max_bloecke"] = 0
+    assert rm._max_blocks(4) == 8                      # 0 = wie früher: unterthemen + 4

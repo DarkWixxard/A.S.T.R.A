@@ -213,7 +213,7 @@ brain:
   # Schnellsuche ohne Gemini: „Was weiß ich über X?“, „Such im Brain nach X“,
   # „Zeig mir aus dem Brain X“, „Brain: X“ -> direkt aus dem Brain, in unter einer Sekunde
   schnellsuche: true
-  ansicht_treffer: 8             # wie viele Einträge das Dashboard zeigt (1–20)
+  ansicht_treffer: 30            # höchstens so viele Einträge zeigt das Dashboard (1–100)
 
 # ------------------------------------------------------------
 #  Spotify / Musik (Phase 4.2) – Details: docs/SPOTIFY.md
@@ -355,6 +355,10 @@ research:
   model: ""
   # Wie viele Blickwinkel/Unterfragen der Agent recherchiert (mehr = gründlicher).
   unterthemen: 4
+  # Höchstzahl an Info-Karten (Text, Zahlen, Diagramme) pro Recherche – Bilder und Videos
+  # kommen noch dazu. Mindestens so viele wie unterthemen. Im Spar-Modus kostet mehr
+  # KEINE zusätzliche Anfrage, die Antwort wird nur länger. Höchstens 40.
+  max_bloecke: 16
   # Wie viele Suchen gleichzeitig laufen. 1 = langsamer, aber schont das Minutenlimit.
   parallel: 4
   # Fotos von Wikimedia Commons (frei, kein Schlüssel nötig)
