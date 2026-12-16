@@ -114,10 +114,10 @@ function pickVoice() {
   }
 }
 
-function speak(text) {
-  if (!$("opt-speak").checked || !("speechSynthesis" in window)) return;
+function speak(text, onEnd) {
+  if (!$("opt-speak").checked || !("speechSynthesis" in window)) { onEnd?.(); return; }
   const clean = text.replace(/https?:\/\/\S+/g, "Link").replace(/[*_#`>]/g, "").trim();
-  if (!clean) return;
+  if (!clean) { onEnd?.(); return; }
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = state.lang;
   if (state.voice) u.voice = state.voice;
@@ -129,7 +129,9 @@ function speak(text) {
       setOrb("idle");
       state.followUpUntil = Date.now() + 8000;
     }
+    onEnd?.();
   };
+  u.onerror = () => onEnd?.();
   speechSynthesis.speak(u);
 }
 
@@ -288,6 +290,12 @@ const Attach = {
 
 function send(text) {
   text = text.trim();
+  if (Confirm.pending && !Attach.items.length) {   // getippte Antwort auf eine Rückfrage
+    input.value = "";
+    $("transcript").textContent = "";
+    if (text) Confirm.answer(text);
+    return;
+  }
   // „zeig das HUD“ / „versteck das HUD“ erledigt das HUD selbst – ohne KI, also sofort
   const hud = Attach.items.length ? null : hudCommand(text);
   if (hud) {
@@ -433,11 +441,139 @@ function stopAnswer() {
   speechSynthesis.cancel();
   state.speakBuffer = "";
   $("confirm").hidden = true;
+  Confirm.cancel();
   setOrb("thinking", "bricht ab");
 }
 
 /* ------------------------------------------------------------ Bestätigung */
+// Standard: per Sprache. ASTRA fragt laut, die nächste Äußerung (ohne Aktivierungswort)
+// oder eine getippte Antwort gilt als Ja/Nein. Ein Nein hat immer Vorrang, Unklares
+// wird nie als Ja gewertet. Was ASTRA während ihrer eigenen Frage hört, zählt nicht.
+const YES_WORDS = new Set(["ja", "jawohl", "jo", "jep", "yes", "ok", "okay", "klar", "genau", "gerne",
+  "mach", "machs", "bestätigt", "bestätige", "erlaubt", "los"]);
+const NO_WORDS = new Set(["nein", "nee", "nö", "ne", "nicht", "no", "nope", "stopp", "stop", "abbrechen",
+  "abbruch", "lass", "lieber", "keinesfalls", "niemals", "warte"]);
+
+function parseYesNo(text) {
+  const words = (text || "").toLowerCase().match(/[a-zäöüß]+/g) || [];
+  if (words.some((w) => NO_WORDS.has(w))) return false;
+  if (words.some((w) => YES_WORDS.has(w))) return true;
+  return null;
+}
+
+const Confirm = {
+  queue: [],
+  current: null,
+  readyAt: Infinity,      // erst nach der eigenen Frage zuhören
+  _timer: null,
+  get pending() { return !!this.current; },
+
+  // Hört ASTRA gerade sich selbst? Dann Erkanntes verwerfen.
+  deaf(startedAt = Date.now()) {
+    return this.pending && (speechSynthesis.speaking || startedAt < this.readyAt);
+  },
+
+  question(req) {
+    const v = req.input && typeof req.input.vorschau === "string" ? req.input.vorschau.trim() : "";
+    const what = v ? v.replace(/[.!?]+$/, "") : `Ich möchte „${req.tool.replace(/_/g, " ")}“ ausführen`;
+    return `${what}. Soll ich das machen?`;
+  },
+
+  details(req) {
+    const rest = Object.entries(req.input || {}).filter(([k]) => k !== "vorschau");
+    return rest.map(([k, val]) => `${k}: ${typeof val === "string" ? val : JSON.stringify(val)}`).join(" · ");
+  },
+
+  ask(req) {
+    this.queue.push(req);
+    if (!this.current) this.next();
+  },
+
+  next() {
+    this.current = this.queue.shift() || null;
+    if (!this.current) return;
+    const req = this.current;
+    Sleep.activity();
+    const q = this.question(req);
+    const extra = this.details(req);
+    addMsg("system", `⚠ Bestätigung: ${q}${extra ? "\n" + extra : ""}\n(„ja“ oder „nein“ sagen oder tippen)`);
+    Sub.say(q);
+    Sub.show();
+    state.followUpUntil = Date.now() + 120000;    // Antwort ohne Aktivierungswort
+    this.sayThenListen(q);
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => {               // Server lehnt nach 2 Minuten ohnehin ab
+      if (this.current === req) this.finish(false, "Keine Antwort – ich lasse es.");
+    }, 115000);
+  },
+
+  // Frage vorlesen, danach zuhören. Falls die Sprachausgabe kein Ende meldet,
+  // spätestens nach einer geschätzten Sprechdauer.
+  sayThenListen(text) {
+    const req = this.current;
+    this.readyAt = Infinity;
+    let done = false;
+    const listen = () => {
+      if (done || this.current !== req) return;
+      done = true;
+      clearTimeout(guard);
+      this.readyAt = Date.now() + 300;
+      setOrb("listening");
+      startListening();
+    };
+    const guard = setTimeout(listen, Math.min(15000, 1500 + text.length * 90));
+    speak(text, listen);
+  },
+
+  // true = als Antwort verbraucht
+  answer(text) {
+    if (!this.current) return false;
+    const ok = parseYesNo(text);
+    if (ok === null) {
+      Sub.user(text);
+      this.sayThenListen("Das habe ich nicht verstanden. Bitte sag ja oder nein.");
+      Sub.say("Bitte „ja“ oder „nein“.");
+      Sub.show();
+      return true;
+    }
+    Sub.user(text);
+    this.finish(ok, ok ? "Okay." : "Gut, dann nicht.");
+    return true;
+  },
+
+  finish(ok, reply) {
+    const req = this.current;
+    clearTimeout(this._timer);
+    this.current = null;
+    this.readyAt = Infinity;
+    state.followUpUntil = Date.now() + 8000;
+    if (req && state.ws?.readyState === 1) {
+      state.ws.send(JSON.stringify({ type: "confirm", id: req.id, approved: ok }));
+    }
+    if (req) addMsg("system", ok ? `✔ ${req.tool} erlaubt` : `✖ ${req.tool} abgelehnt`);
+    if (reply) { speak(reply); Sub.say(reply); }
+    this.next();
+  },
+
+  cancel() {
+    clearTimeout(this._timer);
+    this.queue = [];
+    this.current = null;
+    this.readyAt = Infinity;
+  },
+};
+
+// Ohne nutzbares Mikrofon (oder mit bestaetigung: "fenster") bleibt das Fenster.
+function voiceConfirmPossible() {
+  return state.confirmMode !== "fenster" && !!recognition && !Meter.muted;
+}
+
 function askConfirm(req) {
+  if (voiceConfirmPossible()) { Confirm.ask(req); return; }
+  askConfirmWindow(req);
+}
+
+function askConfirmWindow(req) {
   $("confirm-tool").textContent = req.tool;
   $("confirm-input").textContent = JSON.stringify(req.input, null, 2);
   $("confirm").hidden = false;
@@ -499,6 +635,7 @@ function setupRecognition() {
     if (!$("opt-wake").checked || Date.now() < state.followUpUntil) setOrb("listening");
   };
   recognition.onresult = (ev) => {
+    if (Confirm.deaf()) { finalText = ""; interimText = ""; return; }   // eigene Frage nicht als Antwort werten
     interimText = "";
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const res = ev.results[i];
@@ -549,7 +686,13 @@ function wakeRegex() {
   return new RegExp(`\\b${esc}\\b[,.!?]?`, "i");
 }
 
-function handleUtterance(text) {
+function handleUtterance(text, startedAt = Date.now()) {
+  if (Confirm.pending) {
+    if (Confirm.deaf(startedAt)) return;
+    // „Hey ASTRA, ja“ ist auch eine Antwort
+    Confirm.answer(text.replace(wakeRegex(), " "));
+    return;
+  }
   if ($("opt-wake").checked && Date.now() > state.followUpUntil) {
     const m = text.match(wakeRegex());
     if (!m) return;
@@ -608,7 +751,7 @@ function setupServerRecognition() {
           if (!res.ok) { toast(data.detail || "Spracherkennung fehlgeschlagen."); stopRequested = true; }
           else if (data.text) {
             $("transcript").textContent = data.text;
-            handleUtterance(data.text);
+            handleUtterance(data.text, started);
           }
         } catch { toast("Spracherkennung nicht erreichbar."); }
         if (orb.dataset.state === "thinking" && !state.busy) setOrb("idle");
@@ -1046,7 +1189,7 @@ const Sleep = {
     if (orb.dataset.state === "idle") setOrb("idle");
   },
   shouldSleep() {
-    if (orb.dataset.state !== "idle" || speechSynthesis.speaking) return false;
+    if (orb.dataset.state !== "idle" || speechSynthesis.speaking || Confirm.pending) return false;
     // Wach bleiben, solange eine Antwort als Untertitel zu lesen ist
     if (View.minimal && $("subtitle").classList.contains("show")) return false;
     if ($("opt-wake")?.checked && Date.now() > state.followUpUntil + 1500) return true;
@@ -1154,6 +1297,7 @@ async function init() {
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
     state.view = cfg.view === "voll" ? "voll" : "minimal";
     state.wakeOnStart = cfg.wake_on_start !== false;
+    state.confirmMode = cfg.confirm === "fenster" ? "fenster" : "sprache";
     if (cfg.sleep_after_seconds !== undefined) Sleep.afterMs = Math.max(0, Number(cfg.sleep_after_seconds) || 0) * 1000;
     if (cfg.pause_seconds) state.pauseMs = Math.max(500, Number(cfg.pause_seconds) * 1000) || state.pauseMs;
     $("sys-core").textContent = cfg.provider || "–";

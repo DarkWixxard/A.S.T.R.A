@@ -187,6 +187,8 @@ def create_app(
             "sleep_after_seconds": config.web.get("schlaf_nach_sekunden", 120),
             "view": "voll" if str(config.web.get("ansicht", "minimal")).strip().lower() == "voll" else "minimal",
             "wake_on_start": bool(config.web.get("aktivierungswort_beim_start", True)),
+            "confirm": "fenster" if str(config.web.get("bestaetigung", "sprache")).strip().lower() == "fenster"
+                       else "sprache",
             "provider": "Lokal" if provider_of(config) == "ollama" else provider_of(config).capitalize(),
             "local_only": local_only(config),
             "web_stt": web_stt_mode(config),

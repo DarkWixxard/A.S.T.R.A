@@ -331,6 +331,9 @@ web:
   # Hinweis: Mit voice.web_stt: "browser" schickt Chrome/Edge die Aufnahme dafür
   # dauerhaft zur Erkennung an Google bzw. Microsoft. "server" erkennt lokal.
   aktivierungswort_beim_start: true
+  # Wie heikle Aktionen bestätigt werden: "sprache" = ASTRA fragt laut, du sagst „ja“ oder „nein“
+  # (oder tippst es); ohne Mikrofon erscheint ersatzweise das Fenster. "fenster" = immer Fenster.
+  bestaetigung: "sprache"
 
 # ------------------------------------------------------------
 #  Recherche-Agent ("Astra, recherchiere …") – baut im HUD ein

@@ -106,6 +106,13 @@ was ASTRA antwortet, erscheint kurz als Untertitel darunter. ASTRA hört gleich 
 Die Befehle wirken nur als ganzer Satz – „Zeig mir alles über Tesla“ geht ganz normal an ASTRA.
 Wer lieber die volle Ansicht beim Start möchte: `web.ansicht: "voll"` in `config.yaml`.
 
+**Bestätigen per Sprache:** Bei heiklen Aktionen erscheint kein Fenster. ASTRA fragt laut
+(„Im Brain speichern: ‚Solar‘. Soll ich das machen?“), du antwortest einfach **„ja“** oder
+**„nein“**, ohne Aktivierungswort. Tippen geht auch. Ein Nein gewinnt immer, Unklares fragt
+ASTRA nach, nichts gilt als Ja. Was ASTRA während ihrer eigenen Frage hört, zählt nicht.
+Ohne Antwort ist es nach 2 Minuten abgelehnt. Ist das Mikrofon stumm oder nicht verfügbar,
+kommt ersatzweise das Fenster. Immer Fenster: `web.bestaetigung: "fenster"`.
+
 **Farbe des HUD wechseln:** in `config.yaml` bei `web.theme` eintragen (Standard: `violett`)
 und die Seite neu laden.
 
@@ -326,7 +333,7 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 ## Sicherheit
 
 - **Heikle Aktionen nur mit Bestätigung**: Terminal-Befehle und Datei-Schreiben musst du jedes
-  Mal erlauben (im HUD per Dialog, im Sprachmodus mit „Ja“).
+  Mal erlauben (per Sprache mit „Ja“; ohne Mikrofon im HUD per Fenster).
 - **Dateizugriff begrenzt** auf `tools.file_root` – Pfade außerhalb werden blockiert.
 - **HUD nur lokal**: Der Server lauscht auf `127.0.0.1`, ist also nur von deinem Rechner aus
   erreichbar. Stell das **nicht** auf `0.0.0.0`, solange es keine Anmeldung gibt – sonst könnte
