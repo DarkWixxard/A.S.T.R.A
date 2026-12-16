@@ -34,6 +34,8 @@ WRITE_TOOLS = frozenset({
     "delete_task", "create_note", "update_note", "delete_note", "create_deck_card",
     "move_deck_card", "nc_upload_file", "nc_move_file", "nc_delete_file",
     "save_mail_draft", "send_mail",
+    # ASTRA BRAIN (Wissensnetz)
+    "brain_remember", "brain_link", "brain_run_function",
 })
 
 

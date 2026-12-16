@@ -112,6 +112,8 @@ DEFAULTS: dict[str, Any] = {
         "allow_send": False,
         "send_allowlist": [],
     },
+    "brain": {"enabled": False, "url": "http://127.0.0.1:8000", "ca_file": "", "timeout": 15,
+              "functions": False},
     "spotify": {"enabled": True, "client_id": "", "redirect_port": 8888, "token_path": "data/spotify_token.json"},
     "desktop": {"app_window": True, "open_on_start": True, "notifications": True},
     "agents": {

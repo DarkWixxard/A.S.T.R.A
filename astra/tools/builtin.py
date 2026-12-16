@@ -565,6 +565,11 @@ def build_registry(
 
     register_spotify_tools(registry, config)
 
+    # ------------------------------------------------------- ASTRA BRAIN (Wissensnetz)
+    from ..integrations.brain import register_brain_tools
+
+    register_brain_tools(registry, config)
+
     # ------------------------------------------------------- Hintergrund-Aufgaben
     if tasks is not None:
         _register_task_tools(registry, tasks)
