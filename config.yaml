@@ -328,6 +328,8 @@ web:
   # Nach so vielen Sekunden ohne Aktivität geht ASTRA in den Schlafmodus
   # (der Kern spaltet sich auf). 0 = nur schlafen, wenn das Aktivierungswort an ist.
   schlaf_nach_sekunden: 120
+  # Größe des ASTRA-Kerns in der Bildschirmmitte in Prozent (100 = so groß wie früher, 30–150)
+  kern_groesse: 75
   # Ansicht beim Öffnen des HUD:
   #   "minimal" = nur der ASTRA-Kern (mit Untertiteln). „Hey Astra, zeig das HUD“ blendet
   #               alles ein, „Hey Astra, versteck das HUD“ wieder aus. Taste H schaltet um.
