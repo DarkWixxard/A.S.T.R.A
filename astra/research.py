@@ -347,6 +347,40 @@ class ResearchManager:
         self._cancel.set()
         return True
 
+    # ----------------------------------------------- Fertige Daten anzeigen
+    # Für Ansichten ohne KI (z. B. Treffer aus ASTRA BRAIN): dasselbe Dashboard, derselbe
+    # Verlauf, aber die Daten liefert der Aufrufer selbst.
+    def open_view(self, thema: str, titel: str = "", art: str = "ansicht") -> dict[str, Any]:
+        thema = _clip(thema, 200)
+        slug = _slug(f"{art}-{thema}")[:40].strip("-") or art
+        job = {"id": f"{datetime.now():%Y%m%d-%H%M%S}-{slug}", "thema": thema,
+               "titel": _clip(titel or thema, 40).upper(), "bloecke": [], "quellen": [], "fazit": "",
+               "start": time.time(), "status": "läuft", "art": art}
+        self.emit({"type": "research_start", "id": job["id"], "thema": thema, "titel": job["titel"], "art": art})
+        return job
+
+    def view_status(self, job: dict[str, Any], text: str, progress: float) -> None:
+        self._status(job, text, progress)
+
+    def view_block(self, job: dict[str, Any], raw: dict[str, Any]) -> None:
+        block = normalize_block(raw)
+        if block:
+            # Absätze behalten (z. B. „Verknüpft mit: …“ in eigener Zeile)
+            lines = [_clip(line, 700) for line in str(raw.get("text") or "").split("\n")]
+            if len(lines) > 1:
+                block["text"] = _clip(" ".join(lines), 900) if sum(map(len, lines)) > 900 else "\n".join(l for l in lines if l)
+            self._add_block(job, block)
+
+    def view_done(self, job: dict[str, Any], fazit: str = "") -> None:
+        job["fazit"] = fazit
+        job["status"] = "fertig"
+        self._save(job)
+        self.emit({"type": "research_done", "id": job["id"], "fazit": fazit, "quellen": len(job["quellen"]),
+                   "bloecke": len(job["bloecke"]), "status": "fertig"})
+
+    def view_error(self, job: dict[str, Any], text: str) -> None:
+        self.emit({"type": "research_error", "id": job["id"], "text": text})
+
     # --------------------------------------------------------------- Verlauf
     def history(self) -> list[dict[str, Any]]:
         if not self.folder.exists():

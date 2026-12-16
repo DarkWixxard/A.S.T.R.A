@@ -67,6 +67,35 @@ Hintergrund-Aufgaben dürfen gar nicht ins Brain schreiben.
 Beispiele: „Was weiß ich über mein Projekt Fabrik?“, „Merk dir im Brain: Idee – Solaranlage
 aufs Garagendach“, „Verknüpf das mit dem Eintrag Garage“.
 
+## Treffer im Dashboard – schnell und ohne Gemini
+
+Fragen wie diese beantwortet ASTRA **direkt aus dem Brain**, ganz ohne Sprachmodell. Das kostet
+keine Gemini-Anfrage und ist in Sekundenbruchteilen fertig:
+
+- „Was weiß ich über das Projekt Fabrik?“
+- „Such im Brain nach Garage“ / „Durchsuch mein Brain nach Kosten“
+- „Was steht im Brain über Python?“
+- „Zeig mir aus dem Brain alles über Urlaub“ / „Hol mir die Fabrik aus dem Brain raus“
+- „Brain: Kündigung“
+
+Die Treffer öffnen sich im **Recherche-Dashboard** des HUD: eine Kachel pro Eintrag (Art,
+Schlagwörter, Inhalt, Verknüpfungen, unbestätigte Einträge sind markiert), dazu die Anzahl der
+Treffer. ASTRA liest eine kurze Zusammenfassung vor, die nur aus den Brain-Daten gebaut wird.
+Die Ansicht landet auch im **Verlauf** des Dashboards. Rückfragen („Erzähl mehr zum zweiten“)
+gehen danach wie gewohnt an das Sprachmodell, das die Antwort kennt.
+
+Sucht das Sprachmodell bei anderen Formulierungen selbst im Brain, öffnet sich das Dashboard
+ebenfalls – die Antwort spricht dann das Modell.
+
+„Was weißt **du** über …“ bleibt bewusst eine Frage an ASTRA (Allgemeinwissen), nicht ans Brain.
+
+```yaml
+brain:
+  dashboard: true        # Treffer im Recherche-Dashboard zeigen
+  schnellsuche: true     # die Sätze oben ohne Gemini beantworten
+  ansicht_treffer: 8     # Einträge im Dashboard (1–20)
+```
+
 ## Regeln, die ASTRA einhält
 
 - Neues ist nie „verified“: Ideen werden `hypothesis`, alles andere `ai_suggestion`. Du

@@ -217,6 +217,16 @@ class LocalBrain:
         with self._lock:
             return ctx.visible_history(_wrap(self.messages))
 
+    def note_exchange(self, user_text: str, reply: str) -> None:
+        """Ohne Modell beantwortete Frage (z. B. Brain-Ansicht) ins Gespräch übernehmen."""
+        if not reply:
+            return
+        with self._lock:
+            self.messages.append({"role": "user", "content": user_text})
+            self.messages.append({"role": "assistant", "content": reply})
+            self.registry.tainted = True
+            self._persist()
+
     def cancel(self) -> None:
         self._cancel.set()
 
