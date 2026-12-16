@@ -29,6 +29,14 @@ def test_default_view_is_minimal_with_wake_word(tmp_path):
     cfg = _client(tmp_path).get("/api/config").json()
     assert cfg["view"] == "minimal"
     assert cfg["wake_on_start"] is True
+    assert cfg["confirm"] == "sprache"
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("sprache", "sprache"), ("Fenster", "fenster"), ("quatsch", "sprache"),
+])
+def test_confirm_setting(tmp_path, value, expected):
+    assert _client(tmp_path, bestaetigung=value).get("/api/config").json()["confirm"] == expected
 
 
 @pytest.mark.parametrize("value, expected", [

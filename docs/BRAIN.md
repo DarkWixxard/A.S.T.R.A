@@ -57,6 +57,9 @@ ASTRA neu starten. Fertig.
 | `brain_link` | Zwei Einträge verknüpfen (`origin: astra`, Sicherheit 0,6) | nur in „belasteten“ Gesprächen* |
 | `brain_functions` / `brain_run_function` | Brain-Funktionen auflisten / ausführen (nur mit `functions: true`) | immer |
 
+Bestätigt wird per Sprache: ASTRA fragt laut, du sagst „ja“ oder „nein“ (siehe README,
+„Bestätigen per Sprache“).
+
 \* Hat ASTRA im Gespräch fremde Inhalte gelesen (Web, Mails, Dateien – und auch Brain-Inhalte,
 weil darin z. B. kopierte Webtexte stehen können), fragt sie vor jedem Schreiben nach.
 Hintergrund-Aufgaben dürfen gar nicht ins Brain schreiben.

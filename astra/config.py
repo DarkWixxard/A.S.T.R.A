@@ -82,7 +82,7 @@ DEFAULTS: dict[str, Any] = {
     "logging": {"path": "data/logs", "level": "INFO", "audit": True},
     "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett", "extra_hosts": [],
             "schlaf_nach_sekunden": 120, "ansicht": "minimal",
-            "aktivierungswort_beim_start": True},
+            "aktivierungswort_beim_start": True, "bestaetigung": "sprache"},
     "nextcloud": {
         "url": "",
         "user": "astra",
