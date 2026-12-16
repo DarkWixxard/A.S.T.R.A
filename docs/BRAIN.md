@@ -93,7 +93,7 @@ ebenfalls – die Antwort spricht dann das Modell.
 brain:
   dashboard: true        # Treffer im Recherche-Dashboard zeigen
   schnellsuche: true     # die Sätze oben ohne Gemini beantworten
-  ansicht_treffer: 8     # Einträge im Dashboard (1–20)
+  ansicht_treffer: 30    # höchstens so viele Einträge im Dashboard (1–100)
 ```
 
 ## Regeln, die ASTRA einhält

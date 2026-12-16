@@ -113,7 +113,7 @@ DEFAULTS: dict[str, Any] = {
         "send_allowlist": [],
     },
     "brain": {"enabled": False, "url": "http://127.0.0.1:8000", "ca_file": "", "timeout": 15,
-              "functions": False, "dashboard": True, "schnellsuche": True, "ansicht_treffer": 8},
+              "functions": False, "dashboard": True, "schnellsuche": True, "ansicht_treffer": 30},
     "spotify": {"enabled": True, "client_id": "", "redirect_port": 8888, "token_path": "data/spotify_token.json"},
     "desktop": {"app_window": True, "open_on_start": True, "notifications": True},
     "agents": {
@@ -125,6 +125,7 @@ DEFAULTS: dict[str, Any] = {
         "model": "",
         "modus": "spar",
         "unterthemen": 4,
+        "max_bloecke": 16,
         "parallel": 1,
         "bilder": True,
         "bilder_anzahl": 3,
