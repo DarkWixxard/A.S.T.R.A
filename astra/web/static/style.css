@@ -265,7 +265,7 @@ body.research .orb .wave { display: none; }
 .tile header .lbl b { color: #ffd84d; font-weight: 500; }
 .tile h4 { margin: 5px 0 4px; font-family: var(--font-title); font-size: 13px; line-height: 1.25; letter-spacing: .5px;
   color: var(--text); text-transform: uppercase; }
-.tile p { margin: 0; font-size: 14px; line-height: 1.32; color: color-mix(in srgb, var(--text) 85%, transparent);
+.tile p { margin: 0; white-space: pre-line; font-size: 14px; line-height: 1.32; color: color-mix(in srgb, var(--text) 85%, transparent);
   overflow-y: auto; flex: 1; min-height: 0; }
 .tile footer { margin-top: 6px; align-items: flex-end; }
 .tile footer .src { display: flex; gap: 8px; overflow: hidden; white-space: nowrap; min-width: 0; }

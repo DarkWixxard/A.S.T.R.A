@@ -120,7 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         scheduler.start()
         tasks.start()
         # Ein gemeinsamer Recherche-Agent für alle offenen HUD-Fenster
-        research = ResearchManager(config, emit=hub.broadcast) if provider == "gemini" else None
+        # (auch im lokalen Modus: das Dashboard zeigt dann z. B. Treffer aus ASTRA BRAIN)
+        research = ResearchManager(config, emit=hub.broadcast)
 
         def brain_factory() -> AstraBrain:
             registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler,

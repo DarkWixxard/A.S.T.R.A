@@ -14,6 +14,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import threading
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -568,7 +569,18 @@ def build_registry(
     # ------------------------------------------------------- ASTRA BRAIN (Wissensnetz)
     from ..integrations.brain import register_brain_tools
 
-    register_brain_tools(registry, config)
+    on_brain_search = None
+    if research is not None and config.section("brain").get("dashboard", True):
+        # Treffer zusätzlich im Recherche-Dashboard zeigen (im Hintergrund, ohne Vorlesen –
+        # die Antwort spricht das Modell selbst)
+        from ..brain_view import create_brain_view
+
+        view = create_brain_view(config, research)
+        if view is not None:
+            def on_brain_search(query: str) -> None:
+                threading.Thread(target=view.show, args=(query,), kwargs={"speak": False},
+                                 daemon=True, name="brain-view").start()
+    register_brain_tools(registry, config, on_search=on_brain_search)
 
     # ------------------------------------------------------- Hintergrund-Aufgaben
     if tasks is not None:

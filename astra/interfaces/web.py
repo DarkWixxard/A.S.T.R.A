@@ -135,8 +135,14 @@ def create_app(
     notifier: Notifier | None = None,
     transcriber: Any | None = None,
     tasks: Any | None = None,
+    brain_view: Any | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
+    if brain_view is None and research is not None:
+        # Brain-Treffer direkt im Recherche-Dashboard, ohne Sprachmodell (astra/brain_view.py)
+        from ..brain_view import create_brain_view
+
+        brain_view = create_brain_view(config, research)
     token = secrets.token_urlsafe(32)
     app.state.ws_token = token
     hosts = allowed_hosts(config)
@@ -331,6 +337,19 @@ def create_app(
 
         async def handle_message(text: str) -> None:
             async with busy:
+                query = brain_view.match(text) if brain_view is not None else None
+                if query:
+                    # Schnellweg: reine Brain-Abfrage -> direkt ins Dashboard, kein Gemini
+                    await ws.send_json({"type": "status", "text": "durchsucht das Brain"})
+                    try:
+                        result = await asyncio.to_thread(brain_view.show, query)
+                        if hasattr(brain, "note_exchange"):  # damit Rückfragen den Zusammenhang kennen
+                            brain.note_exchange(text, result["fazit"])
+                    except Exception as exc:  # noqa: BLE001
+                        log.exception("Brain-Ansicht fehlgeschlagen")
+                        await ws.send_json({"type": "error", "text": f"Brain-Ansicht fehlgeschlagen: {exc}"})
+                    await ws.send_json({"type": "done", "text": ""})
+                    return
                 try:
                     reply = await asyncio.to_thread(
                         brain.ask,

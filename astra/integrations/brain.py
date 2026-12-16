@@ -194,8 +194,12 @@ def client_from_config(config: Config) -> BrainClient | None:
         return None
 
 
-def register_brain_tools(registry: ToolRegistry, config: Config, client: BrainClient | None = None) -> bool:
-    """Meldet die Brain-Werkzeuge an. False, wenn das Brain nicht eingerichtet ist."""
+def register_brain_tools(registry: ToolRegistry, config: Config, client: BrainClient | None = None,
+                         on_search: Callable[[str], None] | None = None) -> bool:
+    """Meldet die Brain-Werkzeuge an. False, wenn das Brain nicht eingerichtet ist.
+
+    on_search(query): wird nach jeder erfolgreichen Suche aufgerufen (z. B. um die Treffer
+    im Recherche-Dashboard des HUD zu zeigen)."""
     if client is None:
         client = client_from_config(config)
     if client is None:
@@ -232,6 +236,11 @@ def register_brain_tools(registry: ToolRegistry, config: Config, client: BrainCl
                 if isinstance(item, dict) and item.get("graph_reason"):
                     entry["warum"] = _cut(item["graph_reason"], 200)
                 out.append(entry)
+            if out and on_search is not None:
+                try:
+                    on_search(query.strip())
+                except Exception:  # noqa: BLE001 – die Anzeige darf die Suche nie stören
+                    log.exception("Brain-Dashboard konnte nicht geöffnet werden")
             return out or ["(keine Treffer im Brain)"]
         return safe(run)
 

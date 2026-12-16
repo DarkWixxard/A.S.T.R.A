@@ -208,6 +208,12 @@ brain:
   ca_file: ""                    # eigene CA (PEM), z. B. Caddy „tls internal“
   timeout: 15
   functions: true               # true = Brain-Funktionen ausführen (jede Ausführung nur nach Bestätigung)
+  # Brain-Treffer im Recherche-Dashboard des HUD zeigen
+  dashboard: true
+  # Schnellsuche ohne Gemini: „Was weiß ich über X?“, „Such im Brain nach X“,
+  # „Zeig mir aus dem Brain X“, „Brain: X“ -> direkt aus dem Brain, in unter einer Sekunde
+  schnellsuche: true
+  ansicht_treffer: 8             # wie viele Einträge das Dashboard zeigt (1–20)
 
 # ------------------------------------------------------------
 #  Spotify / Musik (Phase 4.2) – Details: docs/SPOTIFY.md
