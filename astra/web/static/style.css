@@ -300,7 +300,7 @@ body.research .orb .wave { display: none; }
   background: color-mix(in srgb, var(--bg) 88%, transparent); border: 2px solid var(--primary); border-radius: 3px;
   padding: 16px 20px 12px; box-shadow: 0 0 30px var(--glow), inset 0 0 30px color-mix(in srgb, var(--primary) 10%, transparent);
   font-family: var(--font-title); transition: all .7s cubic-bezier(.2, .8, .2, 1); animation: card-in .6s ease-out; }
-.rcard[hidden] { display: none; }
+.rcard[hidden] { display: none !important; }   /* auch angedockt */
 .rc-top, .rc-counts, .rc-foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 2px; color: var(--muted); }
 .rc-top b { color: #ffd84d; font-weight: 500; }
 .rc-title { font-weight: 900; font-size: 30px; margin: 10px 0 6px; color: var(--text); letter-spacing: 1px;

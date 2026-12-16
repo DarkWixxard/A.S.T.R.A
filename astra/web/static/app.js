@@ -296,6 +296,14 @@ function send(text) {
     if (text) Confirm.answer(text);
     return;
   }
+  // „schließ die Recherche“ / „zeig die Recherche wieder“ – ebenfalls ohne KI
+  const rc = Attach.items.length ? null : researchCommand(text);
+  if (rc && Research.command(rc)) {
+    input.value = "";
+    $("transcript").textContent = "";
+    state.followUpUntil = Date.now() + 8000;
+    return;
+  }
   // „zeig das HUD“ / „versteck das HUD“ erledigt das HUD selbst – ohne KI, also sofort
   const hud = Attach.items.length ? null : hudCommand(text);
   if (hud) {
@@ -857,6 +865,49 @@ const Research = {
     $("tb-clear").disabled = false;
   },
 
+  isOpen() {
+    return !$("board").hidden && document.body.classList.contains("research");
+  },
+
+  /* Recherche-Ansicht schließen: Dashboard weg, ASTRA wieder in der Mitte.
+     Die Recherche bleibt im Verlauf (und läuft weiter, falls sie noch nicht fertig ist). */
+  close() {
+    if ($("board").hidden && !document.body.classList.contains("research")) return false;
+    this.moveOrb(() => document.body.classList.remove("research", "clear"));
+    $("board").hidden = true;
+    $("rcard").hidden = true;
+    $("tb-clear").classList.remove("active");
+    $("tb-tidy").disabled = true;
+    $("tb-clear").disabled = true;
+    return true;
+  },
+
+  /* zuletzt angezeigte Recherche wieder einblenden */
+  reopen() {
+    if (!$("board-grid").children.length) return false;
+    this.enter();
+    $("rcard").hidden = false;
+    requestAnimationFrame(() => this.refit());
+    return true;
+  },
+
+  /* Sprachbefehl ausführen; false = nicht zuständig (dann geht der Satz normal weiter) */
+  command({ action, dash }) {
+    if (action === "close") {
+      if (this.close()) { addMsg("system", "Recherche geschlossen"); speak("Okay."); return true; }
+      if (dash) return false;            // „versteck das Dashboard“ ohne Recherche -> HUD-Befehl
+      addMsg("system", "Es ist gerade keine Recherche offen.");
+      speak("Es ist gerade keine Recherche offen.");
+      return true;
+    }
+    if (this.isOpen()) return !dash;     // schon offen
+    if (this.reopen()) { addMsg("system", "Recherche eingeblendet"); speak("Hier ist sie wieder."); return true; }
+    if (dash) return false;
+    addMsg("system", "Keine Recherche zum Anzeigen – frühere findest du unter „Verlauf“.");
+    speak("Ich habe gerade keine Recherche zum Anzeigen. Frühere findest du im Verlauf.");
+    return true;
+  },
+
   toggleClear() {
     const clear = !document.body.classList.contains("clear");
     this.moveOrb(() => {
@@ -1269,6 +1320,29 @@ function hudCommand(text) {
   ];
   if (show.some((r) => r.test(t))) return "show";
   if (hide.some((r) => r.test(t))) return "hide";
+  return null;
+}
+
+// Erkennt „schließ die Recherche“, „Recherche zu“, „zeig die Recherche wieder“ usw.
+// Gibt {action: "close"|"open", dash: true, wenn nur „Dashboard“ gesagt wurde} zurück.
+function researchCommand(text) {
+  const t = text.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 70) return null;
+  const obj = "(die |das |den |der )?(letzte |aktuelle )?(recherche|recherchen|ergebnisse|ergebnis|brain ansicht|brain-ansicht|brainansicht|dashboard)";
+  const tail = "( bitte| wieder| jetzt)*";
+  const close = [
+    new RegExp(`^(bitte )?(schließ|schliess|schließe|schliesse|beende|versteck|verstecke) ${obj}${tail}$`),
+    new RegExp(`^(bitte )?(mach|blende) ${obj} (wieder )?(zu|aus|weg)${tail}$`),
+    new RegExp(`^${obj} (zu|weg|aus|schließen|schliessen|beenden|ausblenden|verstecken)${tail}$`),
+    new RegExp(`^(okay |ok |danke )?weg mit ${obj}${tail}$`),
+  ];
+  const open = [
+    new RegExp(`^(bitte )?(zeig|zeige|öffne|oeffne|hol) (mir )?(wieder )?${obj}${tail}( wieder)?( her)?$`),
+    new RegExp(`^(bitte )?(mach|blende) ${obj} (wieder )?(auf|ein)${tail}$`),
+  ];
+  const dash = /dashboard/.test(t);
+  if (close.some((r) => r.test(t))) return { action: "close", dash };
+  if (open.some((r) => r.test(t))) return { action: "open", dash };
   return null;
 }
 
