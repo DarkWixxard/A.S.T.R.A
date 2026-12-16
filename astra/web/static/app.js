@@ -197,12 +197,14 @@ function handle(msg) {
       if (!state.current) state.current = addMsg("astra", "");
       state.current.querySelector(".body").textContent += msg.text;
       log.scrollTop = log.scrollHeight;
+      Sub.astra(msg.text);
       speakStreaming(msg.text);
       break;
     case "done":
       setBusy(state.busy - 1);
       speakStreaming("", true);
       state.current = null;
+      Sub.done();
       if (!speechSynthesis.speaking && !speechSynthesis.pending) setOrb("idle");
       break;
     case "confirm_request":
@@ -224,12 +226,14 @@ function handle(msg) {
     }
     case "notify":
       addMsg("system", "⏰ " + msg.text);
+      Sub.say(msg.text);
       toast(msg.text);
       speak(msg.text);
       break;
     case "error":
       setBusy(state.busy - 1);
       addMsg("astra error", msg.text);
+      Sub.say(msg.text);
       state.current = null;
       setOrb("idle", "fehler");
       break;
@@ -284,6 +288,15 @@ const Attach = {
 
 function send(text) {
   text = text.trim();
+  // „zeig das HUD“ / „versteck das HUD“ erledigt das HUD selbst – ohne KI, also sofort
+  const hud = Attach.items.length ? null : hudCommand(text);
+  if (hud) {
+    input.value = "";
+    $("transcript").textContent = "";
+    View.set(hud === "hide", true);
+    state.followUpUntil = Date.now() + 8000;
+    return;
+  }
   if (Attach.pending()) { toast("Anhang wird noch hochgeladen …", 2500); return; }
   const files = Attach.items.length && state.ws?.readyState === 1 ? Attach.take() : [];
   if (files.length) {
@@ -294,6 +307,7 @@ function send(text) {
   speechSynthesis.cancel();
   state.speakBuffer = "";
   addMsg("user", text);
+  Sub.user(text);
   state.ws.send(JSON.stringify({ type: "message", text }));
   setOrb("thinking");
   setBusy(state.busy + 1);
@@ -1018,12 +1032,14 @@ const Sleep = {
     this.asleep = true;
     orb.classList.remove("waking");
     orb.classList.add("asleep");
+    document.body.classList.add("sleeping");
     $("state-label").textContent = "schläft";
   },
   wake() {
     if (!this.asleep) return;
     this.asleep = false;
     orb.classList.remove("asleep");
+    document.body.classList.remove("sleeping");
     orb.classList.add("waking");
     clearTimeout(this._t);
     this._t = setTimeout(() => orb.classList.remove("waking"), 2600);
@@ -1031,6 +1047,8 @@ const Sleep = {
   },
   shouldSleep() {
     if (orb.dataset.state !== "idle" || speechSynthesis.speaking) return false;
+    // Wach bleiben, solange eine Antwort als Untertitel zu lesen ist
+    if (View.minimal && $("subtitle").classList.contains("show")) return false;
     if ($("opt-wake")?.checked && Date.now() > state.followUpUntil + 1500) return true;
     return this.afterMs > 0 && Date.now() - this.lastActivity > this.afterMs;
   },
@@ -1039,6 +1057,86 @@ const Sleep = {
   },
 };
 window.__sleep = (on) => (on === "wake" ? Sleep.activity() : Sleep.sleep());
+
+/* ------------------------------------------------------------ Minimal-Ansicht
+   Nur der ASTRA-Kern ist zu sehen (web.ansicht: "minimal" in config.yaml).
+   „Hey Astra, zeig das HUD“, Taste H, Enter oder Doppelklick blenden alles ein;
+   „Hey Astra, versteck das HUD“, Taste H oder der Knopf „Minimal“ wieder aus. */
+const View = {
+  minimal: false,
+  set(minimal, announce = false) {
+    this.minimal = !!minimal;
+    document.body.classList.toggle("minimal", this.minimal);
+    $("tb-minimal")?.classList.toggle("active", this.minimal);
+    if (!this.minimal) { Sub.clear(); Sleep.activity(); }
+    if (announce) {
+      addMsg("system", this.minimal ? "Minimal-Ansicht" : "HUD eingeblendet");
+      speak(this.minimal ? "Okay." : "Hier ist das HUD.");
+    }
+  },
+  toggle() { this.set(!this.minimal); },
+};
+
+// Erkennt kurze Befehle zum Ein-/Ausblenden. Nur ganze Sätze, damit z. B.
+// „zeig mir alles über Tesla“ ganz normal an ASTRA geht.
+function hudCommand(text) {
+  const t = text.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 60) return null;
+  const obj = "(das |die |den )?(hud|oberfläche|oberflaeche|dashboard|protokoll|panels?|alles|menü|menue)";
+  const tail = "( bitte| wieder)*";
+  const show = [
+    new RegExp(`^(bitte )?(zeig|zeige|öffne|oeffne) (mir )?(wieder )?${obj}${tail}$`),
+    new RegExp(`^(bitte )?(mach|blende) ${obj} (wieder )?(an|auf|ein)${tail}$`),
+    new RegExp(`^${obj} (an|anzeigen|einblenden|zeigen)${tail}$`),
+  ];
+  const hide = [
+    new RegExp(`^(bitte )?(versteck|verstecke|schließ|schliess|schließe|schliesse|minimier|minimiere) ${obj}${tail}$`),
+    new RegExp(`^(bitte )?(mach|blende) ${obj} (wieder )?(aus|zu|weg|ab)${tail}$`),
+    new RegExp(`^${obj} (aus|weg|verstecken|ausblenden|schließen|schliessen)${tail}$`),
+    /^(nur du|minimal|minimalmodus|minimale ansicht)( bitte)?$/,
+  ];
+  if (show.some((r) => r.test(t))) return "show";
+  if (hide.some((r) => r.test(t))) return "hide";
+  return null;
+}
+
+/* Untertitel unter dem Kern (nur in der Minimal-Ansicht sichtbar) */
+const Sub = {
+  text: "",
+  show() { clearTimeout(this._t); $("subtitle").classList.add("show"); },
+  later(ms = 7000) {
+    clearTimeout(this._t);
+    this._t = setTimeout(() => $("subtitle").classList.remove("show"), ms);
+  },
+  tail(s, max = 240) {
+    if (s.length <= max) return s;
+    const cut = s.slice(-max);
+    return "… " + cut.slice(cut.indexOf(" ") + 1);
+  },
+  user(text) {
+    this.text = "";
+    $("sub-you").textContent = this.tail(text, 120);
+    $("sub-astra").textContent = "";
+    this.show();
+  },
+  astra(delta) {
+    this.text += delta;
+    $("sub-astra").textContent = this.tail(this.text);
+    this.show();
+  },
+  done() { this.text = ""; this.later(); },
+  say(text) {
+    $("sub-you").textContent = "";
+    $("sub-astra").textContent = this.tail(text);
+    this.show();
+    this.later(9000);
+  },
+  clear() {
+    clearTimeout(this._t);
+    this.text = "";
+    $("subtitle").classList.remove("show");
+  },
+};
 
 /* ------------------------------------------------------------ Start */
 async function init() {
@@ -1054,6 +1152,8 @@ async function init() {
     if (cfg.web_voice) state.voicePref = cfg.web_voice;
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
+    state.view = cfg.view === "voll" ? "voll" : "minimal";
+    state.wakeOnStart = cfg.wake_on_start !== false;
     if (cfg.sleep_after_seconds !== undefined) Sleep.afterMs = Math.max(0, Number(cfg.sleep_after_seconds) || 0) * 1000;
     if (cfg.pause_seconds) state.pauseMs = Math.max(500, Number(cfg.pause_seconds) * 1000) || state.pauseMs;
     $("sys-core").textContent = cfg.provider || "–";
@@ -1068,8 +1168,16 @@ async function init() {
 
   tick(); setInterval(tick, 1000);
   if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  View.set(state.view !== "voll");
   setupRecognition();
   connect();
+  // Aktivierungswort gleich einschalten, damit ASTRA auf „Hey Astra“ hört
+  if (state.wakeOnStart && recognition) {
+    $("opt-wake").checked = true;
+    startListening();
+  } else if (View.minimal && !recognition) {
+    Sub.say("Spracheingabe ist hier aus. Taste H zeigt das HUD.");
+  }
 
   $("btn-send").onclick = () => {
     if (state.busy && !input.value.trim()) { stopAnswer(); return; }
@@ -1113,12 +1221,23 @@ async function init() {
   Activity.load().catch(() => { /* Server evtl. noch nicht bereit */ });
   $("tb-tidy").onclick = () => Research.tidy();
   $("tb-clear").onclick = () => Research.toggleClear();
+  $("tb-minimal").onclick = () => View.set(true);
+  document.addEventListener("dblclick", (e) => {
+    if (e.target.closest("#orb, .modal, .board, .rcard, .history-pop, .inputbar, .panel, .topbar")) return;
+    View.toggle();
+  });
   Research.restore();
 
   // Leertaste gedrückt halten = sprechen (wenn nicht im Textfeld)
   document.addEventListener("keydown", (e) => {
     if (e.code === "Space" && document.activeElement !== input && !e.repeat) { e.preventDefault(); startListening(); }
     if (e.key === "Escape" && state.busy) { e.preventDefault(); stopAnswer(); }
+    const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
+    if (!typing && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "h") {
+      e.preventDefault(); View.toggle();
+    }
+    // In der Minimal-Ansicht: Enter blendet das HUD ein und setzt den Cursor ins Eingabefeld
+    if (View.minimal && !typing && e.key === "Enter") { e.preventDefault(); View.set(false); input.focus(); }
   });
 }
 

@@ -94,6 +94,18 @@ Jede Grafik gibt es in **7 Farben** – als **SVG** (beliebig skalierbar) und **
 schräg im Raum entlang einer Lichtachse schweben. Beim Aufwecken (Aktivierungswort, Klick,
 Tippen) fliegen die Ringe wieder zusammen und der Schriftzug blitzt auf.
 
+**Minimal-Ansicht (Standard):** Beim Öffnen ist nur der ASTRA-Kern zu sehen. Was du sagst und
+was ASTRA antwortet, erscheint kurz als Untertitel darunter. ASTRA hört gleich auf
+„Hey Astra“ (`web.aktivierungswort_beim_start`) und schläft wieder ein, wenn nichts passiert.
+
+| Was | Wie |
+|---|---|
+| Alles einblenden | „Hey Astra, zeig das HUD“ · Taste **H** · **Enter** (Cursor springt ins Eingabefeld) · Doppelklick auf den Hintergrund |
+| Wieder nur den Kern | „Hey Astra, versteck das HUD“ · Taste **H** · Knopf **Minimal** oben |
+
+Die Befehle wirken nur als ganzer Satz – „Zeig mir alles über Tesla“ geht ganz normal an ASTRA.
+Wer lieber die volle Ansicht beim Start möchte: `web.ansicht: "voll"` in `config.yaml`.
+
 **Farbe des HUD wechseln:** in `config.yaml` bei `web.theme` eintragen (Standard: `violett`)
 und die Seite neu laden.
 

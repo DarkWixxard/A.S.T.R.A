@@ -25,6 +25,7 @@
         <button class="tb" id="tb-history" title="Frühere Recherchen">Verlauf</button>
         <button class="tb" id="tb-tidy" title="Dashboard nach Art sortieren" disabled>Aufräumen</button>
         <button class="tb" id="tb-clear" title="Dashboard aus-/einblenden" disabled>Freie Sicht</button>
+        <button class="tb" id="tb-minimal" title="Nur den ASTRA-Kern zeigen (Taste H, oder „Hey Astra, versteck das HUD“)">Minimal</button>
       </nav>
       <div class="clock"><span id="clock-time">--:--</span><span id="clock-date">--</span></div>
     </div>
@@ -64,6 +65,8 @@
         <!-- Der HUD-Kern wird aus /static/orb.svg geladen (erzeugt von scripts/generate_assets.py) -->
       </div>
       <div class="state-label" id="state-label">bereit</div>
+      <!-- Untertitel: nur in der Minimal-Ansicht sichtbar (ersetzt dort das Protokoll) -->
+      <div class="subtitle" id="subtitle" aria-live="polite"><span class="you" id="sub-you"></span><span id="sub-astra"></span></div>
     </section>
 
     <section class="side right">

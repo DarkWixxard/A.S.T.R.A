@@ -309,6 +309,15 @@ web:
   # Nach so vielen Sekunden ohne Aktivität geht ASTRA in den Schlafmodus
   # (der Kern spaltet sich auf). 0 = nur schlafen, wenn das Aktivierungswort an ist.
   schlaf_nach_sekunden: 120
+  # Ansicht beim Öffnen des HUD:
+  #   "minimal" = nur der ASTRA-Kern (mit Untertiteln). „Hey Astra, zeig das HUD“ blendet
+  #               alles ein, „Hey Astra, versteck das HUD“ wieder aus. Taste H schaltet um.
+  #   "voll"    = alle Panels, Protokoll und Eingabefeld wie bisher
+  ansicht: "minimal"
+  # Aktivierungswort beim Öffnen des HUD sofort einschalten (ASTRA hört auf „Hey Astra“).
+  # Hinweis: Mit voice.web_stt: "browser" schickt Chrome/Edge die Aufnahme dafür
+  # dauerhaft zur Erkennung an Google bzw. Microsoft. "server" erkennt lokal.
+  aktivierungswort_beim_start: true
 
 # ------------------------------------------------------------
 #  Recherche-Agent ("Astra, recherchiere …") – baut im HUD ein
