@@ -249,7 +249,7 @@ body.research .orb .wave { display: none; }
 .board::-webkit-scrollbar { width: 6px; }
 .board::-webkit-scrollbar-thumb { background: var(--line); }
 .board.dim { opacity: .25; filter: blur(1px); transition: opacity .5s; }
-.board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+.board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   grid-auto-rows: 116px; grid-auto-flow: dense; gap: 14px; }
 
 .tile { position: relative; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
@@ -265,7 +265,7 @@ body.research .orb .wave { display: none; }
 .tile header .lbl b { color: #ffd84d; font-weight: 500; }
 .tile h4 { margin: 5px 0 4px; font-family: var(--font-title); font-size: 13px; line-height: 1.25; letter-spacing: .5px;
   color: var(--text); text-transform: uppercase; }
-.tile p { margin: 0; white-space: pre-line; font-size: 14px; line-height: 1.32; color: color-mix(in srgb, var(--text) 85%, transparent);
+.tile p { margin: 0; white-space: pre-line; font-size: 14px; line-height: 1.4; color: color-mix(in srgb, var(--text) 85%, transparent);
   overflow-y: auto; flex: 1; min-height: 0; }
 .tile footer { margin-top: 6px; align-items: flex-end; }
 .tile footer .src { display: flex; gap: 8px; overflow: hidden; white-space: nowrap; min-width: 0; }
@@ -292,6 +292,7 @@ body.research .orb .wave { display: none; }
 .chart text { fill: var(--muted); font-family: "Rajdhani", sans-serif; font-size: 10px; }
 .chart .val { fill: var(--text); font-size: 10.5px; }
 .chart .axis { stroke: var(--line); }
+.tile p .more { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
 .t-diagramm p { flex: none; max-height: 54px; font-size: 12.5px; }
 
 /* Recherche-Karte */

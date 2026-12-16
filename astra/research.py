@@ -368,7 +368,7 @@ class ResearchManager:
             # Absätze behalten (z. B. „Verknüpft mit: …“ in eigener Zeile)
             lines = [_clip(line, 700) for line in str(raw.get("text") or "").split("\n")]
             if len(lines) > 1:
-                block["text"] = _clip(" ".join(lines), 900) if sum(map(len, lines)) > 900 else "\n".join(l for l in lines if l)
+                block["text"] = _clip(" ".join(lines), 1200) if sum(map(len, lines)) > 1200 else "\n".join(l for l in lines if l)
             self._add_block(job, block)
 
     def view_done(self, job: dict[str, Any], fazit: str = "") -> None:

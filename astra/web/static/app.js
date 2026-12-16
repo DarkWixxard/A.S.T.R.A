@@ -862,6 +862,7 @@ const Research = {
     this.moveOrb(() => {
       document.body.classList.toggle("clear", clear);
       document.body.classList.toggle("research", !clear);
+      if (!clear) requestAnimationFrame(() => this.refit());
     });
     $("tb-clear").classList.toggle("active", clear);
   },
@@ -1042,11 +1043,39 @@ const Research = {
       if (block.art === "zahl") tile.appendChild(this.el("div", "big", block.wert));
       tile.appendChild(this.el("h4", null, block.titel));
       if (block.art === "diagramm") tile.appendChild(this.chart(block));
-      if (block.text) tile.appendChild(this.el("p", null, block.text));
+      if (block.text) tile.appendChild(this.textBody(block.text));
       tile.appendChild(this.footer(block, index));
     }
     $("board-grid").appendChild(tile);
+    this.fit(tile);
     if (animate) $("board").scrollTo({ top: $("board").scrollHeight, behavior: "smooth" });
+  },
+
+  /* Text mit Absätzen; Zusatzzeilen (Verknüpfungen usw.) etwas dezenter */
+  textBody(text) {
+    const p = this.el("p");
+    const extra = /^(Verknüpft mit:|Gefunden über:|\(noch nicht von dir bestätigt\))/;
+    String(text).split("\n").forEach((line, i) => {
+      if (extra.test(line)) p.appendChild(this.el("span", "more", line));
+      else p.append(i ? "\n" + line : line);
+    });
+    return p;
+  },
+
+  /* Karte so hoch machen, dass der Text ganz hineinpasst (statt zu scrollen) */
+  fit(tile) {
+    const p = tile.querySelector("p");
+    if (!p || !tile.offsetParent || !/^(text|zahl)$/.test(tile.dataset.art)) return;
+    let rows = 2;
+    tile.style.gridRow = "span 2";
+    while (rows < 7 && p.scrollHeight > p.clientHeight + 2) {
+      rows += 1;
+      tile.style.gridRow = `span ${rows}`;
+    }
+  },
+
+  refit() {
+    [...$("board-grid").children].forEach((t) => this.fit(t));
   },
 
   tidy() {
@@ -1386,3 +1415,10 @@ async function init() {
 }
 
 init();
+
+/* Kartenhöhen neu anpassen, wenn sich das Fenster oder die Schrift ändert */
+{
+  let t;
+  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => Research.refit(), 150); });
+  if (document.fonts) document.fonts.ready.then(() => Research.refit());
+}
