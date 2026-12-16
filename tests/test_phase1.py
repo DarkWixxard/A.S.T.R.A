@@ -184,6 +184,8 @@ def test_wake_word_mishearings():
 
 
 def test_wake_variants_from_config(config):
+    # Fest vorgeben – das Aktivierungswort in config.yaml darf jeder selbst ändern
+    config.data["voice"]["wake_word"] = "hey astra"
     config.data["voice"]["wake_word_variants"] = ["astrid"]
     pattern = pattern_from_config(config.voice)
     assert strip_wake_word("hey astrid, hallo", pattern) == "hallo"
@@ -196,11 +198,22 @@ def test_wake_pattern_is_js_compatible():
     assert "(?P" not in pattern and "(?i" not in pattern and "\\A" not in pattern
 
 
-def test_api_config_sends_wake_pattern(web):
+def test_api_config_sends_wake_pattern(web, config):
     _, client = web
+    config.data["voice"]["wake_word"] = "hey astra"
     cfg = client.get("/api/config").json()
     assert cfg["wake_word"] == "hey astra"
     assert re.search(cfg["wake_pattern"], "Hey Astra, Licht an", re.I)
+
+
+def test_api_config_sends_short_wake_word(web, config):
+    # Nur "astra" als Aktivierungswort (ohne "hey")
+    _, client = web
+    config.data["voice"]["wake_word"] = "astra"
+    cfg = client.get("/api/config").json()
+    assert cfg["wake_word"] == "astra"
+    assert re.search(cfg["wake_pattern"], "Astra, Licht an", re.I)
+    assert strip_wake_word("Astra, Licht an", cfg["wake_pattern"]) == "Licht an"
 
 
 # ------------------------------------------------------------------ 1.3 Audit-Log
