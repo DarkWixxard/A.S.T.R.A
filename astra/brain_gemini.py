@@ -124,11 +124,26 @@ def should_switch_model(exc: BaseException) -> bool:
 
 
 def mark_unusable(model: str, exc: BaseException) -> None:
-    """Überlastete Modelle nur ein paar Minuten überspringen, volle Limits bis morgen."""
+    """Nur volle TAGESlimits und unbekannte Modelle bis morgen überspringen.
+
+    Minutenlimits (z. B. bei Recherchen mit mehreren parallelen Anfragen) und Überlastung
+    sperren das Modell nur kurz – früher wurde es dann fälschlich für den ganzen Tag
+    gesperrt, und nach ein paar Recherchen war scheinbar jedes Reservemodell „leer“.
+    """
     if is_overloaded(exc):
-        mark_busy(model)
+        mark_busy(model, 300, f"überlastet (Fehler {getattr(exc, 'code', '')})")
+    elif isinstance(exc, errors.ClientError) and exc.code == 404:
+        mark_exhausted(model, "unbekannt – Name prüfen (python -m astra --models)")
+    elif is_rate_limit(exc):
+        info = quota_info(exc)
+        if info["daily"]:
+            limit = f" ({info['limit']} Anfragen)" if info["limit"] else ""
+            mark_exhausted(model, f"Tageslimit aufgebraucht{limit}")
+        else:
+            wait = max(10.0, min(120.0, info["retry"] or 60.0))
+            mark_busy(model, wait, "Minutenlimit – gleich wieder frei")
     else:
-        mark_exhausted(model)
+        mark_exhausted(model, "nicht nutzbar")
 
 
 def generate_with_retry(client: Any, **kwargs: Any) -> Any:
@@ -583,7 +598,11 @@ def friendly_error(exc: BaseException) -> str:
         if exc.code == 404:
             return "Gemini-Modell nicht gefunden – prüfe 'gemini.model' in config.yaml (python -m astra --models)."
         if exc.code == 429:
+            from .gemini_models import blocked_summary
+
             info = quota_info(exc)
+            overview = blocked_summary()
+            detail = f" Stand der Modelle: {overview}." if overview else ""
             modell = f" für {info['model']}" if info["model"] else ""
             grenze = f" ({info['limit']} Anfragen)" if info["limit"] else ""
             if info["daily"]:
@@ -591,9 +610,9 @@ def friendly_error(exc: BaseException) -> str:
                         "(gemini.reserve_modelle in config.yaml) sind für heute leer oder nicht "
                         "verfügbar. Die Limits setzen sich um 9 Uhr morgens (deutsche Zeit) zurück. "
                         "Mehr Modelle in die Reserveliste eintragen (python -m astra --models) oder "
-                        "Abrechnung im Google AI Studio aktivieren.")
+                        "Abrechnung im Google AI Studio aktivieren." + detail)
             return (f"Gemini-Minutenlimit{modell} erreicht{grenze}. Kurz warten und erneut "
-                    "versuchen. Bei Recherchen hilft research.parallel: 1 in config.yaml.")
+                    "versuchen. Bei Recherchen hilft research.parallel: 1 in config.yaml." + detail)
         return f"Ungültige Anfrage an Gemini: {exc.message}"
     if isinstance(exc, errors.ServerError):
         if exc.code == 503:

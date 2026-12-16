@@ -708,3 +708,29 @@ def test_brain_summary_switches_on_daily_limit(gemini_config, registry, memory):
     assert brain._complete("x") == "Zusammenfassung"
     assert used == ["haupt", "reserve"]
     gemini_models.reset()
+
+
+def test_minutenlimit_sperrt_modell_nicht_den_ganzen_tag(monkeypatch):
+    """Früher: Minutenlimit (z. B. bei parallelen Recherchen) -> Modell bis morgen gesperrt.
+    Dann waren nach kurzer Zeit scheinbar alle Reservemodelle „leer“."""
+    from google.genai import errors
+
+    from astra import brain_gemini, gemini_models
+    gemini_models.reset()
+    now = [1000.0]
+    monkeypatch.setattr(gemini_models.time, "monotonic", lambda: now[0])
+
+    brain_gemini.mark_unusable("a", _quota_error("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "30s"))
+    brain_gemini.mark_unusable("b", _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier"))
+    brain_gemini.mark_unusable("c", errors.ClientError(404, {"error": {"code": 404, "message": "not found"}}))
+    assert gemini_models.model_chain("a", ["b", "c", "d"]) == ["d"]
+
+    overview = gemini_models.blocked_summary()
+    assert "a: Minutenlimit" in overview and "b: Tageslimit aufgebraucht (20 Anfragen)" in overview
+    assert "c: unbekannt" in overview
+    assert "Stand der Modelle" in brain_gemini.friendly_error(
+        _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier"))
+
+    now[0] += 31          # Minutenlimit vorbei -> "a" ist wieder dabei, "b" und "c" nicht
+    assert gemini_models.model_chain("a", ["b", "c", "d"]) == ["a", "d"]
+    gemini_models.reset()

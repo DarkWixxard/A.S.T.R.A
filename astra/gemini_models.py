@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 _lock = threading.Lock()
 _exhausted: dict[str, str] = {}   # Modell -> Limit-Tag, an dem es erschöpft ist
 _busy_until: dict[str, float] = {}  # Modell -> Zeitpunkt, bis zu dem es überlastet ist
+_reasons: dict[str, str] = {}       # Modell -> letzter Grund (für die Fehlermeldung)
 
 
 def _quota_day() -> str:
@@ -25,15 +26,41 @@ def _quota_day() -> str:
     return (datetime.now(timezone.utc) - timedelta(hours=8)).strftime("%Y-%m-%d")
 
 
-def mark_exhausted(model: str) -> None:
+def mark_exhausted(model: str, reason: str = "Tageslimit aufgebraucht") -> None:
+    """Bis zum nächsten Limit-Tag (9 Uhr deutscher Zeit) überspringen."""
     with _lock:
         _exhausted[model] = _quota_day()
+        _reasons[model] = reason
 
 
-def mark_busy(model: str, seconds: float = 300) -> None:
-    """Google meldet das Modell als überlastet (503): für ein paar Minuten überspringen."""
+def mark_busy(model: str, seconds: float = 300, reason: str = "überlastet") -> None:
+    """Nur kurz überspringen (Minutenlimit oder Überlastung bei Google)."""
     with _lock:
         _busy_until[model] = time.monotonic() + seconds
+        _reasons[model] = reason
+
+
+def status(models: list[str]) -> list[tuple[str, str]]:
+    """(Modell, Grund) für alle Modelle, die gerade übersprungen werden."""
+    with _lock:
+        day, now = _quota_day(), time.monotonic()
+        return [(m, _reasons.get(m, "nicht verfügbar")) for m in models
+                if _exhausted.get(m) == day or _busy_until.get(m, 0) > now]
+
+
+def blocked_summary() -> str:
+    """Kurzer Überblick für Fehlermeldungen: welches Modell warum gerade gesperrt ist."""
+    with _lock:
+        known = list(_reasons)
+    items = status(known)
+    return "; ".join(f"{m}: {r}" for m, r in items)
+
+
+def only_busy(models: list[str]) -> bool:
+    """True, wenn mindestens ein Modell nur kurz gesperrt ist (also bald wieder geht)."""
+    with _lock:
+        day, now = _quota_day(), time.monotonic()
+        return any(_busy_until.get(m, 0) > now and _exhausted.get(m) != day for m in models)
 
 
 def is_exhausted(model: str) -> bool:
@@ -45,6 +72,7 @@ def reset() -> None:
     with _lock:
         _exhausted.clear()
         _busy_until.clear()
+        _reasons.clear()
 
 
 # Reserve, wenn in config.yaml nichts anderes steht (gemini.reserve_modelle).
@@ -62,6 +90,21 @@ def chain_for(config, first: str = "") -> list[str]:
     if reserves is None:
         reserves = DEFAULT_RESERVES
     return model_chain(first or main, [main, *reserves])
+
+
+def configured_chain(config) -> list[str]:
+    """Alle Modelle aus der Konfiguration, auch die gerade gesperrten."""
+    gemini = config.section("gemini")
+    main = str(gemini.get("model") or "gemini-flash-latest")
+    reserves = gemini.get("reserve_modelle")
+    if reserves is None:
+        reserves = DEFAULT_RESERVES
+    out: list[str] = []
+    for m in [main, *reserves]:
+        m = str(m or "").strip()
+        if m and m not in out:
+            out.append(m)
+    return out
 
 
 def model_chain(primary: str, reserves: list[str] | None) -> list[str]:
