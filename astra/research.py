@@ -501,6 +501,14 @@ class ResearchManager:
             self._save(job)
             self.emit({"type": "research_error", "id": job["id"], "text": _friendly(exc)})
 
+    def _max_blocks(self, anzahl: int) -> int:
+        """Höchstzahl der Info-Karten: research.max_bloecke (mind. unterthemen, höchstens 40)."""
+        try:
+            wanted = int(self.settings.get("max_bloecke") or 0)
+        except (TypeError, ValueError):
+            wanted = 0
+        return min(40, max(anzahl, wanted)) if wanted > 0 else anzahl + 4
+
     def _run_spar(self, job: dict[str, Any]) -> None:
         """Spar-Modus: EINE Gemini-Anfrage mit Google-Suche liefert Titel, alle
         Blöcke, Suchbegriffe für Medien und das Fazit. Schont das Gratis-Limit."""
@@ -511,7 +519,7 @@ class ResearchManager:
         response = self._generate(
             job,
             contents=SPAR_PROMPT.format(
-                thema=job["thema"], heute=_now_text(), anzahl=anzahl, max_bloecke=anzahl + 4,
+                thema=job["thema"], heute=_now_text(), anzahl=anzahl, max_bloecke=self._max_blocks(anzahl),
                 bilder=int(self.settings.get("bilder_anzahl", 3)),
                 videos=int(self.settings.get("videos_anzahl", 2)),
             ),
@@ -531,7 +539,7 @@ class ResearchManager:
             job["titel"] = _clip(data["titel"], 40).upper()
             self.emit({"type": "research_start", "id": job["id"], "thema": job["thema"], "titel": job["titel"]})
         self._add_sources(job, sources)
-        for raw in (data.get("bloecke") or [])[: anzahl + 4]:
+        for raw in (data.get("bloecke") or [])[: self._max_blocks(anzahl)]:
             block = normalize_block(raw)
             if block:
                 block["quellen"] = sources[:4]

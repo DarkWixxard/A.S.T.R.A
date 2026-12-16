@@ -111,3 +111,46 @@ def test_fast_path_over_websocket_skips_model(brain, tmp_path):  # noqa: F811
     assert asked == ["Wie spät ist es?"]            # Brain-Frage ging nicht ans Modell
     assert any(e["type"] == "research_done" for e in events)
     assert instance.notes and "Projekt Fabrik" in instance.notes[0][1]
+
+
+class _ManyNodes:
+    """Brain mit vielen Einträgen; lehnt auf Wunsch große Suchlimits ab."""
+    def __init__(self, total, max_limit=None):
+        self.total, self.max_limit, self.limits = total, max_limit, []
+
+    def search(self, query, limit):
+        self.limits.append(limit)
+        if self.max_limit and limit > self.max_limit:
+            raise RuntimeError("limit too large")
+        return {"items": [{"node": {"id": f"n{i}", "name": f"Eintrag {i}", "type": "knowledge"}}
+                          for i in range(min(limit, self.total))]}
+
+    def node(self, node_id):
+        return {"id": node_id, "content": "Inhalt"}
+
+    def subgraph(self, node_id, depth=1):
+        return {"nodes": [], "edges": []}
+
+
+def _many_view(tmp_path, client, treffer=None):
+    cfg = Config()
+    cfg.data["research"]["path"] = str(tmp_path / "research")
+    if treffer is not None:
+        cfg.data["brain"]["ansicht_treffer"] = treffer
+    events = []
+    return BrainView(cfg, ResearchManager(cfg, emit=events.append), client), events
+
+
+def test_shows_more_than_ten_entries(tmp_path):
+    client = _ManyNodes(25)
+    view, events = _many_view(tmp_path, client)
+    assert view.show("Python", speak=False)["treffer"] == 25
+    cards = [e for e in events if e["type"] == "research_block" and e["block"]["art"] == "text"]
+    assert len(cards) == 25 and client.limits == [30]
+
+
+def test_large_limit_falls_back_to_20(tmp_path):
+    client = _ManyNodes(50, max_limit=20)
+    view, _ = _many_view(tmp_path, client, treffer=60)
+    assert view.show("Python", speak=False)["treffer"] == 20
+    assert client.limits == [60, 20]

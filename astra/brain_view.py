@@ -144,11 +144,17 @@ class BrainView:
                 return {"fazit": "", "treffer": -1}
             self._last = (query.lower(), time.time())
 
-        limit = max(1, min(int(self.settings.get("ansicht_treffer", 8)), 20))
+        limit = max(1, min(int(self.settings.get("ansicht_treffer", 30)), 100))
         job = self.research.open_view(query, titel=f"BRAIN: {query}".upper(), art="brain")
         self.research.view_status(job, "Durchsuche das Brain", 0.15)
         try:
-            res = self.client.search(query, limit)
+            try:
+                res = self.client.search(query, limit)
+            except Exception:  # noqa: BLE001 – manche Brain-Versionen erlauben nur kleinere Limits
+                if limit <= 20:
+                    raise
+                log.info("Brain-Suche mit limit=%s abgelehnt – versuche 20", limit)
+                res = self.client.search(query, 20)
         except Exception as exc:  # noqa: BLE001 – Fehlermeldung ist schon verständlich
             self.research.view_error(job, f"Brain-Suche fehlgeschlagen: {exc}")
             return {"fazit": f"Das Brain konnte ich gerade nicht durchsuchen: {exc}", "treffer": 0}
