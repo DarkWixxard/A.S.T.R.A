@@ -81,7 +81,8 @@ DEFAULTS: dict[str, Any] = {
     "context": {"max_chars": 60000, "keep_turns": 4, "summary_model": "", "resume_hours": 12},
     "logging": {"path": "data/logs", "level": "INFO", "audit": True},
     "web": {"host": "127.0.0.1", "port": 8765, "theme": "violett", "extra_hosts": [],
-            "schlaf_nach_sekunden": 120},
+            "schlaf_nach_sekunden": 120, "ansicht": "minimal",
+            "aktivierungswort_beim_start": True},
     "nextcloud": {
         "url": "",
         "user": "astra",

@@ -241,7 +241,7 @@ body.research .layout .side { opacity: 0; pointer-events: none; }
 body.research .state-label { opacity: 0; }
 body.research .orb { --size: 130px; position: fixed; right: 40px; bottom: 120px; width: 130px; z-index: 6; }
 body.research .orb .wave { display: none; }
-.side, .state-label { transition: opacity .5s; }
+.side, .state-label { transition: opacity .5s, visibility .5s; }
 
 .board { position: fixed; top: 156px; left: 44px; right: 44px; bottom: 150px; z-index: 4;
   overflow-y: auto; overflow-x: hidden; padding: 0 190px 10px 0; }
@@ -385,3 +385,33 @@ body.dragging .inputbar input { border-color: var(--primary); }
   font-size: 11px; padding: 1px 6px; }
 .act-cancel:hover { border-color: var(--primary); color: var(--primary); }
 .act-empty { color: var(--muted); font-size: 13px; padding: 4px 2px; }
+
+/* ------------------------------------------------------- Minimal-Ansicht
+   Nur der ASTRA-Kern ist zu sehen. Was gesagt wird, erscheint als Untertitel.
+   „Hey Astra, zeig das HUD“ / Taste H blendet alles wieder ein. */
+.topbar, .voicebar, .inputbar, .corner, .grid-bg { transition: opacity .6s ease, visibility .6s; }
+.layout { transition: grid-template-columns .6s ease, gap .6s ease; }
+body.minimal .topbar, body.minimal .side, body.minimal .voicebar,
+body.minimal .inputbar, body.minimal .corner {
+  opacity: 0; visibility: hidden; pointer-events: none;
+}
+body.minimal .grid-bg { opacity: .03; }
+body.minimal .layout { grid-template-columns: 0 1fr 0; gap: 0; }
+body.minimal .side { overflow: hidden; }
+
+.subtitle { display: none; margin-top: 18px; width: min(760px, 86vw); min-height: 4.4em; text-align: center;
+  font-size: 21px; line-height: 1.45; color: var(--text); opacity: 0; transition: opacity .6s ease; }
+body.minimal .subtitle { display: block; }
+.subtitle.show { opacity: .92; }
+.subtitle .you { display: block; min-height: 1.3em; margin-bottom: 4px; font-size: 15px; letter-spacing: 1px; color: var(--muted); }
+.subtitle .you:not(:empty)::before { content: "DU › "; font-family: var(--font-title); font-size: 11px; letter-spacing: 3px; }
+
+/* Schlafen in der Minimal-Ansicht: alles noch ruhiger */
+body.minimal.sleeping .subtitle { opacity: 0; }
+body.minimal.sleeping .state-label { opacity: .3; }
+body.minimal .orb { transition: filter 1.2s ease; }
+body.minimal.sleeping .orb { filter: brightness(.7); }
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar, .voicebar, .inputbar, .corner, .grid-bg, .layout, .subtitle { transition-duration: .01s !important; }
+}
