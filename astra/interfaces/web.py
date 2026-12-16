@@ -196,6 +196,7 @@ def create_app(
             "web_pitch": config.voice.get("web_pitch", 1.0),
             "pause_seconds": config.voice.get("pause_seconds", 1.5),
             "sleep_after_seconds": config.web.get("schlaf_nach_sekunden", 120),
+            "orb_size": config.web.get("kern_groesse", 75),
             "view": "voll" if str(config.web.get("ansicht", "minimal")).strip().lower() == "voll" else "minimal",
             "wake_on_start": bool(config.web.get("aktivierungswort_beim_start", True)),
             "confirm": "fenster" if str(config.web.get("bestaetigung", "sprache")).strip().lower() == "fenster"

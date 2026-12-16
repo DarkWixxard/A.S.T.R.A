@@ -86,7 +86,9 @@ body {
 
 /* ------------------------------------------------------------- Orb */
 .center { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
-.orb { --size: min(58vh, 560px); position: relative; width: var(--size); aspect-ratio: 1; cursor: pointer;
+/* Größe des Kerns in der Mitte: web.kern_groesse in config.yaml (Prozent) */
+:root { --orb-scale: .75; }
+.orb { --size: calc(min(58vh, 560px) * var(--orb-scale)); position: relative; width: var(--size); aspect-ratio: 1; cursor: pointer;
   perspective: calc(var(--size) * 4); }
 .orb-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 
@@ -348,7 +350,7 @@ body.clear .rcard.dock { display: none; }
   .layout { grid-template-columns: 1fr; }
   .side.left { order: 3; }
   .log-panel { max-height: 40vh; }
-  .orb { --size: min(60vw, 320px); width: min(60vw, 320px); }
+  .orb { --size: calc(min(60vw, 320px) * var(--orb-scale)); width: var(--size); }
   .brand-sub { display: none; }
   .toolbar { display: none; }
   .board { left: 12px; right: 12px; padding-right: 0; }

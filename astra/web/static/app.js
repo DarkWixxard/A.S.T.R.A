@@ -1416,6 +1416,8 @@ async function init() {
     state.view = cfg.view === "voll" ? "voll" : "minimal";
     state.wakeOnStart = cfg.wake_on_start !== false;
     state.confirmMode = cfg.confirm === "fenster" ? "fenster" : "sprache";
+    if (Number(cfg.orb_size) > 0)
+      document.documentElement.style.setProperty("--orb-scale", Math.min(150, Math.max(30, Number(cfg.orb_size))) / 100);
     if (cfg.sleep_after_seconds !== undefined) Sleep.afterMs = Math.max(0, Number(cfg.sleep_after_seconds) || 0) * 1000;
     if (cfg.pause_seconds) state.pauseMs = Math.max(500, Number(cfg.pause_seconds) * 1000) || state.pauseMs;
     $("sys-core").textContent = cfg.provider || "–";
