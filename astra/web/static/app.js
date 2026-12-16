@@ -296,6 +296,14 @@ function send(text) {
     if (text) Confirm.answer(text);
     return;
   }
+  // „schließ die Recherche“ / „zeig die Recherche wieder“ – ebenfalls ohne KI
+  const rc = Attach.items.length ? null : researchCommand(text);
+  if (rc && Research.command(rc)) {
+    input.value = "";
+    $("transcript").textContent = "";
+    state.followUpUntil = Date.now() + 8000;
+    return;
+  }
   // „zeig das HUD“ / „versteck das HUD“ erledigt das HUD selbst – ohne KI, also sofort
   const hud = Attach.items.length ? null : hudCommand(text);
   if (hud) {
@@ -857,11 +865,55 @@ const Research = {
     $("tb-clear").disabled = false;
   },
 
+  isOpen() {
+    return !$("board").hidden && document.body.classList.contains("research");
+  },
+
+  /* Recherche-Ansicht schließen: Dashboard weg, ASTRA wieder in der Mitte.
+     Die Recherche bleibt im Verlauf (und läuft weiter, falls sie noch nicht fertig ist). */
+  close() {
+    if ($("board").hidden && !document.body.classList.contains("research")) return false;
+    this.moveOrb(() => document.body.classList.remove("research", "clear"));
+    $("board").hidden = true;
+    $("rcard").hidden = true;
+    $("tb-clear").classList.remove("active");
+    $("tb-tidy").disabled = true;
+    $("tb-clear").disabled = true;
+    return true;
+  },
+
+  /* zuletzt angezeigte Recherche wieder einblenden */
+  reopen() {
+    if (!$("board-grid").children.length) return false;
+    this.enter();
+    $("rcard").hidden = false;
+    requestAnimationFrame(() => this.refit());
+    return true;
+  },
+
+  /* Sprachbefehl ausführen; false = nicht zuständig (dann geht der Satz normal weiter) */
+  command({ action, dash }) {
+    if (action === "close") {
+      if (this.close()) { addMsg("system", "Recherche geschlossen"); speak("Okay."); return true; }
+      if (dash) return false;            // „versteck das Dashboard“ ohne Recherche -> HUD-Befehl
+      addMsg("system", "Es ist gerade keine Recherche offen.");
+      speak("Es ist gerade keine Recherche offen.");
+      return true;
+    }
+    if (this.isOpen()) return !dash;     // schon offen
+    if (this.reopen()) { addMsg("system", "Recherche eingeblendet"); speak("Hier ist sie wieder."); return true; }
+    if (dash) return false;
+    addMsg("system", "Keine Recherche zum Anzeigen – frühere findest du unter „Verlauf“.");
+    speak("Ich habe gerade keine Recherche zum Anzeigen. Frühere findest du im Verlauf.");
+    return true;
+  },
+
   toggleClear() {
     const clear = !document.body.classList.contains("clear");
     this.moveOrb(() => {
       document.body.classList.toggle("clear", clear);
       document.body.classList.toggle("research", !clear);
+      if (!clear) requestAnimationFrame(() => this.refit());
     });
     $("tb-clear").classList.toggle("active", clear);
   },
@@ -1042,11 +1094,39 @@ const Research = {
       if (block.art === "zahl") tile.appendChild(this.el("div", "big", block.wert));
       tile.appendChild(this.el("h4", null, block.titel));
       if (block.art === "diagramm") tile.appendChild(this.chart(block));
-      if (block.text) tile.appendChild(this.el("p", null, block.text));
+      if (block.text) tile.appendChild(this.textBody(block.text));
       tile.appendChild(this.footer(block, index));
     }
     $("board-grid").appendChild(tile);
+    this.fit(tile);
     if (animate) $("board").scrollTo({ top: $("board").scrollHeight, behavior: "smooth" });
+  },
+
+  /* Text mit Absätzen; Zusatzzeilen (Verknüpfungen usw.) etwas dezenter */
+  textBody(text) {
+    const p = this.el("p");
+    const extra = /^(Verknüpft mit:|Gefunden über:|\(noch nicht von dir bestätigt\))/;
+    String(text).split("\n").forEach((line, i) => {
+      if (extra.test(line)) p.appendChild(this.el("span", "more", line));
+      else p.append(i ? "\n" + line : line);
+    });
+    return p;
+  },
+
+  /* Karte so hoch machen, dass der Text ganz hineinpasst (statt zu scrollen) */
+  fit(tile) {
+    const p = tile.querySelector("p");
+    if (!p || !tile.offsetParent || !/^(text|zahl)$/.test(tile.dataset.art)) return;
+    let rows = 2;
+    tile.style.gridRow = "span 2";
+    while (rows < 7 && p.scrollHeight > p.clientHeight + 2) {
+      rows += 1;
+      tile.style.gridRow = `span ${rows}`;
+    }
+  },
+
+  refit() {
+    [...$("board-grid").children].forEach((t) => this.fit(t));
   },
 
   tidy() {
@@ -1243,6 +1323,29 @@ function hudCommand(text) {
   return null;
 }
 
+// Erkennt „schließ die Recherche“, „Recherche zu“, „zeig die Recherche wieder“ usw.
+// Gibt {action: "close"|"open", dash: true, wenn nur „Dashboard“ gesagt wurde} zurück.
+function researchCommand(text) {
+  const t = text.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 70) return null;
+  const obj = "(die |das |den |der )?(letzte |aktuelle )?(recherche|recherchen|ergebnisse|ergebnis|brain ansicht|brain-ansicht|brainansicht|dashboard)";
+  const tail = "( bitte| wieder| jetzt)*";
+  const close = [
+    new RegExp(`^(bitte )?(schließ|schliess|schließe|schliesse|beende|versteck|verstecke) ${obj}${tail}$`),
+    new RegExp(`^(bitte )?(mach|blende) ${obj} (wieder )?(zu|aus|weg)${tail}$`),
+    new RegExp(`^${obj} (zu|weg|aus|schließen|schliessen|beenden|ausblenden|verstecken)${tail}$`),
+    new RegExp(`^(okay |ok |danke )?weg mit ${obj}${tail}$`),
+  ];
+  const open = [
+    new RegExp(`^(bitte )?(zeig|zeige|öffne|oeffne|hol) (mir )?(wieder )?${obj}${tail}( wieder)?( her)?$`),
+    new RegExp(`^(bitte )?(mach|blende) ${obj} (wieder )?(auf|ein)${tail}$`),
+  ];
+  const dash = /dashboard/.test(t);
+  if (close.some((r) => r.test(t))) return { action: "close", dash };
+  if (open.some((r) => r.test(t))) return { action: "open", dash };
+  return null;
+}
+
 /* Untertitel unter dem Kern (nur in der Minimal-Ansicht sichtbar) */
 const Sub = {
   text: "",
@@ -1386,3 +1489,10 @@ async function init() {
 }
 
 init();
+
+/* Kartenhöhen neu anpassen, wenn sich das Fenster oder die Schrift ändert */
+{
+  let t;
+  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => Research.refit(), 150); });
+  if (document.fonts) document.fonts.ready.then(() => Research.refit());
+}

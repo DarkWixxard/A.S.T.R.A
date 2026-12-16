@@ -80,6 +80,31 @@ def _first_sentences(text: str, limit: int = 220) -> str:
     return (cut[: end + 1] if end > 60 else cut.rsplit(" ", 1)[0] + " …").strip()
 
 
+def _excerpt(text: str, limit: int = 700) -> str:
+    """Inhalt eines Eintrags fürs Dashboard: Zeilen und Listen bleiben erhalten,
+    Markdown-Zeichen (#, **, `) fallen weg. Lange Texte werden sauber gekürzt."""
+    lines = []
+    for raw in str(text or "").splitlines():
+        line = re.sub(r"^\s{0,3}#{1,6}\s*", "", raw)          # Überschriften
+        line = re.sub(r"(\*\*|__|`)", "", line)                # fett, Code
+        line = re.sub(r"^\s*[-*+]\s+", "• ", line)              # Aufzählungen
+        line = re.sub(r"\s+", " ", line).strip()
+        if line:
+            lines.append(line)
+    out, used = [], 0
+    for line in lines:
+        if used + len(line) > limit:
+            rest = limit - used
+            if rest > 80:
+                out.append(_first_sentences(line, rest))
+            elif out:
+                out[-1] += " …"
+            break
+        out.append(line)
+        used += len(line) + 1
+    return "\n".join(out)
+
+
 def _type_label(node: dict[str, Any]) -> str:
     kind = str(node.get("type") or "").lower()
     return TYPE_LABELS.get(kind, kind.capitalize() or "Eintrag")
@@ -160,7 +185,7 @@ class BrainView:
 
         for (node, reason), (full, links) in zip(hits, details):
             node = {**node, **(full or {})}
-            text = _first_sentences(node.get("content") or node.get("description") or "", 520)
+            text = _excerpt(node.get("content") or node.get("description") or "", 700)
             extra = []
             if links:
                 extra.append("Verknüpft mit: " + ", ".join(links[:6]) + (" …" if len(links) > 6 else ""))

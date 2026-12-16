@@ -279,6 +279,12 @@ Die Werkzeugleiste oben rechts:
 | **Aufräumen** | Kacheln nach Art sortieren: Videos, Bilder, Kennzahlen, Diagramme, Text |
 | **Freie Sicht** | Dashboard aus- und einblenden, der Kern kehrt in die Mitte zurück |
 
+**Per Sprache schließen:** „Astra, schließ die Recherche“ (auch „Recherche zu“, „mach die
+Recherche zu“, „weg mit der Recherche“) – Dashboard und Statusleiste verschwinden, ASTRA ist
+wieder allein in der Mitte. Mit „zeig die Recherche wieder“ holst du sie zurück; ältere
+findest du unter **Verlauf**. Läuft eine Recherche noch, arbeitet sie im Hintergrund weiter
+und ASTRA liest das Fazit trotzdem vor.
+
 Unten links zeigt die Sprachleiste den Mikrofonpegel (LVL/PK in dB), eine **Mute**-Taste und
 live, was erkannt wurde.
 

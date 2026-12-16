@@ -164,6 +164,11 @@ def create_app(
         html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
         meta = f'<meta name="astra-token" content="{token}">'
         html = html.replace("<head>", "<head>\n  " + meta, 1)
+        # Versionsnummer an CSS/JS hängen, damit der Browser nach einem Update
+        # nicht die alte Datei aus dem Cache nimmt
+        for name in ("style.css", "app.js"):
+            stamp = int((STATIC_DIR / name).stat().st_mtime)
+            html = html.replace(f"/static/{name}\"", f"/static/{name}?v={stamp}\"")
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/version")
