@@ -1028,14 +1028,28 @@ const Research = {
     return foot;
   },
 
+  /* Diagramm-Box; gezeichnet wird in drawChart in echter Pixelgröße (scharfe, unverzerrte Schrift) */
   chart(block) {
+    const box = this.el("div", "chart");
+    box._block = block;
+    return box;
+  },
+
+  drawChart(box) {
+    const block = box._block;
+    const W = Math.round(box.clientWidth), H = Math.round(box.clientHeight);
+    if (!block || W < 40 || H < 40) return;
+    if (box._size === `${W}x${H}`) return;
+    const first = !box._size;
+    box._size = `${W}x${H}`;
     const NS = "http://www.w3.org/2000/svg";
-    const W = 300, H = 120, top = 14, bottom = 22;
+    const top = 22, bottom = 30;
     const vals = block.werte, max = Math.max(...vals.map(Math.abs), 1e-9);
-    const n = vals.length, slot = W / n, bw = Math.min(46, slot * 0.62);
+    const n = vals.length, slot = W / n, bw = Math.min(90, slot * 0.62);
+    const chars = Math.max(6, Math.floor(slot / 7.5));
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("width", W); svg.setAttribute("height", H);
     const mk = (tag, attrs, text) => {
       const e = document.createElementNS(NS, tag);
       Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v));
@@ -1047,17 +1061,15 @@ const Research = {
     vals.forEach((v, i) => {
       const h = Math.max(1, (Math.abs(v) / max) * (H - top - bottom));
       const x = i * slot + (slot - bw) / 2, y = H - bottom - h;
-      const bar = mk("rect", { x, y: H - bottom, width: bw, height: 0, class: "bar" });
-      bar.animate([{ height: 0, y: H - bottom }, { height: h, y }], { duration: 700, delay: 80 * i, fill: "forwards", easing: "ease-out" });
-      bar.setAttribute("y", y); bar.setAttribute("height", h);
+      const bar = mk("rect", { x, y, width: bw, height: h, class: "bar" });
+      if (first) bar.animate([{ height: 0, y: H - bottom }, { height: h, y }], { duration: 700, delay: 80 * i, easing: "ease-out" });
       const label = v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
-      mk("text", { x: x + bw / 2, y: y - 3, "text-anchor": "middle", class: "val" }, label);
-      const name = block.labels[i].length > 12 ? block.labels[i].slice(0, 11) + "…" : block.labels[i];
-      mk("text", { x: x + bw / 2, y: H - 8, "text-anchor": "middle" }, name);
+      mk("text", { x: x + bw / 2, y: y - 6, "text-anchor": "middle", class: "val" }, label);
+      const name = block.labels[i].length > chars ? block.labels[i].slice(0, chars - 1) + "…" : block.labels[i];
+      mk("text", { x: x + bw / 2, y: H - 9, "text-anchor": "middle" }, name).appendChild(
+        Object.assign(document.createElementNS(NS, "title"), { textContent: block.labels[i] }));
     });
-    const box = this.el("div", "chart");
-    box.appendChild(svg);
-    return box;
+    box.replaceChildren(svg);
   },
 
   addTile(block, animate = true) {
@@ -1115,6 +1127,8 @@ const Research = {
 
   /* Karte so hoch machen, dass der Text ganz hineinpasst (statt zu scrollen) */
   fit(tile) {
+    const chart = tile.querySelector(".chart");
+    if (chart && tile.offsetParent) this.drawChart(chart);
     const p = tile.querySelector("p");
     if (!p || !tile.offsetParent || !/^(text|zahl)$/.test(tile.dataset.art)) return;
     let rows = 2;
@@ -1138,6 +1152,7 @@ const Research = {
         t.style.animation = `tile-in .6s cubic-bezier(.2,.8,.2,1) ${i * 0.03}s both`;
         grid.appendChild(t);
       });
+    requestAnimationFrame(() => this.refit());
     $("board").scrollTo({ top: 0, behavior: "smooth" });
   },
 
