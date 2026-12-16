@@ -158,6 +158,20 @@ def generate_with_retry(client: Any, **kwargs: Any) -> Any:
             attempt += 1
 
 
+def _error_rank(exc: BaseException) -> int:
+    """Welcher Fehler erklärt dem Benutzer am meisten? Ein Limit schlägt „Modell unbekannt“:
+    Ist das letzte Reservemodell nur falsch benannt, soll die Meldung trotzdem vom Limit sprechen."""
+    if is_rate_limit(exc):
+        return 3 if quota_info(exc)["daily"] else 2
+    if is_overloaded(exc):
+        return 1
+    return 0
+
+
+def most_telling(current: BaseException, best: BaseException | None) -> BaseException:
+    return current if best is None or _error_rank(current) > _error_rank(best) else best
+
+
 def generate_with_fallback(
     client: Any,
     models: list[str],
@@ -173,7 +187,7 @@ def generate_with_fallback(
             if not should_switch_model(exc):
                 raise
             mark_unusable(model, exc)
-            last = exc
+            last = most_telling(exc, last)
             if i + 1 < len(models) and on_switch:
                 on_switch(models[i + 1])
     assert last is not None
@@ -223,6 +237,8 @@ class GeminiBrain:
         if self.settings.get("web_search", True) and registry.get("web_search") is None:
             self._register_web_search()
         self._resume()
+        threading.Thread(target=check_model_names, args=(self.client, self.config),
+                         name="astra-modellcheck", daemon=True).start()
 
     @property
     def settings(self) -> dict[str, Any]:
@@ -418,6 +434,7 @@ class GeminiBrain:
                 for _round in range(MAX_TOOL_ROUNDS):
                     on_status("denkt nach")
                     attempt = 0
+                    worst: BaseException | None = None
                     while True:
                         streamed_before = len(answer_parts)
                         model = self.model
@@ -437,8 +454,9 @@ class GeminiBrain:
                                     continue
                             # Limit voll, Modell unbekannt oder weiter überlastet -> Reservemodell
                             mark_unusable(model, exc)
+                            worst = most_telling(exc, worst)
                             if self.model == model:
-                                raise
+                                raise worst from None
                             on_status(f"wechselt zu {self.model}")
                             strip_thought_signatures(self.messages)
                             attempt = 0
@@ -596,7 +614,11 @@ def friendly_error(exc: BaseException) -> str:
         if exc.code == 403:
             return "Dein Gemini-Schlüssel hat keine Berechtigung (z. B. in deiner Region nicht freigeschaltet)."
         if exc.code == 404:
-            return "Gemini-Modell nicht gefunden – prüfe 'gemini.model' in config.yaml (python -m astra --models)."
+            from .gemini_models import blocked_summary
+
+            overview = blocked_summary()
+            return ("Gemini-Modell nicht gefunden – prüfe 'gemini.model' und 'gemini.reserve_modelle' in "
+                    "config.yaml (python -m astra --models)." + (f" Stand der Modelle: {overview}." if overview else ""))
         if exc.code == 429:
             from .gemini_models import blocked_summary
 
@@ -633,3 +655,32 @@ def list_models(client: Any | None = None) -> list[tuple[str, str]]:
         if "generateContent" in actions:
             out.append(((m.name or "").removeprefix("models/"), m.display_name or ""))
     return sorted(out)
+
+
+_checked = False
+
+
+def check_model_names(client: Any, config: Config) -> list[str]:
+    """Einmal pro Start: Modellnamen aus config.yaml mit der Liste von Google abgleichen.
+
+    Kostet keine Anfrage vom Limit. Unbekannte Namen (z. B. abgeschaltete Modelle) werden
+    gleich übersprungen und im Log genannt, statt erst beim Wechsel aufzufallen."""
+    global _checked
+    if _checked:
+        return []
+    _checked = True
+    from .gemini_models import configured_chain
+
+    try:
+        known = {name for name, _ in list_models(client)}
+    except Exception as exc:  # offline o. Ä. – dann eben später beim ersten Versuch
+        log.info("Modellliste nicht abrufbar: %s", exc)
+        return []
+    if not known:
+        return []
+    unknown = [m for m in configured_chain(config) if m not in known]
+    for m in unknown:
+        mark_exhausted(m, "unbekannt – Name prüfen (python -m astra --models)")
+    if unknown:
+        log.warning("Diese Gemini-Modelle gibt es für deinen Schlüssel nicht: %s", ", ".join(unknown))
+    return unknown

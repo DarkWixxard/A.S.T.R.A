@@ -734,3 +734,43 @@ def test_minutenlimit_sperrt_modell_nicht_den_ganzen_tag(monkeypatch):
     now[0] += 31          # Minutenlimit vorbei -> "a" ist wieder dabei, "b" und "c" nicht
     assert gemini_models.model_chain("a", ["b", "c", "d"]) == ["a", "d"]
     gemini_models.reset()
+
+
+def test_unbekanntes_letztes_reservemodell_verdeckt_das_limit_nicht(monkeypatch):
+    """Recherche: erst Tageslimit, dann nur noch ein falsch benanntes Modell –
+    die Meldung soll vom Limit sprechen, nicht „Modell nicht gefunden“."""
+    from google.genai import errors
+
+    from astra import brain_gemini, gemini_models
+    gemini_models.reset()
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+
+    def fake(model, **_kw):
+        if model == "a":
+            raise _quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        raise errors.ClientError(404, {"error": {"code": 404, "message": "not found"}})
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
+    with pytest.raises(errors.ClientError) as info:
+        brain_gemini.generate_with_fallback(client, ["a", "alt-und-weg"], contents="x")
+    assert info.value.code == 429
+    text = brain_gemini.friendly_error(info.value)
+    assert "Tageslimit" in text and "alt-und-weg: unbekannt" in text
+    gemini_models.reset()
+
+
+def test_modellnamen_werden_beim_start_geprueft(monkeypatch):
+    from astra import brain_gemini, gemini_models
+    from astra.config import load_config
+    gemini_models.reset()
+    monkeypatch.setattr(brain_gemini, "_checked", False)
+    cfg = load_config()
+    cfg.data["gemini"]["model"] = "gut"
+    cfg.data["gemini"]["reserve_modelle"] = ["gut", "auch-gut", "weg"]
+    models = [SimpleNamespace(name="models/gut", display_name="", supported_actions=["generateContent"]),
+              SimpleNamespace(name="models/auch-gut", display_name="", supported_actions=["generateContent"])]
+    client = SimpleNamespace(models=SimpleNamespace(list=lambda: models))
+    assert brain_gemini.check_model_names(client, cfg) == ["weg"]
+    assert gemini_models.chain_for(cfg) == ["gut", "auch-gut"]
+    assert brain_gemini.check_model_names(client, cfg) == []   # nur einmal pro Start
+    gemini_models.reset()
