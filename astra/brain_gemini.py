@@ -273,6 +273,18 @@ class GeminiBrain:
         with self._lock:
             return ctx.visible_history(self.messages)
 
+    def note_exchange(self, user_text: str, reply: str) -> None:
+        """Eine Frage samt Antwort, die ohne Modell beantwortet wurde (z. B. Brain-Ansicht),
+        ins Gespräch übernehmen – damit Rückfragen wie „Erzähl mehr zum zweiten“ den
+        Zusammenhang kennen. Brain-Inhalte gelten wie beim Werkzeug als fremde Inhalte."""
+        if not reply:
+            return
+        with self._lock:
+            self.messages.append(types.Content(role="user", parts=[types.Part(text=user_text)]))
+            self.messages.append(types.Content(role="model", parts=[types.Part(text=reply)]))
+            self.registry.tainted = True
+            self._persist()
+
     def cancel(self) -> None:
         """Bricht die laufende Antwort ab (thread-sicher). Wirkt spätestens nach der
         laufenden Runde; ein Werkzeug, das schon läuft, wird noch zu Ende ausgeführt."""
