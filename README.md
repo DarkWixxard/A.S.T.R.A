@@ -285,6 +285,10 @@ Unterthema eine eigene Suche (ausführlicher, braucht aber mehr Anfragen).
 **Gratis-Limit voll?** Unter `gemini.reserve_modelle` stehen Reservemodelle. Ist das Tageslimit
 eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes Modell hat ein eigenes Limit.
 
+**ASTRA BRAIN (Wissensnetz):** Läuft dein Brain (Repo *A.S.T.R.A-Brain*), kann ASTRA darin
+suchen, Einträge mit Verknüpfungen lesen und auf Wunsch Neues ablegen („merk dir das im Brain“).
+Einrichtung in drei Schritten → [docs/BRAIN.md](docs/BRAIN.md)
+
 Eigene Werkzeuge hinzufügen? → [docs/ERWEITERN.md](docs/ERWEITERN.md)
 
 ---

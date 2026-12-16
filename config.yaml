@@ -197,6 +197,19 @@ mail:
   send_allowlist: []         # optional nur an diese Adressen/Domains, z. B. ["@example.de"]
 
 # ------------------------------------------------------------
+#  ASTRA BRAIN – dein Wissensnetz (eigenes Repo „A.S.T.R.A-Brain“)
+#  Schlüssel nur in der .env:  ASTRA_BRAIN_KEY=ab_...
+#  (erstellen im Brain:  python scripts/keys.py create ASTRA --actor astra ...)
+#  Anleitung: docs/BRAIN.md
+# ------------------------------------------------------------
+brain:
+  enabled: false
+  url: "http://127.0.0.1:8000"   # gleicher PC; anderer Rechner nur über https:// (Caddy)
+  ca_file: ""                    # eigene CA (PEM), z. B. Caddy „tls internal“
+  timeout: 15
+  functions: false               # true = Brain-Funktionen ausführen (jede Ausführung nur nach Bestätigung)
+
+# ------------------------------------------------------------
 #  Spotify / Musik (Phase 4.2) – Details: docs/SPOTIFY.md
 #  Ohne client_id: nur Medientasten (Play/Pause, Weiter, Zurück, Lauter/Leiser).
 #  Mit client_id + einmal  python -m astra --spotify-login : Suchen & Abspielen,
