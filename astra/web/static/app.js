@@ -1079,6 +1079,7 @@ const Research = {
     const index = $("board-grid").children.length + 1;
     const tile = this.el("article", `tile t-${block.art}`);
     tile.dataset.art = block.art;
+    tile.dataset.seed = `${block.art}|${block.titel || ""}|${block.url || block.video_id || ""}`;
     if (!animate) tile.style.animation = "none";
 
     if (block.art === "bild" || block.art === "video") {
@@ -1130,6 +1131,8 @@ const Research = {
 
   /* Karte so hoch machen, dass der Text ganz hineinpasst (statt zu scrollen) */
   fit(tile) {
+    if ($("board-grid").classList.contains("frei")) return this.fitFree(tile);
+    tile.style.height = tile.style.marginTop = tile.style.translate = tile.style.gridColumn = tile.style.gridRow = "";
     const chart = tile.querySelector(".chart");
     if (chart && tile.offsetParent) this.drawChart(chart);
     const p = tile.querySelector("p");
@@ -1140,6 +1143,56 @@ const Research = {
       rows += 1;
       tile.style.gridRow = `span ${rows}`;
     }
+  },
+
+  /* Zufallszahlen, die für dieselbe Karte immer gleich sind (Layout springt nicht) */
+  rand(tile) {
+    let h = 2166136261;
+    for (const ch of (tile.dataset.seed || tile.textContent.slice(0, 80))) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return () => {
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return ((h ^= h >>> 16) >>> 0) / 4294967296;
+    };
+  },
+
+  /* Freies Layout: Breite je nach Art und Textmenge, Höhe passend zum Inhalt,
+     dazu ein kleiner, zufälliger Versatz – Karten überlappen sich aber nie. */
+  fitFree(tile) {
+    if (!tile.offsetParent) return;
+    const grid = $("board-grid");
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length || 1;
+    const r = this.rand(tile);
+    const art = tile.dataset.art;
+    const textLen = (tile.querySelector("p")?.textContent || "").length;
+    let c;
+    if (art === "zahl") c = 2;
+    else if (art === "text") c = textLen > 380 ? 3 : r() < 0.3 ? 3 : 2;
+    else c = r() < 0.55 ? 3 : 4;                      // Diagramme, Bilder, Videos größer
+    c = Math.max(1, Math.min(c, cols));
+    tile.style.gridColumn = `span ${c}`;
+    const top = Math.round(r() * 28);
+    tile.style.marginTop = `${top}px`;
+    tile.style.translate = `${Math.round((r() - 0.5) * 10)}px 0`;
+
+    let h;
+    if (art === "text" || art === "zahl") {
+      const p = tile.querySelector("p");
+      tile.style.height = "auto";
+      if (p) { p.style.flex = "none"; p.style.overflow = "visible"; }
+      h = tile.offsetHeight;
+      if (p) { p.style.flex = ""; p.style.overflow = ""; }
+      h = Math.min(Math.max(art === "zahl" ? 170 : 150, h + Math.round(r() * 46)), 640);
+    } else {
+      // Grafiken: Höhe passend zur Breite (etwa 3:2 bis 4:3), Diagramme etwas höher
+      const w = tile.offsetWidth;
+      h = Math.round(w * (art === "diagramm" ? 0.72 : 0.6) + r() * 50);
+      h = Math.max(art === "diagramm" ? 250 : 200, Math.min(h, 460));
+    }
+    tile.style.height = `${h}px`;
+    tile.style.gridRow = `span ${Math.ceil((h + top + 18) / 8)}`;
+    const chart = tile.querySelector(".chart");
+    if (chart) this.drawChart(chart);
   },
 
   refit() {
@@ -1442,6 +1495,8 @@ async function init() {
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
     state.view = cfg.view === "voll" ? "voll" : "minimal";
+    $("board-grid").classList.toggle("frei", cfg.layout !== "raster");
+    Research.refit();
     state.wakeOnStart = cfg.wake_on_start !== false;
     state.confirmMode = cfg.confirm === "fenster" ? "fenster" : "sprache";
     if (Number(cfg.orb_size) > 0)
