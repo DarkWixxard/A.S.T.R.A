@@ -278,6 +278,9 @@ body.research .orb .wave { display: none; }
   box-shadow: 0 0 6px #ff3d52; opacity: .8; }
 
 .t-text { grid-row: span 2; }
+/* freies Layout (web.dashboard_layout: "frei"): feines Raster, Größe und Versatz setzt app.js */
+.board-grid.frei { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: 8px;
+  row-gap: 0; column-gap: 16px; align-items: start; padding-bottom: 20px; }
 /* Grafiken groß: Diagramme, Bilder und Videos über zwei Spalten und drei Zeilen */
 .t-diagramm { grid-column: span 2; grid-row: span 3; }
 .t-bild, .t-video { grid-column: span 2; grid-row: span 3; padding: 0; }

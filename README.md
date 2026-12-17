@@ -279,6 +279,9 @@ Die Werkzeugleiste oben rechts:
 | **Aufräumen** | Kacheln nach Art sortieren: Videos, Bilder, Kennzahlen, Diagramme, Text |
 | **Freie Sicht** | Dashboard aus- und einblenden, der Kern kehrt in die Mitte zurück |
 
+**Anordnung der Karten:** Standardmäßig sind die Karten unterschiedlich groß und leicht
+versetzt (`web.dashboard_layout: "frei"`). Mit `"raster"` stehen sie ordentlich in Reihen.
+
 **Per Sprache schließen:** „Astra, schließ die Recherche“ (auch „Recherche zu“, „mach die
 Recherche zu“, „weg mit der Recherche“) – Dashboard und Statusleiste verschwinden, ASTRA ist
 wieder allein in der Mitte. Mit „zeig die Recherche wieder“ holst du sie zurück; ältere
