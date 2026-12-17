@@ -1315,10 +1315,25 @@ const View = {
   toggle() { this.set(!this.minimal); },
 };
 
+// Satz für die HUD-Befehle aufbereiten: Aktivierungswort am Anfang („Astra, …“,
+// „Hey Astra …“) und Füllwörter weg. Nötig, weil das Aktivierungswort nur abgeschnitten
+// wird, wenn ASTRA darauf gewartet hat – nicht im Nachfrage-Fenster nach einer Antwort.
+function commandText(text) {
+  let t = String(text || "");
+  const m = t.match(wakeRegex());
+  if (m && /^[\s,.!?]*((hey|hei|hallo|hi|ok|okay)[\s,]+)?$/i.test(t.slice(0, m.index))) {
+    t = t.slice(m.index + m[0].length);
+  }
+  t = t.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim();
+  t = t.replace(/^(hey|hallo|ok|okay|so|und|jetzt|dann)( |$)/, "");
+  t = t.replace(/^(kannst|könntest|koenntest|würdest|wuerdest) du( mir)? /, "");
+  return t.replace(/\b(bitte|mal|jetzt|einfach)\b/g, " ").replace(/\s+/g, " ").trim();
+}
+
 // Erkennt kurze Befehle zum Ein-/Ausblenden. Nur ganze Sätze, damit z. B.
 // „zeig mir alles über Tesla“ ganz normal an ASTRA geht.
 function hudCommand(text) {
-  const t = text.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim();
+  const t = commandText(text);
   if (!t || t.length > 60) return null;
   const obj = "(das |die |den )?(hud|oberfläche|oberflaeche|dashboard|protokoll|panels?|alles|menü|menue)";
   const tail = "( bitte| wieder)*";
@@ -1341,9 +1356,9 @@ function hudCommand(text) {
 // Erkennt „schließ die Recherche“, „Recherche zu“, „zeig die Recherche wieder“ usw.
 // Gibt {action: "close"|"open", dash: true, wenn nur „Dashboard“ gesagt wurde} zurück.
 function researchCommand(text) {
-  const t = text.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim();
+  const t = commandText(text);
   if (!t || t.length > 70) return null;
-  const obj = "(die |das |den |der )?(letzte |aktuelle )?(recherche|recherchen|ergebnisse|ergebnis|brain ansicht|brain-ansicht|brainansicht|dashboard)";
+  const obj = "(die |das |den |der )?(letzte |aktuelle )?(recherche( hud| ansicht| fenster)?|recherche-hud|recherchehud|recherchen|ergebnisse|ergebnis|brain ansicht|brain-ansicht|brainansicht|dashboard)";
   const tail = "( bitte| wieder| jetzt)*";
   const close = [
     new RegExp(`^(bitte )?(schließ|schliess|schließe|schliesse|beende|versteck|verstecke) ${obj}${tail}$`),
