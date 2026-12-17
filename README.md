@@ -214,6 +214,7 @@ Zum Beenden des Gesprächs: *„Stopp“*. Programm beenden: `Strg+C`.
 - „Merk dir, dass meine Schwester am 3. März Geburtstag hat“
 - „Was weißt du über mich?“
 - „Was sind die neuesten Nachrichten zu SpaceX?“ → Websuche
+- „Such mir Restaurants in der Nähe“ → 3D-Karte, dann „Zeig mir Nummer 3“ und „Zeig mir eine Route dorthin“
 - „Schreib mir eine Einkaufsliste in die Datei einkauf.txt“ → mit Rückfrage
 - „Wie viel Speicher belegt mein Download-Ordner?“ → Terminal, mit Rückfrage
 
@@ -241,6 +242,7 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `remember` / `recall` / `forget` | Langzeitgedächtnis | – |
 | `web_search` | Websuche über Google | – |
 | `start_research` / `stop_research` | Recherche-Agent mit Live-Dashboard im HUD (siehe unten) | – |
+| `find_places` / `show_place` / `place_route` / `close_map` | Restaurants & Co. auf einer 3D-Karte finden, zeigen, Route mit Dauer → [docs/ORTE.md](docs/ORTE.md) | – |
 | `desk_sensor` | Schreibtischsensor (ESP32 + BME280): messen, starten, stoppen, Status | – |
 
 ### Schreibtischsensor (ESP32 + BME280)
@@ -305,6 +307,26 @@ eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes M
 suchen, Einträge mit Verknüpfungen lesen und auf Wunsch Neues ablegen („merk dir das im Brain“).
 Einrichtung in drei Schritten → [docs/BRAIN.md](docs/BRAIN.md)
 
+### Orte-Suche mit 3D-Karte
+
+*„Astra, such mir Restaurants in Erlangen.“* – Ein Globus erscheint, die Kamera zoomt aus dem All
+auf die Stadt, die Treffer leuchten als nummerierte Marker auf, rechts steht die Liste.
+*„Zeig mir Nummer 3“* fliegt schräg auf das Lokal zu und zeigt die Detailkarte (Küche, Entfernung,
+Fußweg, geöffnet oder nicht). *„Zeig mir eine Route dorthin“* zeichnet den Weg ein und ASTRA sagt,
+wie lange du brauchst (auch *„und zu Fuß?“*). *„Schließ die Karte“* – fertig.
+
+<p align="center">
+  <img src="docs/screenshots/karte-stadt.jpg" alt="Treffer als Marker über Erlangen" width="32%">
+  <img src="docs/screenshots/karte-detail.jpg" alt="Detailkarte mit Bewertung" width="32%">
+  <img src="docs/screenshots/karte-route.jpg" alt="Route mit Fahrzeit" width="32%">
+</p>
+<p align="center"><sub>Echtes Satellitenbild und echte Route, die Lokale sind Beispieldaten.</sub></p>
+
+Alles kostenlos, ohne Schlüssel und ohne Zahlungsmethode (OpenStreetMap, Esri-Satellitenbild,
+OSRM). Deinen Startpunkt trägst du in `config.yaml` unter `orte.heimat` ein. Optional zeigt die
+Detailkarte mit einem Google-Schlüssel auch die Google-Bewertung, mit Tageslimit als Kostenschutz
+→ [docs/ORTE.md](docs/ORTE.md)
+
 Eigene Werkzeuge hinzufügen? → [docs/ERWEITERN.md](docs/ERWEITERN.md)
 
 ---
@@ -324,6 +346,7 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `voice.edge_voice` | Stimme, z. B. `de-DE-SeraphinaMultilingualNeural`, `de-DE-ConradNeural` |
 | `voice.stt_engine` | `google` (online) oder `whisper` (offline, `pip install faster-whisper`) |
 | `voice.wake_word` | Aktivierungswort (Standard `hey astra`); Verhörer in `voice.wake_word_variants` |
+| `orte.heimat` | Startpunkt für „Restaurants in der Nähe“ und für Routen (Adresse oder „Breite, Länge“) |
 | `tools.blocked_paths` | Weitere gesperrte Ordner/Dateimuster (Schlüssel, `.env`, Browser-Profile sind immer gesperrt) |
 | `provider: "ollama"` + `privacy.local_only` | Lokaler Modus ohne Cloud – Anleitung in [docs/LOKAL.md](docs/LOKAL.md) |
 | `storage.path` | Datenbank für Gedächtnis und Gesprächsverlauf (Standard `data/astra.db`; `memory.json` wird automatisch übernommen) |
@@ -364,6 +387,7 @@ A.S.T.R.A/
 │   ├── brain_common.py       # Gemeinsamer System-Prompt
 │   ├── config.py             # Lädt config.yaml und .env
 │   ├── memory.py             # Langzeitgedächtnis (data/memory.json)
+│   ├── places.py             # Orte-Suche: OpenStreetMap, Öffnungszeiten, Routen
 │   ├── tools/
 │   │   ├── registry.py       # Werkzeug-System (Schema, Prüfung, Ausführung)
 │   │   └── builtin.py        # Alle eingebauten Werkzeuge
@@ -373,7 +397,7 @@ A.S.T.R.A/
 │   ├── interfaces/
 │   │   ├── cli.py            # Terminal: Text- und Sprachmodus
 │   │   └── web.py            # Web-Server + WebSocket fürs HUD
-│   └── web/static/           # HUD: index.html, style.css, app.js, orb.svg, themes.css
+│   └── web/static/           # HUD: index.html, style.css, app.js, orb.svg, themes.css, geo.js/geo.css (3D-Karte)
 ├── assets/                   # Alle Grafiken (SVG + PNG, 7 Farben)
 ├── scripts/generate_assets.py# Erzeugt alle Grafiken, Farbthemen und den HUD-Kern
 ├── tests/                    # Automatische Tests (ohne API-Kosten)

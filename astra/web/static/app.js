@@ -241,6 +241,7 @@ function handle(msg) {
       break;
     default:
       if (msg.type?.startsWith("research_")) Research.handle(msg);
+      else if (msg.type?.startsWith("orte_")) Geo.handle(msg);
   }
 }
 
@@ -294,6 +295,14 @@ function send(text) {
     input.value = "";
     $("transcript").textContent = "";
     if (text) Confirm.answer(text);
+    return;
+  }
+  // „schließ die Karte“ / „zeig die Karte wieder“ – ohne KI, also sofort
+  const mc = Attach.items.length ? null : mapCommand(text);
+  if (mc && Geo.command(mc)) {
+    input.value = "";
+    $("transcript").textContent = "";
+    state.followUpUntil = Date.now() + 8000;
     return;
   }
   // „schließ die Recherche“ / „zeig die Recherche wieder“ – ebenfalls ohne KI
@@ -859,6 +868,7 @@ const Research = {
   },
 
   enter() {
+    if (Geo.isOpen()) Geo.close();   // Karte und Recherche teilen sich den Bildschirm nicht
     if (!document.body.classList.contains("research")) this.moveOrb(() => document.body.classList.add("research"));
     document.body.classList.remove("clear");
     $("tb-clear").classList.remove("active");
@@ -1507,6 +1517,7 @@ async function init() {
     $("wake-word").textContent = state.wakeWord.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
     $("brand-name").textContent = state.name.split("").join(".").replace(/\.\./g, ".");
     applyTheme(cfg.theme);
+    Geo.configure(cfg.orte);
     const greet = cfg.user_name ? `Willkommen zurück, ${cfg.user_name}.` : "Systeme online.";
     addMsg("system", `${greet} Schreib mir oder klick auf den Kern, um zu sprechen.`);
   } catch {
@@ -1570,10 +1581,11 @@ async function init() {
   $("tb-clear").onclick = () => Research.toggleClear();
   $("tb-minimal").onclick = () => View.set(true);
   document.addEventListener("dblclick", (e) => {
-    if (e.target.closest("#orb, .modal, .board, .rcard, .history-pop, .inputbar, .panel, .topbar")) return;
+    if (e.target.closest("#orb, .modal, .board, .rcard, .history-pop, .inputbar, .panel, .topbar, .geo")) return;
     View.toggle();
   });
   Research.restore();
+  Geo.restore();
 
   // Leertaste gedrückt halten = sprechen (wenn nicht im Textfeld)
   document.addEventListener("keydown", (e) => {

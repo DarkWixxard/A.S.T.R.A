@@ -18,6 +18,7 @@ WebSocket-Protokoll (/ws), alles JSON:
                      {"type": "notify_backlog", "items": [{"text", "source", "created"}]}
                                                             verpasste Benachrichtigungen
                      {"type": "research_*", ...}       Recherche-Dashboard (siehe astra/research.py)
+                     {"type": "orte_*", ...}           Orte-Suche mit 3D-Karte (siehe astra/places.py)
 
 Sicherheit: Das HUD bekommt bei jedem Serverstart ein zufälliges Token (als
 <meta name="astra-token"> in index.html). /ws nimmt nur Verbindungen mit
@@ -29,6 +30,8 @@ REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X
        GET /api/research          Verlauf der Recherchen
        GET /api/research/current  laufende Recherche (falls vorhanden)
        GET /api/research/{id}     eine gespeicherte Recherche
+       GET /api/orte/current      letzte Ortssuche (Karte)
+       POST /api/orte/close       Karte schließen / POST /api/orte/reopen wieder zeigen (X-Astra-Token)
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ import asyncio
 import threading
 import json
 import logging
+import os
 import secrets
 import urllib.parse
 import uuid
@@ -136,6 +140,7 @@ def create_app(
     transcriber: Any | None = None,
     tasks: Any | None = None,
     brain_view: Any | None = None,
+    places: Any | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
     if brain_view is None and research is not None:
@@ -166,7 +171,7 @@ def create_app(
         html = html.replace("<head>", "<head>\n  " + meta, 1)
         # Versionsnummer an CSS/JS hängen, damit der Browser nach einem Update
         # nicht die alte Datei aus dem Cache nimmt
-        for name in ("style.css", "app.js"):
+        for name in ("style.css", "app.js", "geo.js", "geo.css"):
             stamp = int((STATIC_DIR / name).stat().st_mtime)
             html = html.replace(f"/static/{name}\"", f"/static/{name}?v={stamp}\"")
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
@@ -205,6 +210,12 @@ def create_app(
             "provider": "Lokal" if provider_of(config) == "ollama" else provider_of(config).capitalize(),
             "local_only": local_only(config),
             "web_stt": web_stt_mode(config),
+            "orte": {
+                "cesium_url": config.section("orte").get("cesium_url", ""),
+                "satellit_url": config.section("orte").get("satellit_url", ""),
+                # optional (kostenloses Cesium-ion-Konto, keine Zahlungsmethode): echte 3D-Gebäude
+                "ion_token": os.environ.get("CESIUM_ION_TOKEN", ""),
+            },
         })
 
     transcriber_box: dict[str, Any] = {}
@@ -252,6 +263,38 @@ def create_app(
         if data is None:
             raise HTTPException(404, "Recherche nicht gefunden")
         return JSONResponse(data)
+
+    @app.get("/api/orte/current")
+    async def places_current() -> JSONResponse:
+        """Letzte Ortssuche (für ein neu geöffnetes HUD-Fenster)."""
+        if places is None or not places.current:
+            return JSONResponse(None)
+        return JSONResponse({**places.current, "offen": places.open})
+
+    @app.post("/api/orte/close")
+    async def places_close(request: Request) -> JSONResponse:
+        """Karte per Sprachbefehl im HUD geschlossen -> auch andere Fenster schließen."""
+        _check_token(request)
+        return JSONResponse({"ok": places.close() if places is not None else False})
+
+    @app.post("/api/orte/fokus/{nr}")
+    async def places_focus(nr: int, request: Request) -> JSONResponse:
+        """Klick auf einen Treffer im HUD -> „Route dorthin“ meint dann diesen Ort."""
+        _check_token(request)
+        if places is None:
+            raise HTTPException(404, "Keine Orte-Suche")
+        from ..places import PlacesError
+
+        try:
+            places.focus(nr)
+        except PlacesError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return JSONResponse({"ok": True})
+
+    @app.post("/api/orte/reopen")
+    async def places_reopen(request: Request) -> JSONResponse:
+        _check_token(request)
+        return JSONResponse({"ok": places.reopen() if places is not None else False})
 
     @app.post("/api/upload")
     async def upload(request: Request) -> JSONResponse:
@@ -423,6 +466,7 @@ def run_web(
     notifier: Notifier | None = None,
     tasks: Any | None = None,
     background: bool = False,
+    places: Any | None = None,
 ) -> Any:
     """Startet das HUD. background=True (Desktop-App): Server läuft in einem eigenen Thread,
     zurück kommt der uvicorn-Server (``server.should_exit = True`` beendet ihn)."""
@@ -430,7 +474,7 @@ def run_web(
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
-    app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks)
+    app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks, places=places)
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     if not background:
         from ..desktop import hud_url, port_in_use

@@ -122,18 +122,23 @@ def main(argv: list[str] | None = None) -> int:
         # Ein gemeinsamer Recherche-Agent für alle offenen HUD-Fenster
         # (auch im lokalen Modus: das Dashboard zeigt dann z. B. Treffer aus ASTRA BRAIN)
         research = ResearchManager(config, emit=hub.broadcast)
+        # Eine gemeinsame Orte-Suche (Karte im HUD) – „Nummer 3“ gilt in allen Fenstern
+        from .places import PlacesManager
+
+        places = PlacesManager(config, emit=hub.broadcast)
+        places.restore()
 
         def brain_factory() -> AstraBrain:
             registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler,
-                                      tasks=tasks)
+                                      tasks=tasks, places=places)
             return create_brain(config, registry, memory, channel="web", quick=True)
 
         if args.tray:
             from .desktop import run_desktop
 
             return run_desktop(config, lambda: run_web(config, brain_factory, hub, research, notifier,
-                                                       tasks=tasks, background=True), notifier)
-        run_web(config, brain_factory, hub, research, notifier, tasks=tasks)
+                                                       tasks=tasks, background=True, places=places), notifier)
+        run_web(config, brain_factory, hub, research, notifier, tasks=tasks, places=places)
         return 0
 
     if args.voice:
