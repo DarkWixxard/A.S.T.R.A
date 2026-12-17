@@ -192,6 +192,9 @@ class BrainView:
         for (node, reason), (full, links) in zip(hits, details):
             node = {**node, **(full or {})}
             text = _excerpt(node.get("content") or node.get("description") or "", 700)
+            name = str(node.get("name") or "").strip().lower()
+            if name and text.split("\n", 1)[0].strip().lower() == name:   # Überschrift = Titel
+                text = text.split("\n", 1)[1] if "\n" in text else ""
             extra = []
             if links:
                 extra.append("Verknüpft mit: " + ", ".join(links[:6]) + (" …" if len(links) > 6 else ""))

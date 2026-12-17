@@ -411,6 +411,19 @@ body.minimal .subtitle { display: block; }
 .subtitle .you { display: block; min-height: 1.3em; margin-bottom: 4px; font-size: 15px; letter-spacing: 1px; color: var(--muted); }
 .subtitle .you:not(:empty)::before { content: "DU › "; font-family: var(--font-title); font-size: 11px; letter-spacing: 3px; }
 
+/* Bei offener Recherche: Untertitel unten in der Mitte, über dem Dashboard, gut lesbar */
+body.minimal.research .subtitle { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 8;
+  width: min(900px, calc(100vw - 480px)); min-height: 0; max-height: 132px; overflow: hidden; margin: 0;
+  padding: 10px 20px 12px; font-size: 17px; line-height: 1.4; border-radius: 3px; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--primary) 20%, transparent); }
+body.minimal.research .subtitle.show { opacity: 1; }
+body.minimal.research .subtitle .you { font-size: 14px; min-height: 0; margin-bottom: 2px; }
+body.minimal.research .subtitle .you:empty, body.minimal.research #sub-astra:empty { display: none; }
+body.minimal.research #sub-astra { display: block; }
+@media (max-width: 1000px) { body.minimal.research .subtitle { width: calc(100vw - 200px); } }
+
 /* Schlafen in der Minimal-Ansicht: alles noch ruhiger */
 body.minimal.sleeping .subtitle { opacity: 0; }
 body.minimal.sleeping .state-label { opacity: .3; }
