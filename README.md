@@ -312,6 +312,13 @@ auf die Stadt, die Treffer leuchten als nummerierte Marker auf, rechts steht die
 Fußweg, geöffnet oder nicht). *„Zeig mir eine Route dorthin“* zeichnet den Weg ein und ASTRA sagt,
 wie lange du brauchst (auch *„und zu Fuß?“*). *„Schließ die Karte“* – fertig.
 
+<p align="center">
+  <img src="docs/screenshots/karte-stadt.jpg" alt="Treffer als Marker über Erlangen" width="32%">
+  <img src="docs/screenshots/karte-detail.jpg" alt="Detailkarte mit Bewertung" width="32%">
+  <img src="docs/screenshots/karte-route.jpg" alt="Route mit Fahrzeit" width="32%">
+</p>
+<p align="center"><sub>Echtes Satellitenbild und echte Route, die Lokale sind Beispieldaten.</sub></p>
+
 Alles kostenlos, ohne Schlüssel und ohne Zahlungsmethode (OpenStreetMap, Esri-Satellitenbild,
 OSRM). Deinen Startpunkt trägst du in `config.yaml` unter `orte.heimat` ein. Optional zeigt die
 Detailkarte mit einem Google-Schlüssel auch die Google-Bewertung, mit Tageslimit als Kostenschutz

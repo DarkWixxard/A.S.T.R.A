@@ -2,7 +2,16 @@
 
 „Astra, such mir Restaurants in der Nähe.“ Auf dem Bildschirm erscheint ein Globus. Die Kamera
 zoomt aus dem All auf deine Stadt, die Treffer leuchten als nummerierte Marker auf und rechts
-steht die Liste. Alles ist in der Farbe deines HUD-Themas gehalten.
+steht die Liste. Das Satellitenbild bleibt in natürlichen Farben, Marker, Liste und Karten sind in
+der Farbe deines HUD-Themas gehalten.
+
+![Treffer als Marker über Erlangen](screenshots/karte-stadt.jpg)
+
+![Detailkarte mit Google-Bewertung](screenshots/karte-detail.jpg)
+
+![Route mit Fahrzeit](screenshots/karte-route.jpg)
+
+*Echtes Satellitenbild und echte Route; Namen und Bewertungen der Lokale sind Beispieldaten.*
 
 | Du sagst | Was passiert |
 |---|---|
