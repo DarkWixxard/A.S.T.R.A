@@ -154,6 +154,18 @@ tools:
   default_location: "Erlangen"
 
 # ------------------------------------------------------------
+#  Orte-Suche mit 3D-Karte („Such mir Restaurants in der Nähe“)
+#  Kostenlos, ohne Schlüssel und ohne Zahlungsmethode (OpenStreetMap,
+#  Esri-Satellitenbild, OSRM-Routen). Details: docs/ORTE.md
+# ------------------------------------------------------------
+orte:
+  # Dein Startpunkt für „in der Nähe“ und für Routen: Adresse oder "Breite, Länge"
+  # (z. B. "49.5897, 11.0039"). Leer = tools.default_location (Stadtmitte).
+  heimat: ""
+  radius_km: 3               # Suchradius, wenn du keinen nennst
+  max_treffer: 20            # so viele Marker zeigt die Karte höchstens
+
+# ------------------------------------------------------------
 #  Nextcloud (nur lesen: Kalender, Aufgaben, Notizen, Deck, Dateien)
 #  Leer lassen = aus. Eigener Benutzer "astra" mit App-Passwort empfohlen;
 #  das App-Passwort gehört NUR in die .env:  NEXTCLOUD_APP_PASSWORD=...

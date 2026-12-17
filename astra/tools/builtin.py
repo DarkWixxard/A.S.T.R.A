@@ -29,6 +29,7 @@ from .registry import ToolRegistry
 log = logging.getLogger("astra.tools")
 
 if TYPE_CHECKING:
+    from ..places import PlacesManager
     from ..research import ResearchManager
     from ..scheduler import Scheduler
     from ..tasks import TaskManager
@@ -95,13 +96,15 @@ def build_registry(
     research: "ResearchManager | None" = None,
     scheduler: "Scheduler | None" = None,
     tasks: "TaskManager | None" = None,
+    places: "PlacesManager | None" = None,
 ) -> ToolRegistry:
     """Erstellt die Registry mit allen eingebauten Werkzeugen.
 
     research: gemeinsamer Recherche-Agent (Web-HUD). Fehlt er, wird einer erstellt,
     der sein Ergebnis über notify meldet (Terminal- und Sprachmodus).
     scheduler: gemeinsamer Scheduler für Erinnerungen und Timer. Fehlt er, wird einer
-    gestartet, der über notify meldet."""
+    gestartet, der über notify meldet.
+    places: gemeinsame Orte-Suche mit Karte (Web-HUD). Fehlt sie, gibt es die Suche ohne Karte."""
     registry = ToolRegistry()
     tools_cfg = config.tools
     file_root = Path(tools_cfg.get("file_root", "~")).expanduser().resolve()
@@ -586,6 +589,14 @@ def build_registry(
     if tasks is not None:
         _register_task_tools(registry, tasks)
 
+    # ------------------------------------------------------- Orte-Suche mit Karte
+    if config.section("orte").get("aktiv", True):
+        if places is None:
+            from ..places import PlacesManager, text_emitter as places_emitter
+
+            places = PlacesManager(config, emit=places_emitter(notify))
+        _register_place_tools(registry, places)
+
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":
         if research is None:
@@ -677,6 +688,93 @@ def _register_research_tools(registry: ToolRegistry, research: "ResearchManager"
     )
     def stop_research() -> str:
         return "Recherche wird abgebrochen." if research.stop() else "Es läuft gerade keine Recherche."
+
+
+def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> None:
+    from ..places import KATEGORIEN, PlacesError, duration_text, summary_for_model
+
+    @registry.tool(
+        "find_places",
+        "Sucht Restaurants, Cafés, Bars, Imbisse und andere Orte (OpenStreetMap) und zeigt sie im HUD "
+        "auf einer 3D-Karte: der Globus zoomt auf den Ort, die Treffer erscheinen als Marker mit Liste. "
+        "Benutze das bei „such mir Restaurants in der Nähe“, „wo gibt es Sushi in Erlangen“, „ein Café, "
+        "das jetzt offen hat“. Es gibt keine Bewertungen – erfinde keine.",
+        properties={
+            "kategorie": {"type": "string", "enum": list(KATEGORIEN),
+                          "description": "Art des Ortes; Standard restaurant"},
+            "ort": {"type": "string", "description": "Stadt, Stadtteil oder Adresse. Leer = in der Nähe des Benutzers"},
+            "kueche": {"type": "string", "description": "Küche, z. B. italienisch, sushi, döner, indisch, burger (optional)"},
+            "diaet": {"type": "string", "enum": ["", "vegan", "vegetarisch", "glutenfrei"],
+                      "description": "nur Orte mit diesem Angebot (optional)"},
+            "name": {"type": "string", "description": "Teil des Namens, wenn ein bestimmtes Lokal gesucht ist (optional)"},
+            "jetzt_offen": {"type": "boolean", "description": "nur Orte, die gerade geöffnet haben"},
+            "radius_km": {"type": "number", "description": "Suchradius in km (Standard 3)"},
+        },
+        status="sucht Orte",
+    )
+    def find_places(kategorie: str = "restaurant", ort: str = "", kueche: str = "", diaet: str = "",
+                    name: str = "", jetzt_offen: bool = False, radius_km: float = 0) -> dict:
+        try:
+            result = places.search(kategorie=kategorie, ort=ort, kueche=kueche, diaet=diaet, name=name,
+                                   jetzt_offen=jetzt_offen, radius_km=radius_km or None)
+        except PlacesError as exc:
+            return {"fehler": str(exc)}
+        return summary_for_model(result)
+
+    @registry.tool(
+        "show_place",
+        "Zeigt einen Treffer der letzten Ortssuche groß auf der Karte (Kamera fliegt schräg darauf zu, "
+        "Detailkarte erscheint). Für „zeig mir Nummer 3“ oder „zeig mir den Italiener“.",
+        properties={
+            "nr": {"type": "integer", "description": "Nummer aus der Liste"},
+            "name": {"type": "string", "description": "Name (oder Teil davon), falls keine Nummer genannt wurde"},
+        },
+        status="zeigt Ort",
+    )
+    def show_place(nr: int = 0, name: str = "") -> dict:
+        try:
+            p = places.focus(nr or None, name)
+        except PlacesError as exc:
+            return {"fehler": str(exc)}
+        return {"nr": p["nr"], "name": p["name"], "art": p["art"], "kueche": ", ".join(p["kueche"]),
+                "adresse": p["adresse"], "status": p["status"] or "Öffnungszeiten unbekannt",
+                "merkmale": p["merkmale"], "hinweis": "Beschreib den Ort in 1–2 Sätzen. Keine Bewertungen erfinden."}
+
+    @registry.tool(
+        "place_route",
+        "Berechnet die Route von zu Hause zu einem Treffer der letzten Ortssuche, zeichnet sie auf "
+        "der Karte ein und liefert die Dauer. Für „zeig mir eine Route dorthin“, „wie lange brauche "
+        "ich zu Nummer 2“, „und zu Fuß?“. Ohne Nummer: der zuletzt gezeigte Ort.",
+        properties={
+            "nr": {"type": "integer", "description": "Nummer aus der Liste (optional)"},
+            "name": {"type": "string", "description": "Name des Ortes (optional)"},
+            "modus": {"type": "string", "enum": ["auto", "fuss", "rad"], "description": "Standard auto"},
+        },
+        status="berechnet Route",
+    )
+    def place_route(nr: int = 0, name: str = "", modus: str = "auto") -> dict:
+        try:
+            r = places.route(nr or None, name, modus)
+        except PlacesError as exc:
+            return {"fehler": str(exc)}
+        from ..places import MODUS_TEXT
+
+        km = r["distanz_m"] / 1000
+        return {"ziel": r["ort"]["name"], "dauer": duration_text(r["dauer_s"]), "modus": MODUS_TEXT[r["modus"]],
+                "strecke": f"{km:.1f} km".replace(".", ","),
+                "hinweis": "Sag in einem Satz, wie lange der Weg dauert. Die Route ist auf der Karte zu sehen."}
+
+    @registry.tool(
+        "close_map",
+        "Schließt die Kartenansicht im HUD (ASTRA ist danach wieder allein in der Mitte) – oder zeigt "
+        "die letzte Suche wieder an (wieder_zeigen=true).",
+        properties={"wieder_zeigen": {"type": "boolean", "description": "true = letzte Karte wieder einblenden"}},
+    )
+    def close_map(wieder_zeigen: bool = False) -> str:
+        if wieder_zeigen:
+            return "Karte wieder eingeblendet." if places.reopen() else "Es gibt noch keine Suche zum Anzeigen."
+        places.close()
+        return "Karte geschlossen."
 
 
 def describe_environment() -> str:

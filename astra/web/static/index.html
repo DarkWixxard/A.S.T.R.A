@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/themes.css">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/geo.css">
 </head>
 <body>
   <div class="grid-bg"></div>
@@ -56,6 +57,7 @@
         <button class="chip">Stell einen Timer auf 5 Minuten für den Tee</button>
         <button class="chip">Was gibt es Neues in der Technik-Welt?</button>
         <button class="chip">Recherchiere den aktuellen Stand von VR-Brillen</button>
+        <button class="chip">Such mir Restaurants in der Nähe</button>
       </div>
     </section>
 
@@ -90,6 +92,46 @@
     <div class="rc-counts"><span><b id="rc-blocks">0</b> BLÖCKE</span><span><b id="rc-sources">0</b> QUELLEN</span></div>
     <div class="rc-foot"><span id="rc-added">GERADE HINZUGEFÜGT</span><span class="hex" id="rc-hex">0x0000</span></div>
   </div>
+
+  <!-- Orte-Suche: 3D-Globus mit Treffern, Detailkarte und Route (static/geo.js) -->
+  <section class="geo" id="geo" hidden>
+    <div class="geo-map" id="geo-map"></div>
+    <div class="geo-tint"></div>
+    <div class="geo-vignette"></div>
+    <div class="geo-scan"></div>
+    <div class="geo-badge" id="geo-badge" hidden>-- MIN</div>
+
+    <div class="geo-head">
+      <div class="gh-line"><span class="gh-tag">MAP</span> // <span id="geo-title">RESTAURANTS</span> // <b id="geo-place">–</b></div>
+      <div class="gh-line small"><span id="geo-status">SCANNE</span> · <span id="geo-sub">–</span></div>
+      <div class="gh-line small mono" id="geo-coords"></div>
+    </div>
+
+    <aside class="geo-side">
+      <div class="geo-count"><b id="geo-count">--</b><span>TREFFER</span></div>
+      <ol class="geo-list" id="geo-list"></ol>
+    </aside>
+
+    <div class="geo-card" id="geo-card" hidden>
+      <div class="gc-top" id="gc-nr">#01</div>
+      <div class="gc-name" id="gc-name">–</div>
+      <div class="gc-kind" id="gc-kind">–</div>
+      <div class="gc-rings"><div class="gc-ring" id="gc-r1"></div><div class="gc-ring" id="gc-r2"></div><div class="gc-ring" id="gc-r3"></div></div>
+      <div class="gc-status" id="gc-status">–</div>
+      <div class="gc-addr" id="gc-addr">–</div>
+      <div class="gc-hours" id="gc-hours"></div>
+      <div class="gc-tags" id="gc-tags"></div>
+      <a class="gc-web" id="gc-web" target="_blank" rel="noopener noreferrer" hidden></a>
+    </div>
+
+    <div class="geo-route" id="geo-route" hidden>
+      <span class="gr-label">ROUTE</span>
+      <b id="geo-route-time">-- MIN</b>
+      <span id="geo-route-info">–</span>
+    </div>
+
+    <div class="geo-credits" id="geo-credits"></div>
+  </section>
 
   <div class="history-pop activity-pop" id="activity" hidden>
     <h3>Aufgaben</h3>
@@ -140,6 +182,7 @@
   </div>
 
   <div class="toast" id="toast" hidden></div>
+  <script src="/static/geo.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
