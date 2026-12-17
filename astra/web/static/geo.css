@@ -12,17 +12,17 @@
 .geo-map .cesium-viewer, .geo-map .cesium-widget, .geo-map canvas { width: 100%; height: 100%; }
 .geo-map canvas { outline: none; }
 
-/* Themenfarbe über dem Satellitenbild: im All stark, in der Stadt dezenter (wie im Film) */
+/* Natürliche Farben: nur ein Hauch Themenfarbe, im All etwas mehr, in der Stadt fast nichts */
 .geo-tint { position: absolute; inset: 0; pointer-events: none; background: var(--primary);
-  mix-blend-mode: color; opacity: .78; transition: opacity 2.4s ease; }
-body[data-geo-phase="city"] .geo-tint { opacity: .55; }
-body[data-geo-phase="focus"] .geo-tint, body[data-geo-phase="route"] .geo-tint { opacity: .32; }
+  mix-blend-mode: soft-light; opacity: .18; transition: opacity 2.4s ease; }
+body[data-geo-phase="city"] .geo-tint { opacity: .06; }
+body[data-geo-phase="focus"] .geo-tint, body[data-geo-phase="route"] .geo-tint { opacity: 0; }
 .geo-vignette { position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(0, 0, 0, .55) 100%),
               linear-gradient(180deg, rgba(0, 0, 0, .45), transparent 16%, transparent 80%, rgba(0, 0, 0, .55)); }
-.geo-scan { position: absolute; inset: 0; pointer-events: none; opacity: .09; mix-blend-mode: screen;
+.geo-scan { position: absolute; inset: 0; pointer-events: none; opacity: .04; mix-blend-mode: screen;
   background: repeating-linear-gradient(0deg, var(--primary) 0 1px, transparent 1px 4px); }
-body.geo-busy .geo-scan { animation: geo-scan 1.6s linear infinite; opacity: .16; }
+body.geo-busy .geo-scan { animation: geo-scan 1.6s linear infinite; opacity: .10; }
 @keyframes geo-scan { to { background-position: 0 40px; } }
 
 /* ------------------------------------------------ Kopf oben links */

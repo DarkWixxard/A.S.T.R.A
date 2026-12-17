@@ -102,10 +102,12 @@ const Geo = {
     scene.postProcessStages.fxaa.enabled = true;
     viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 2);
     viewer.cesiumWidget.creditContainer.style.display = "";
-    // Satellitenbild leicht entsättigt, die Themenfarbe kommt per Überlagerung (#geo-tint)
-    layer.saturation = 0.75;
-    layer.contrast = 1.15;
-    layer.brightness = 0.95;
+    // Satellitenbild in natürlichen Farben, nur leicht kräftiger; die Themenfarbe
+    // liegt nur noch ganz dezent darüber (#geo-tint)
+    layer.saturation = 1.08;
+    layer.contrast = 1.06;
+    layer.brightness = 1.0;
+    layer.gamma = 1.0;
     this.layer = layer;
     if (this.cfg.ion_token) {
       try {
