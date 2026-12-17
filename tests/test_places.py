@@ -16,6 +16,12 @@ from astra.places import (PlacesError, PlacesManager, cuisine_regex, duration_te
                           open_state, overpass_query, parse_opening_hours, rank_places)
 from astra.tools.builtin import build_registry
 
+@pytest.fixture(autouse=True)
+def _no_google(monkeypatch):
+    """Ein echter GOOGLE_MAPS_API_KEY aus der .env darf in Tests nie benutzt werden."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+
+
 # Mittwoch, 17.12.2025, 19:30
 NOW = datetime(2025, 12, 17, 19, 30)
 ERLANGEN = (49.5897, 11.0039)

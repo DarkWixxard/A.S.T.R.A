@@ -17,6 +17,7 @@ Ereignisse an das HUD (JSON-fähige dicts, gesendet über emit):
   {"type": "orte_ergebnisse", "id", "titel", "ort", "zentrum", "radius_m", "heimat", "orte": [...]}
   {"type": "orte_fokus",      "id", "nr"}
   {"type": "orte_route",      "id", "nr", "modus", "dauer_s", "distanz_m", "linie": [[lon, lat], ...], "start"}
+  {"type": "orte_google",     "id", "nr", "google": {bewertung, anzahl, preis, maps_url} | None}  (optional)
   {"type": "orte_schliessen"}
   {"type": "orte_fehler",     "id", "text"}
 """
@@ -325,8 +326,12 @@ class PlacesManager:
     """Gemeinsam für alle HUD-Fenster: merkt sich die letzte Suche (für „Nummer 3“ und Route)."""
 
     def __init__(self, config: Config, emit: Emit | None = None,
-                 http: Callable[..., Any] | None = None) -> None:
+                 http: Callable[..., Any] | None = None, google: Any | None = None) -> None:
+        from .google_places import GoogleRatings
+
         self.config = config
+        # optional: Google-Bewertungen (nur mit GOOGLE_MAPS_API_KEY, mit Tageslimit)
+        self.google = google if google is not None else GoogleRatings(config)
         self.emit = emit or (lambda payload: None)
         self._http = http or _http_json
         self._lock = threading.Lock()
@@ -470,7 +475,23 @@ class PlacesManager:
             self.open = True
         self.emit({"type": "orte_fokus", "id": self.current["id"], "nr": place["nr"]})
         self._save()
+        self.enrich(place)
         return place
+
+    def enrich(self, place: dict[str, Any]) -> None:
+        """Google-Bewertung für genau diesen Ort holen (falls eingerichtet) und ans HUD schicken."""
+        if "google" in place or not getattr(self.google, "enabled", False):
+            return
+        info = self.google.lookup(place)
+        if info is None:
+            place["google"] = None
+        elif info.get("limit"):
+            return   # Tageslimit: morgen wieder, nichts merken
+        else:
+            place["google"] = info
+        if self.current:
+            self.emit({"type": "orte_google", "id": self.current["id"], "nr": place["nr"],
+                       "google": place["google"]})
 
     # ---------------------------------------------------------- Route
     def route(self, nr: int | None = None, name: str = "", modus: str = "auto") -> dict[str, Any]:
@@ -508,6 +529,7 @@ class PlacesManager:
             self.open = True
         self.emit({"type": "orte_route", "id": self.current["id"], **route})
         self._save()
+        self.enrich(place)
         return {**route, "ort": place}
 
     # ---------------------------------------------------------- Ansicht
@@ -532,7 +554,10 @@ class PlacesManager:
         try:
             folder = self.config.resolve_path(str(self.settings.get("path", "data/orte")))
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "letzte_suche.json").write_text(json.dumps(self.current, ensure_ascii=False), encoding="utf-8")
+            # Google-Daten nicht dauerhaft speichern (Nutzungsbedingungen)
+            data = {**self.current, "orte": [{k: v for k, v in p.items() if k != "google"}
+                                              for p in (self.current or {}).get("orte", [])]}
+            (folder / "letzte_suche.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         except OSError as exc:
             log.info("Suche nicht gespeichert: %s", exc)
 
@@ -565,8 +590,9 @@ def summary_for_model(result: dict[str, Any], top: int = 5) -> dict[str, Any]:
             for p in orte[:top]
         ],
         "hinweis": ("Die Karte mit allen Treffern ist im HUD zu sehen. Sag in 1–2 Sätzen, wie viele du "
-                    "gefunden hast, und nenne 2–3 davon mit Nummer. Keine Bewertungen erfinden – es gibt "
-                    "keine. Der Benutzer kann „zeig mir Nummer 3“ oder „Route dorthin“ sagen.")
+                    "gefunden hast, und nenne 2–3 davon mit Nummer. Keine Bewertungen erfinden – die gibt "
+                    "es erst in der Detailansicht. Der Benutzer kann „zeig mir Nummer 3“ oder „Route "
+                    "dorthin“ sagen.")
         if orte else "Nichts gefunden. Schlag vor, den Umkreis zu vergrößern oder den Filter zu lockern.",
     }
 

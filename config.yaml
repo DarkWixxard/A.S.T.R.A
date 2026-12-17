@@ -164,6 +164,10 @@ orte:
   heimat: ""
   radius_km: 3               # Suchradius, wenn du keinen nennst
   max_treffer: 20            # so viele Marker zeigt die Karte höchstens
+  # Google-Bewertungen in der Detailkarte – nur wenn GOOGLE_MAPS_API_KEY in der .env steht.
+  # Pro angesehenem Lokal genau ein Abruf; danach Schluss für heute (Kostenschutz).
+  google_bewertungen: true
+  google_tageslimit: 25      # ≈ 750 im Monat, unter der kostenlosen Menge von Google
 
 # ------------------------------------------------------------
 #  Nextcloud (nur lesen: Kalender, Aufgaben, Notizen, Deck, Dateien)

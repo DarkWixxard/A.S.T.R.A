@@ -74,7 +74,7 @@ body.geo-nomap .geo-item { opacity: 1; transform: none; }
 .gc-top { font-family: var(--font-title); font-size: 9.5px; letter-spacing: 3px; color: var(--accent); opacity: .75; }
 .gc-name { font-family: var(--font-title); font-weight: 900; font-size: 23px; line-height: 1.15; margin: 6px 0 2px;
   text-shadow: 0 0 12px var(--glow); }
-.gc-kind { font-size: 14px; color: var(--accent); text-transform: capitalize; opacity: .9; }
+.gc-kind { font-size: 14px; color: var(--accent); opacity: .9; }
 .gc-rings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 10px; }
 .gc-ring { position: relative; aspect-ratio: 1; display: grid; place-items: center; }
 .gc-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -85,7 +85,7 @@ body.geo-nomap .geo-item { opacity: 1; transform: none; }
 .gc-ring .fg.warn { stroke: #ff5a6a; filter: drop-shadow(0 0 4px #ff5a6a); }
 .gc-ring b { font-family: var(--font-title); font-size: 17px; font-weight: 700; margin-top: -10px; }
 .gc-ring small { position: absolute; bottom: 24%; font-size: 7.5px; letter-spacing: 1.5px; color: var(--muted);
-  font-family: var(--font-title); text-align: center; width: 70%; line-height: 1.1; }
+  font-family: var(--font-title); text-align: center; width: 88%; line-height: 1.1; letter-spacing: 1px; }
 .gc-status { font-family: var(--font-title); font-size: 11px; letter-spacing: 2.5px; font-weight: 700; margin-bottom: 8px; }
 .gc-status.on { color: #4dff9a; }
 .gc-status.off { color: #ff8a96; }
@@ -100,6 +100,10 @@ body.geo-nomap .geo-item { opacity: 1; transform: none; }
 .gc-web { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--primary); text-decoration: none; letter-spacing: .5px; }
 .gc-web::before { content: "↗ "; }
 .gc-web[hidden] { display: none; }
+.gc-google { display: block; margin-top: 8px; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--muted); text-decoration: none; font-family: var(--font-title); }
+.gc-google::after { content: " ↗"; }
+.gc-google[hidden] { display: none; }
 
 /* ------------------------------------------------ Route */
 .geo-route { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 3;

@@ -42,13 +42,65 @@ Ist `heimat` leer, nimmt ASTRA `tools.default_location` (die Stadtmitte).
 | Satellitenbild | Esri World Imagery |
 | 3D-Globus | [CesiumJS](https://cesium.com/platform/cesiumjs/) (Open Source, wird beim ersten Öffnen der Karte geladen) |
 
-**Was es nicht gibt: Sternebewertungen.** Die stehen bei Google und Co. und gibt es dort nur mit
-Zahlungsmethode. ASTRA zeigt stattdessen Entfernung, Fußweg und ob gerade geöffnet ist.
+**Sternebewertungen** gibt es in OpenStreetMap nicht. Ohne weitere Einrichtung zeigt ASTRA
+stattdessen Entfernung, Fußweg und ob gerade geöffnet ist. Mit einem Google-Schlüssel kommen
+die Google-Bewertungen dazu (siehe unten).
 Wie vollständig Öffnungszeiten und Küche sind, hängt davon ab, was in OpenStreetMap eingetragen
 ist. In Städten ist das meistens gut. Fehlt etwas, kannst du es selbst auf openstreetmap.org
 ergänzen.
 
 Die Fahrzeiten von OSRM rechnen ohne Verkehr. Im Berufsverkehr dauert es länger.
+
+## Optional: Google-Bewertungen
+
+Mit einem Google-Schlüssel zeigt die Detailkarte die Google-Bewertung wie im Film: Sterne,
+Anzahl der Bewertungen und Preisniveau („★ 4,6 · 278 Bewertungen · €€“). ASTRA nennt sie auch,
+wenn du „Zeig mir Nummer 3“ sagst.
+
+**Wie viel abgefragt wird:** genau **ein Abruf pro Lokal, das du dir ansiehst** („Zeig mir Nummer
+3“ oder „Route dorthin“), nie die ganze Liste. Dasselbe Lokal wird pro Sitzung nur einmal
+abgefragt. Nach **25 Abrufen am Tag** ist Schluss (`orte.google_tageslimit`). Danach fehlen bis
+morgen einfach die Sterne, alles andere läuft weiter.
+
+**Kosten:** Google verlangt für die Places API ein Abrechnungskonto mit Zahlungsmethode. Jeden
+Monat ist eine Menge kostenlos. Für Abrufe mit Bewertungen waren das laut der Google-Preisliste
+vom März 2025 1.000 im Monat. Prüf die aktuelle Zahl bitte auf der
+[Preisseite](https://developers.google.com/maps/billing-and-pricing/pricing). Mit 25 am Tag
+bleibst du bei höchstens etwa 775 im Monat und damit darunter. ASTRA kann nichts buchen,
+bestellen oder anrufen: Es liest nur.
+
+### Schritt für Schritt (ca. 10 Minuten)
+
+1. <https://console.cloud.google.com> öffnen, oben **Neues Projekt** anlegen (z. B. „ASTRA“).
+2. **Abrechnung** einrichten und die Zahlungsmethode hinterlegen (das verlangt Google).
+3. **APIs & Dienste → Bibliothek** → „**Places API (New)**“ suchen → **Aktivieren**.
+   (Nicht die alte „Places API“.)
+4. **APIs & Dienste → Anmeldedaten → Anmeldedaten erstellen → API-Schlüssel**.
+5. Den Schlüssel **einschränken**: beim Schlüssel auf **Bearbeiten** → **API-Einschränkungen** →
+   **Schlüssel einschränken** → nur „Places API (New)“ anhaken → Speichern. Damit kann der
+   Schlüssel nichts anderes, selbst wenn er in falsche Hände gerät.
+6. **Hartes Tageslimit bei Google** (der wichtigste Schutz): **APIs & Dienste → Places API (New) →
+   Kontingente** (bzw. „Kontingente und Systemlimits“) → den Eintrag mit den Anfragen **pro Tag**
+   für die Textsuche suchen (Bezeichnung z. B. „SearchTextRequest per day“) → bearbeiten → **30**
+   eintragen. Danach lehnt Google ab, statt zu berechnen. Die Namen in der Console ändern sich
+   gelegentlich. Wichtig ist nur: ein Tageslimit für die Places API (New), knapp über dem
+   ASTRA-Limit.
+7. **Budget-Warnung**: **Abrechnung → Budgets und Benachrichtigungen → Budget erstellen** → z. B.
+   1 € → E-Mail-Benachrichtigung. Das ist nur eine Warnung, kein Stopp. Deshalb ist Schritt 6
+   wichtig.
+8. Den Schlüssel in die **`.env`** im ASTRA-Ordner eintragen (neue Zeile, ohne Leerzeichen):
+   ```
+   GOOGLE_MAPS_API_KEY=dein-schlüssel
+   ```
+   ASTRA neu starten. Die `.env` wird nie hochgeladen. Schick den Schlüssel niemandem, auch nicht
+   in einen Chat.
+
+**Abschalten:** in `config.yaml` `orte.google_bewertungen: false`, oder die Zeile in der `.env`
+löschen.
+
+**Datenschutz:** An Google gehen nur Name, Adresse und Koordinaten des Lokals, das du dir
+ansiehst, nicht deine Adresse. Google-Daten speichert ASTRA nicht dauerhaft (so verlangen es die
+Nutzungsbedingungen). Unter der Bewertung steht immer „Quelle Google Maps“ mit Link.
 
 ## Optional: echte 3D-Gebäude
 
@@ -72,6 +124,8 @@ bei `heimat` grobe Koordinaten ein (z. B. die Straßenecke). Dann wird nichts ge
 | `heimat` | leer | Startpunkt für „in der Nähe“ und Routen |
 | `radius_km` | `3` | Suchradius, wenn du keinen nennst („im Umkreis von 10 km“ geht auch) |
 | `max_treffer` | `20` | so viele Marker höchstens |
+| `google_bewertungen` | `true` | Google-Bewertungen nutzen, wenn `GOOGLE_MAPS_API_KEY` gesetzt ist |
+| `google_tageslimit` | `25` | höchstens so viele Google-Abrufe pro Tag (`0` = nie) |
 | `aktiv` | `true` | Orte-Suche ganz abschalten |
 | `nominatim_url`, `overpass_urls`, `routing_url`, `routing_fallback_url` | öffentliche Server | eigene Server, falls du welche betreibst |
 | `satellit_url` | Esri World Imagery | anderes Kachel-Bild (`{z}/{y}/{x}`) |

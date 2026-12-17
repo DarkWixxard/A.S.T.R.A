@@ -313,7 +313,9 @@ Fußweg, geöffnet oder nicht). *„Zeig mir eine Route dorthin“* zeichnet den
 wie lange du brauchst (auch *„und zu Fuß?“*). *„Schließ die Karte“* – fertig.
 
 Alles kostenlos, ohne Schlüssel und ohne Zahlungsmethode (OpenStreetMap, Esri-Satellitenbild,
-OSRM). Deinen Startpunkt trägst du in `config.yaml` unter `orte.heimat` ein → [docs/ORTE.md](docs/ORTE.md)
+OSRM). Deinen Startpunkt trägst du in `config.yaml` unter `orte.heimat` ein. Optional zeigt die
+Detailkarte mit einem Google-Schlüssel auch die Google-Bewertung, mit Tageslimit als Kostenschutz
+→ [docs/ORTE.md](docs/ORTE.md)
 
 Eigene Werkzeuge hinzufügen? → [docs/ERWEITERN.md](docs/ERWEITERN.md)
 

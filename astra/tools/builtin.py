@@ -698,7 +698,7 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
         "Sucht Restaurants, Cafés, Bars, Imbisse und andere Orte (OpenStreetMap) und zeigt sie im HUD "
         "auf einer 3D-Karte: der Globus zoomt auf den Ort, die Treffer erscheinen als Marker mit Liste. "
         "Benutze das bei „such mir Restaurants in der Nähe“, „wo gibt es Sushi in Erlangen“, „ein Café, "
-        "das jetzt offen hat“. Es gibt keine Bewertungen – erfinde keine.",
+        "das jetzt offen hat“. Die Liste hat keine Bewertungen – erfinde keine.",
         properties={
             "kategorie": {"type": "string", "enum": list(KATEGORIEN),
                           "description": "Art des Ortes; Standard restaurant"},
@@ -736,9 +736,17 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
             p = places.focus(nr or None, name)
         except PlacesError as exc:
             return {"fehler": str(exc)}
-        return {"nr": p["nr"], "name": p["name"], "art": p["art"], "kueche": ", ".join(p["kueche"]),
-                "adresse": p["adresse"], "status": p["status"] or "Öffnungszeiten unbekannt",
-                "merkmale": p["merkmale"], "hinweis": "Beschreib den Ort in 1–2 Sätzen. Keine Bewertungen erfinden."}
+        out = {"nr": p["nr"], "name": p["name"], "art": p["art"], "kueche": ", ".join(p["kueche"]),
+               "adresse": p["adresse"], "status": p["status"] or "Öffnungszeiten unbekannt",
+               "merkmale": p["merkmale"],
+               "hinweis": "Beschreib den Ort in 1–2 Sätzen. Bewertung nur nennen, wenn sie hier steht "
+                          "(dann „laut Google“), sonst keine erfinden."}
+        if p.get("google"):
+            g = p["google"]
+            out["google_bewertung"] = f"{g['bewertung']} von 5 Sternen ({g['anzahl']} Bewertungen)"
+            if g.get("preis"):
+                out["preisniveau"] = g["preis"]
+        return out
 
     @registry.tool(
         "place_route",

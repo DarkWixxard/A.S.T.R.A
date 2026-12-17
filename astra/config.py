@@ -126,6 +126,8 @@ DEFAULTS: dict[str, Any] = {
         "heimat": "",
         "radius_km": 3,
         "max_treffer": 20,
+        "google_bewertungen": True,
+        "google_tageslimit": 25,
         "route_von_zuhause": True,
         "nominatim_url": "https://nominatim.openstreetmap.org",
         "overpass_urls": ["https://overpass-api.de/api/interpreter",

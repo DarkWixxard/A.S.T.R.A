@@ -152,6 +152,13 @@ const Geo = {
         if (!shown) this.route(msg);
         break;
       }
+      case "orte_google": {
+        const p = this.data && msg.id === this.data.id && this.data.orte.find((o) => o.nr === msg.nr);
+        if (!p) break;
+        p.google = msg.google;
+        if (this.focusNr === msg.nr && !this.$("geo-card").hidden) this.card(p, false);
+        break;
+      }
       case "orte_schliessen": this.close(); break;
       case "orte_fehler":
         this.$("geo-status").textContent = "FEHLER";
@@ -354,21 +361,34 @@ const Geo = {
     });
   },
 
-  card(p) {
+  card(p, animate = true) {
     const box = this.$("geo-card");
     box.hidden = false;
-    box.classList.remove("show"); void box.offsetWidth; box.classList.add("show");
+    if (animate) { box.classList.remove("show"); void box.offsetWidth; box.classList.add("show"); }
     this.$("gc-nr").textContent = `#${String(p.nr).padStart(2, "0")} // ${p.art.toUpperCase()}`;
     this.$("gc-name").textContent = p.name;
-    this.$("gc-kind").textContent = p.kueche.length ? p.kueche.join(" · ") : p.art;
     // Entfernung von zu Hause (sonst vom Suchmittelpunkt), Fußweg grob geschätzt
     const h = this.data.heimat;
     const meters = h ? this.haversine(h.lat, h.lon, p.lat, p.lon) : p.entfernung_m;
     const km = meters / 1000;
     const walk = Math.max(1, Math.round(meters * 1.3 / 80));
-    this.ring("gc-r1", Math.min(1, km / 5), km < 1 ? String(Math.round(meters)) : km.toFixed(1).replace(".", ","),
-              (km < 1 ? "METER" : "KM") + (h ? " ENTFERNT" : ""));
-    this.ring("gc-r2", Math.min(1, walk / 60), String(walk), "MIN ZU FUSS");
+    const distText = km < 1 ? `${Math.round(meters)} m` : `${km.toFixed(1).replace(".", ",")} km`;
+    const g = p.google;
+    if (g) {
+      // mit Google-Bewertung: Sterne, Anzahl, Status – wie im Film
+      this.ring("gc-r1", g.bewertung / 5, g.bewertung.toFixed(1).replace(".", ","), "★ GOOGLE");
+      this.ring("gc-r2", Math.min(1, Math.log10(g.anzahl + 1) / 4), this.compact(g.anzahl), "BEWERTUNGEN");
+    } else {
+      this.ring("gc-r1", Math.min(1, km / 5), km < 1 ? String(Math.round(meters)) : km.toFixed(1).replace(".", ","),
+                (km < 1 ? "METER" : "KM") + (h ? " ENTFERNT" : ""));
+      this.ring("gc-r2", Math.min(1, walk / 60), String(walk), "MIN ZU FUSS");
+    }
+    const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    this.$("gc-kind").textContent = (p.kueche.length ? p.kueche.map(cap).join(" · ") : p.art) +
+      (g?.preis ? ` · ${g.preis}` : "") + (g ? ` · ${distText} · ${walk} min zu Fuß` : "");
+    const src = this.$("gc-google");
+    src.hidden = !g;
+    src.href = g?.maps_url || "#";
     const open = p.offen === true ? "OFFEN" : p.offen === false ? "ZU" : "?";
     this.ring("gc-r3", p.offen === true ? 1 : p.offen === false ? 0.08 : 0.4, open, "STATUS", p.offen === false);
     this.$("gc-status").textContent = (p.status || "Öffnungszeiten unbekannt").toUpperCase();
@@ -557,6 +577,9 @@ const Geo = {
   },
 
   /* ---------------------------------------------------------------- Hilfen */
+  compact(n) {
+    return n >= 10000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(".", ",")}K` : String(n);
+  },
   haversine(lat1, lon1, lat2, lon2) {
     const r = 6371000, rad = Math.PI / 180;
     const a = Math.sin((lat2 - lat1) * rad / 2) ** 2 +
