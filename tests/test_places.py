@@ -255,3 +255,20 @@ def test_focus_endpoint(tmp_path):
     mgr.search(ort="Erlangen", now=NOW)
     assert client.post("/api/orte/fokus/2", headers=headers).json() == {"ok": True}
     assert mgr.current["fokus"] == 2 and events[-1]["type"] == "orte_fokus"
+
+
+def test_overpass_error_remark_tries_next_server(tmp_path):
+    mgr, events, http = _manager(tmp_path)
+    first = mgr.settings["overpass_urls"][0]
+
+    def busy(url, data=None, timeout=15):
+        if url == first:
+            return {"elements": [], "remark": "runtime error: Query timed out"}
+        return http(url, data, timeout)
+
+    mgr._http = busy
+    assert mgr.search(ort="Erlangen", now=NOW)["orte"]
+    mgr._http = lambda *a, **k: {"elements": [], "remark": "runtime error: too busy"}
+    with pytest.raises(PlacesError):
+        mgr.search(ort="Erlangen", now=NOW)
+    assert events[-1]["type"] == "orte_fehler"

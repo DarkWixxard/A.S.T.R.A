@@ -429,10 +429,17 @@ class PlacesManager:
         last: Exception | None = None
         for url in urls:
             try:
-                return self._http(url, data=urllib.parse.urlencode({"data": query}).encode(), timeout=30)
-            except Exception as exc:  # noqa: BLE001 - nächsten Server probieren
+                data = self._http(url, data=urllib.parse.urlencode({"data": query}).encode(), timeout=30)
+            except Exception as exc:  # noqa: BLE001 - nächsten Server probieren (auch HTML-Fehlerseiten)
                 log.warning("Overpass %s: %s", url, exc)
                 last = exc
+                continue
+            remark = str(data.get("remark") or "") if isinstance(data, dict) else "keine JSON-Antwort"
+            if not isinstance(data, dict) or ("error" in remark.lower() and not data.get("elements")):
+                log.warning("Overpass %s: %s", url, remark)  # Zeitüberschreitung/Überlast -> nächster Server
+                last = PlacesError(remark)
+                continue
+            return data
         raise PlacesError("Die Kartendaten (OpenStreetMap) sind gerade nicht erreichbar. "
                           "Versuch es gleich noch einmal.") from last
 

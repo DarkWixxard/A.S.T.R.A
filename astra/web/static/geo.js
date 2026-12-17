@@ -56,9 +56,15 @@ const Geo = {
     return this.loading;
   },
 
-  async ensureViewer() {
-    if (this.viewer) return true;
-    if (this.failed) return false;
+  /* Nur EINE Karte erzeugen, auch wenn Start und Ergebnisse gleichzeitig ankommen */
+  ensureViewer() {
+    if (this.viewer) return Promise.resolve(true);
+    if (this.failed) return Promise.resolve(false);
+    if (!this.creating) this.creating = this.createViewer().finally(() => { this.creating = null; });
+    return this.creating;
+  },
+
+  async createViewer() {
     try {
       await this.load();
     } catch (err) {
@@ -85,7 +91,7 @@ const Geo = {
     });
     const scene = viewer.scene;
     scene.backgroundColor = C.Color.BLACK;
-    scene.globe.baseColor = C.Color.fromCssColorString("#05070a");
+    scene.globe.baseColor = C.Color.fromCssColorString("#16243a");   // sichtbar, bevor die Bilder da sind
     scene.globe.enableLighting = false;
     scene.globe.showGroundAtmosphere = true;
     scene.globe.maximumScreenSpaceError = 1.5;      // schärfere Satellitenbilder
@@ -194,8 +200,9 @@ const Geo = {
     this.$("geo-route").hidden = true;
     if (!(await this.ensureViewer())) return;
     this.clear();
-    if (!same) this.fly(msg.zentrum, !instant, instant);
-    this.addMarkers(instant || this.ready);
+    if (!same) { this.ready = false; this.fly(msg.zentrum, !instant, instant); }
+    // Marker erst, wenn die Kamera angekommen ist (arrived() holt das nach)
+    if (instant || this.ready) this.addMarkers(instant);
   },
 
   /* ---------------------------------------------------------------- Kamera */
@@ -354,10 +361,13 @@ const Geo = {
     this.$("gc-nr").textContent = `#${String(p.nr).padStart(2, "0")} // ${p.art.toUpperCase()}`;
     this.$("gc-name").textContent = p.name;
     this.$("gc-kind").textContent = p.kueche.length ? p.kueche.join(" · ") : p.art;
-    const km = p.entfernung_m / 1000;
-    const walk = Math.max(1, Math.round(p.entfernung_m * 1.3 / 80));
-    this.ring("gc-r1", Math.min(1, km / 5), km < 1 ? String(Math.round(p.entfernung_m)) : km.toFixed(1).replace(".", ","),
-              km < 1 ? "METER" : "KM");
+    // Entfernung von zu Hause (sonst vom Suchmittelpunkt), Fußweg grob geschätzt
+    const h = this.data.heimat;
+    const meters = h ? this.haversine(h.lat, h.lon, p.lat, p.lon) : p.entfernung_m;
+    const km = meters / 1000;
+    const walk = Math.max(1, Math.round(meters * 1.3 / 80));
+    this.ring("gc-r1", Math.min(1, km / 5), km < 1 ? String(Math.round(meters)) : km.toFixed(1).replace(".", ","),
+              (km < 1 ? "METER" : "KM") + (h ? " ENTFERNT" : ""));
     this.ring("gc-r2", Math.min(1, walk / 60), String(walk), "MIN ZU FUSS");
     const open = p.offen === true ? "OFFEN" : p.offen === false ? "ZU" : "?";
     this.ring("gc-r3", p.offen === true ? 1 : p.offen === false ? 0.08 : 0.4, open, "STATUS", p.offen === false);
@@ -547,6 +557,12 @@ const Geo = {
   },
 
   /* ---------------------------------------------------------------- Hilfen */
+  haversine(lat1, lon1, lat2, lon2) {
+    const r = 6371000, rad = Math.PI / 180;
+    const a = Math.sin((lat2 - lat1) * rad / 2) ** 2 +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin((lon2 - lon1) * rad / 2) ** 2;
+    return 2 * r * Math.asin(Math.sqrt(a));
+  },
   dist(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`; },
   coordText(c) {
     if (!c) return "";

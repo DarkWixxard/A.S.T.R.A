@@ -129,6 +129,7 @@ DEFAULTS: dict[str, Any] = {
         "route_von_zuhause": True,
         "nominatim_url": "https://nominatim.openstreetmap.org",
         "overpass_urls": ["https://overpass-api.de/api/interpreter",
+                          "https://overpass.kumi.systems/api/interpreter",
                           "https://overpass.private.coffee/api/interpreter"],
         "routing_url": "https://routing.openstreetmap.de",
         "routing_fallback_url": "https://router.project-osrm.org",
