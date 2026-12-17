@@ -7,7 +7,7 @@
 assistant:
   name: "ASTRA"
   # Wie ASTRA dich ansprechen soll (z. B. "Emil", "Chef", "Sir"). Leer = neutral.
-  user_name: ""
+  user_name: "Sir"
   language: "de"
   # Persönlichkeit – wird an den System-Prompt angehängt.
   personality: |
