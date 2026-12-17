@@ -652,6 +652,8 @@ function setupRecognition() {
     }
     const shown = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
     $("transcript").textContent = shown;
+    // Untertitel live mitschreiben – im Aktivierungswort-Modus erst, wenn ASTRA gemeint ist
+    if (!$("opt-wake").checked || Date.now() < state.followUpUntil || wakeRegex().test(shown)) Sub.live(shown);
     if (Sleep.asleep && wakeRegex().test(shown)) { Sleep.activity(); setOrb("listening"); }
     if (!$("opt-wake").checked) input.value = shown;
     // Bei jedem neuen Wort die Pausen-Uhr neu starten
@@ -989,6 +991,7 @@ const Research = {
       $("rc-sources").textContent = msg.quellen;
       if (msg.fazit) {
         addMsg("astra", msg.fazit);
+        Sub.say(msg.fazit);
         speak(msg.fazit);
       }
     } else if (msg.type === "research_error" && msg.id === this.id) {
@@ -1401,9 +1404,19 @@ const Sub = {
     this.show();
   },
   done() { this.text = ""; this.later(); },
+  /* was gerade gesprochen wird, live mitschreiben */
+  live(text) {
+    if (!text) return;
+    this.text = "";
+    $("sub-you").textContent = this.tail(text, 120);
+    $("sub-astra").textContent = "";
+    this.show();
+    this.later(6000);
+  },
   say(text) {
     $("sub-you").textContent = "";
-    $("sub-astra").textContent = this.tail(text);
+    // unten im Recherche-Modus ist Platz für mehr Text – dort den ganzen Satz zeigen
+    $("sub-astra").textContent = this.tail(text, document.body.classList.contains("research") ? 460 : 240);
     this.show();
     this.later(9000);
   },
