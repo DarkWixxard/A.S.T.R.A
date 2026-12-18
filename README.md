@@ -372,6 +372,13 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 
 ---
 
+### Persönliche Angaben in die .env
+
+Wohnort, Nextcloud-Adresse, Mail-Adresse, Spotify-Client-ID usw. müssen nicht in
+`config.yaml` stehen. Trag sie in die `.env` ein – die wird nie hochgeladen, und dort
+gesetzte Werte gelten **vor** `config.yaml`. Alle möglichen Namen stehen in `.env.example`
+unter „Persönliche Angaben“ (z. B. `ASTRA_LOCATION`, `NEXTCLOUD_URL`, `MAIL_USER`).
+
 ## Sicherheit
 
 - **Heikle Aktionen nur mit Bestätigung**: Terminal-Befehle und Datei-Schreiben musst du jedes

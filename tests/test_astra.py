@@ -831,3 +831,20 @@ def test_research_max_bloecke():
     assert rm._max_blocks(4) == 40                     # Obergrenze
     cfg.data["research"]["max_bloecke"] = 0
     assert rm._max_blocks(4) == 8                      # 0 = wie früher: unterthemen + 4
+
+
+def test_env_overrides_personal_values():
+    from astra.config import DEFAULTS, _deep_merge, apply_env_overrides
+    data = _deep_merge(DEFAULTS, {"tools": {"default_location": "Aus der YAML"}, "mail": {"user": ""}})
+    used = apply_env_overrides(data, {
+        "ASTRA_LOCATION": "Musterstadt",
+        "MAIL_USER": "astra@example.de",
+        "NEXTCLOUD_FOLDERS": "/Projekte, /Dokumente,",
+        "NEXTCLOUD_URL": "   ",          # leer -> YAML-Wert bleibt
+    })
+    assert data["tools"]["default_location"] == "Musterstadt"        # .env gewinnt
+    assert data["mail"]["user"] == "astra@example.de"
+    assert data["nextcloud"]["folders"] == ["/Projekte", "/Dokumente"]
+    assert data["nextcloud"]["url"] == DEFAULTS["nextcloud"]["url"]
+    assert sorted(used) == ["ASTRA_LOCATION", "MAIL_USER", "NEXTCLOUD_FOLDERS"]
+
