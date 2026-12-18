@@ -307,6 +307,16 @@ eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes M
 suchen, Einträge mit Verknüpfungen lesen und auf Wunsch Neues ablegen („merk dir das im Brain“).
 Einrichtung in drei Schritten → [docs/BRAIN.md](docs/BRAIN.md)
 
+### Tages-Briefing
+
+„Astra, gib mir ein Briefing“, „Was steht heute an?“ oder „Wie sieht mein Tag aus?“ –
+ASTRA zeigt im Dashboard Wetter (mit Temperaturen der nächsten Tage), heutige Termine,
+fällige und überfällige Aufgaben, Erinnerungen für heute, ungelesene Mails und die
+wichtigsten Schlagzeilen (RSS, Standard tagesschau.de) und liest eine kurze
+Zusammenfassung vor. Das läuft **ohne Gemini**, ist also sofort da und kostet nichts.
+Was nicht eingerichtet ist (z. B. kein Postfach), fällt einfach weg. Einstellungen unter
+`briefing:` in `config.yaml` (z. B. nur bestimmte Teile mit `inhalte: [wetter, termine]`).
+
 ### Orte-Suche mit 3D-Karte
 
 *„Astra, such mir Restaurants in Erlangen.“* – Ein Globus erscheint, die Kamera zoomt aus dem All
