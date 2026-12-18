@@ -29,6 +29,9 @@ Du kannst auch auf einen Marker oder einen Eintrag in der Liste klicken. „Rout
 danach diesen Ort. Mit der Maus kannst du die Karte drehen, kippen und zoomen.
 
 ASTRA ruft nirgends an und bucht nichts. Die Karte ist nur zum Schauen.
+Läuft die Karte im HUD, öffnet ASTRA auch keine Karten-Webseite (Google Maps, OpenStreetMap …)
+zusätzlich im Browser. Willst du ein Lokal doch bei Google Maps sehen, klick auf der Detailkarte
+auf „Quelle Google Maps“.
 
 ## Einrichten
 
