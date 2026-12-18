@@ -50,9 +50,9 @@ class GeminiLLM:
         from .gemini_models import chain_for
 
         if self._client is None:
-            from google import genai
+            from .brain_gemini import make_client
 
-            self._client = genai.Client()
+            self._client = make_client(self.config)
         kwargs: dict[str, Any] = {"contents": prompt}
         if system:
             kwargs["config"] = types.GenerateContentConfig(system_instruction=system)

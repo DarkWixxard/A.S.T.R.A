@@ -146,16 +146,34 @@ def mark_unusable(model: str, exc: BaseException) -> None:
         mark_exhausted(model, "nicht nutzbar")
 
 
-def generate_with_retry(client: Any, **kwargs: Any) -> Any:
-    """client.models.generate_content mit automatischem Warten bei Minutenlimits."""
+# Höchstens so lange auf ein Minutenlimit warten, wenn kein Reservemodell mehr frei ist.
+# (Früher bis zu 3 × 60 s auf DASSELBE Modell – das machte Antworten minutenlang.)
+MAX_LIMIT_WAIT = 30.0
+MAX_LIMIT_TRIES = 2
+
+
+def generate_with_retry(client: Any, wait: bool = True, **kwargs: Any) -> Any:
+    """client.models.generate_content; wait=True wartet kurz bei Minutenlimit/Überlastung."""
     attempt = 0
     while True:
         try:
             return client.models.generate_content(**kwargs)
         except errors.APIError as exc:
-            if not wait_for_retry(exc, attempt):
+            if not wait or attempt >= MAX_LIMIT_TRIES or not wait_for_retry(exc, attempt, MAX_LIMIT_WAIT):
                 raise
             attempt += 1
+
+
+def make_client(config: Any = None) -> Any:
+    """genai.Client mit Zeitlimit: Kommt so lange nichts von Gemini, bricht ASTRA ab,
+    statt endlos zu hängen (gemini.timeout_sekunden, Standard 180)."""
+    seconds = 180.0
+    if config is not None:
+        try:
+            seconds = float(config.section("gemini").get("timeout_sekunden", 180) or 180)
+        except (TypeError, ValueError):
+            pass
+    return genai.Client(http_options=types.HttpOptions(timeout=int(max(30.0, seconds) * 1000)))
 
 
 def _error_rank(exc: BaseException) -> int:
@@ -182,7 +200,8 @@ def generate_with_fallback(
     last: BaseException | None = None
     for i, model in enumerate(models):
         try:
-            return generate_with_retry(client, model=model, **kwargs)
+            # Ist noch ein Reservemodell da, wird nicht gewartet, sondern gleich gewechselt
+            return generate_with_retry(client, wait=i + 1 >= len(models), model=model, **kwargs)
         except errors.APIError as exc:
             if not should_switch_model(exc):
                 raise
@@ -225,7 +244,7 @@ class GeminiBrain:
         self.config = config
         self.registry = registry
         self.memory = memory
-        self.client = client or genai.Client()  # liest GEMINI_API_KEY
+        self.client = client or make_client(config)  # liest GEMINI_API_KEY
         self.messages: list[types.Content] = []
         self.summary = ""
         self.channel = channel
@@ -441,6 +460,7 @@ class GeminiBrain:
             checkpoint = len(self.messages)
             self.messages.append(types.Content(role="user", parts=[types.Part(text=text)]))
             answer_parts: list[str] = []
+            started, requests, used_models = time.monotonic(), 0, []
 
             try:
                 for _round in range(MAX_TOOL_ROUNDS):
@@ -450,6 +470,9 @@ class GeminiBrain:
                     while True:
                         streamed_before = len(answer_parts)
                         model = self.model
+                        requests += 1
+                        if model not in used_models:
+                            used_models.append(model)
                         try:
                             parts, finish, blocked = self._stream_turn(on_text, on_status, answer_parts)
                             break
@@ -458,10 +481,14 @@ class GeminiBrain:
                             # ausgegeben wurde – sonst stünde er doppelt da.
                             if len(answer_parts) != streamed_before or not should_switch_model(exc):
                                 raise
-                            if is_rate_limit(exc) or is_overloaded(exc):
+                            # Ist ein Reservemodell frei, sofort wechseln (jedes Modell hat
+                            # sein eigenes Limit). Nur ohne Reserve kurz warten.
+                            no_reserve = len(self.models) <= 1
+                            if no_reserve and (is_rate_limit(exc) or is_overloaded(exc)) \
+                                    and attempt < MAX_LIMIT_TRIES:
                                 on_status("Gemini überlastet – neuer Versuch" if is_overloaded(exc)
                                           else "wartet auf Gemini-Limit")
-                                if wait_for_retry(exc, attempt):
+                                if wait_for_retry(exc, attempt, MAX_LIMIT_WAIT):
                                     attempt += 1
                                     continue
                             # Limit voll, Modell unbekannt oder weiter überlastet -> Reservemodell
@@ -516,6 +543,11 @@ class GeminiBrain:
                 self._persist()
             finally:
                 on_status("bereit")
+                took = time.monotonic() - started
+                log.info("Antwort in %.1f s – %d Gemini-Anfrage(n), Modell: %s", took, requests, ", ".join(used_models))
+                if took > 20:   # im Konsolenfenster sichtbar, damit man Ausreißer erkennt
+                    print(f"[Gemini] Antwort dauerte {took:.0f} s – {requests} Anfrage(n), "
+                          f"Modell: {', '.join(used_models)}", flush=True)
 
             return "".join(answer_parts).strip()
 
@@ -616,6 +648,10 @@ def _function_response(call: types.FunctionCall, response: dict[str, Any]) -> ty
     return types.Part.from_function_response(**kwargs)
 
 
+TIMEOUT_TEXT = ("Gemini hat zu lange nicht geantwortet – ich habe abgebrochen. Frag bitte noch einmal; "
+                "bei sehr langen Aufgaben hilft gemini.timeout_sekunden in config.yaml.")
+
+
 def friendly_error(exc: BaseException) -> str:
     """Übersetzt Gemini-Fehler in verständliche Hinweise."""
     if isinstance(exc, errors.ClientError):
@@ -649,11 +685,16 @@ def friendly_error(exc: BaseException) -> str:
                     "versuchen. Bei Recherchen hilft research.parallel: 1 in config.yaml." + detail)
         return f"Ungültige Anfrage an Gemini: {exc.message}"
     if isinstance(exc, errors.ServerError):
+        if exc.code == 504 or "DEADLINE_EXCEEDED" in str(exc).upper():
+            return TIMEOUT_TEXT
         if exc.code == 503:
             return ("Gemini ist gerade überlastet (Fehler 503 bei Google) – auch die Reservemodelle. "
                     "Das liegt nicht an dir; meist geht es nach ein paar Minuten wieder.")
         return f"Gemini-Server meldet Fehler {exc.code}. Bitte später erneut versuchen."
-    if type(exc).__name__ in ("ConnectError", "ConnectTimeout", "ReadTimeout", "RemoteProtocolError"):
+    if type(exc).__name__ in ("ReadTimeout", "WriteTimeout", "PoolTimeout", "TimeoutException") or \
+            "DEADLINE_EXCEEDED" in str(exc).upper() or getattr(exc, "code", None) == 504:
+        return TIMEOUT_TEXT
+    if type(exc).__name__ in ("ConnectError", "ConnectTimeout", "RemoteProtocolError"):
         return "Keine Verbindung zu Gemini – bitte Internetverbindung prüfen."
     return f"Unerwarteter Fehler: {exc}"
 
