@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -205,6 +206,67 @@ class Config:
         return path
 
 
+# Persönliche Angaben dürfen statt in config.yaml auch in der .env stehen (die wird nie
+# hochgeladen). Ist dort ein Wert gesetzt, gilt er – egal, was in config.yaml steht.
+# (Name in der .env, Abschnitt, Schlüssel, Liste?)  Listen: durch Kommas getrennt.
+ENV_OVERRIDES: list[tuple[str, str, str, bool]] = [
+    ("ASTRA_USER_NAME", "assistant", "user_name", False),
+    ("ASTRA_LOCATION", "tools", "default_location", False),
+    ("ASTRA_HOME", "orte", "heimat", False),
+    ("NEXTCLOUD_URL", "nextcloud", "url", False),
+    ("NEXTCLOUD_USER", "nextcloud", "user", False),
+    ("NEXTCLOUD_FOLDERS", "nextcloud", "folders", True),
+    ("NEXTCLOUD_CALENDARS", "nextcloud", "calendars", True),
+    ("NEXTCLOUD_WRITE_CALENDAR", "nextcloud", "write_calendar", False),
+    ("MAIL_USER", "mail", "user", False),
+    ("MAIL_ADDRESS", "mail", "address", False),
+    ("MAIL_IMAP_HOST", "mail", "imap_host", False),
+    ("MAIL_SMTP_HOST", "mail", "smtp_host", False),
+    ("MAIL_SEND_ALLOWLIST", "mail", "send_allowlist", True),
+    ("SPOTIFY_CLIENT_ID", "spotify", "client_id", False),
+    ("NTFY_URL", "notifications", "ntfy_url", False),
+    ("ASTRA_BRAIN_URL", "brain", "url", False),
+    ("BRIEFING_FEED", "briefing", "nachrichten_feed", False),
+]
+
+
+def apply_env_overrides(data: dict[str, Any], environ: Any = None) -> list[str]:
+    """Setzt Werte aus der Umgebung (.env) ein. Gibt die Namen der gesetzten Werte zurück."""
+    environ = os.environ if environ is None else environ
+    used = []
+    for env, section, key, is_list in ENV_OVERRIDES:
+        raw = str(environ.get(env, "") or "").strip()
+        if not raw:
+            continue
+        value: Any = [v.strip() for v in raw.split(",") if v.strip()] if is_list else raw
+        data.setdefault(section, {})
+        if not isinstance(data[section], dict):
+            data[section] = {}
+        data[section][key] = value
+        used.append(env)
+    return used
+
+
+# Passwort in der .env, aber Adresse fehlt -> deutlicher Hinweis beim Start (statt dass
+# Kalender/Mail/Spotify einfach still verschwinden, z. B. nach dem Umzug in die .env)
+_MISSING_HINTS = [
+    ("NEXTCLOUD_APP_PASSWORD", "nextcloud", "url", "NEXTCLOUD_URL", "Nextcloud"),
+    ("NEXTCLOUD_APP_PASSWORD", "nextcloud", "user", "NEXTCLOUD_USER", "Nextcloud"),
+    ("MAIL_PASSWORD", "mail", "user", "MAIL_USER", "E-Mail"),
+]
+
+
+def missing_personal_values(data: dict[str, Any], environ: Any = None) -> list[str]:
+    """Hinweise, wenn zu einem Passwort in der .env die Adresse/der Benutzer fehlt."""
+    environ = os.environ if environ is None else environ
+    out = []
+    for secret, section, key, env, what in _MISSING_HINTS:
+        if str(environ.get(secret, "") or "").strip() and not str((data.get(section) or {}).get(key) or "").strip():
+            out.append(f"{what}: {env} fehlt – trag ihn in die .env ein (siehe .env.example), "
+                       f"sonst ist {what} aus.")
+    return list(dict.fromkeys(out))
+
+
 def load_config(path: str | Path | None = None) -> Config:
     """Liest die Konfiguration und lädt die .env-Datei (falls vorhanden)."""
     try:
@@ -219,4 +281,8 @@ def load_config(path: str | Path | None = None) -> Config:
     if config_path.exists():
         with open(config_path, encoding="utf-8") as fh:
             user_data = yaml.safe_load(fh) or {}
-    return Config(_deep_merge(DEFAULTS, user_data))
+    data = _deep_merge(DEFAULTS, user_data)
+    apply_env_overrides(data)
+    for hint in missing_personal_values(data):
+        print(f"[Einstellungen] {hint}", flush=True)
+    return Config(data)

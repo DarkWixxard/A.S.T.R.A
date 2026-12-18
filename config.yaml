@@ -2,6 +2,9 @@
 #  A.S.T.R.A – Konfiguration
 #  Alles hier kann frei angepasst werden. Geheimnisse (API-Key)
 #  gehören NICHT hier rein, sondern in die Datei .env
+#  Auch persönliche Angaben (Wohnort, Nextcloud-Adresse, Mail-Adresse …)
+#  können in die .env – die wird nie hochgeladen und gilt VOR dieser Datei.
+#  Welche das sind, steht in .env.example unter „Persönliche Angaben“.
 # ============================================================
 
 assistant:
@@ -152,8 +155,9 @@ tools:
   fetch_max_chars: 15000
   # Seiten im Heimnetz (Router, Pi, 192.168.x.x) lesen erlauben? Bewusst aus.
   fetch_allow_private: false
-  # Standort für das Wetter, wenn du keinen Ort nennst
-  default_location: "Erlangen"
+  # Standort für das Wetter, wenn du keinen Ort nennst.
+  # Persönlich? Lieber in die .env:  ASTRA_LOCATION=Deine Stadt
+  default_location: ""
 
 # ------------------------------------------------------------
 #  Orte-Suche mit 3D-Karte („Such mir Restaurants in der Nähe“)
@@ -178,11 +182,13 @@ orte:
 #  Details: docs/NEXTCLOUD.md
 # ------------------------------------------------------------
 nextcloud:
-  url: "https://homepi.tail5ba945.ts.net/nextcloud/"                    # z. B. https://cloud.example.de (nur HTTPS)
-  user: "astra"
+  # Adresse und Benutzer stehen besser in der .env (NEXTCLOUD_URL, NEXTCLOUD_USER) –
+  # dort gesetzte Werte gelten vor diesen hier.
+  url: ""                    # z. B. https://cloud.example.de (nur HTTPS)
+  user: ""
   ca_file: ""                # eigene CA im Heimnetz (PEM); die Zertifikatsprüfung bleibt immer an
   calendars: []              # leer = alle freigegebenen Kalender, sonst Namen
-  folders: ["/Projekte", "/Programmieren"]                # Dateizugriff nur in diesen Ordnern, z. B. ["/ASTRA", "/Dokumente"]
+  folders: []               # Dateizugriff nur in diesen Ordnern, z. B. ["/ASTRA", "/Dokumente"] – oder .env: NEXTCLOUD_FOLDERS=/ASTRA,/Dokumente
   timezone: "Europe/Berlin"
   refresh_minutes: 10
   reminder_minutes: 15       # Hinweis vor Terminbeginn (0 = aus)
@@ -201,7 +207,8 @@ nextcloud:
 mail:
   imap_host: ""              # z. B. imap.example.de (IMAPS, Port 993)
   imap_port: 993
-  user: "astra.emilfriedrich@gmail.com"                   # z. B. astra@example.de
+  # Postfach-Adresse lieber in die .env: MAIL_USER=astra@example.de
+  user: ""                   # z. B. astra@example.de
   folders: ["INBOX"]         # nur diese Ordner darf ASTRA lesen
   ca_file: ""                # eigene CA (PEM); Zertifikatsprüfung bleibt immer an
   allow_cloud: false         # true = Mails dürfen auch an Gemini gehen (nicht empfohlen)
@@ -255,7 +262,7 @@ brain:
 # ------------------------------------------------------------
 spotify:
   enabled: true
-  client_id: "456171ddfb7b44f78dfa09cee1472a59"              # aus developer.spotify.com/dashboard (oder .env: SPOTIFY_CLIENT_ID)
+  client_id: ""              # aus developer.spotify.com/dashboard – lieber in die .env: SPOTIFY_CLIENT_ID=
   redirect_port: 8888        # Redirect-URI in der Spotify-App: http://127.0.0.1:8888/callback
   token_path: "data/spotify_token.json"
 

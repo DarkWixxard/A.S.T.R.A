@@ -193,7 +193,7 @@ def build_registry(
         status="Rufe Wetterdaten ab",
     )
     def get_weather(location: str = "", days: int = 3) -> dict:
-        location = location or tools_cfg.get("default_location", "Berlin")
+        location = location or tools_cfg.get("default_location") or "Berlin"
         days = max(1, min(int(days), 7))
         geo = _http_json(
             "https://geocoding-api.open-meteo.com/v1/search?"
