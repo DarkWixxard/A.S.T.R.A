@@ -391,33 +391,39 @@ def create_app(
             finally:
                 loop.call_soon_threadsafe(pending.pop, req_id, None)
 
-        async def handle_message(text: str) -> None:
-            async with busy:
-                if briefing is not None and briefing.match(text):
-                    # Schnellweg: Tages-Briefing ohne Gemini
-                    await ws.send_json({"type": "status", "text": "stellt dein Briefing zusammen"})
-                    try:
-                        result = await asyncio.to_thread(briefing.show)
-                        if hasattr(brain, "note_exchange"):
-                            brain.note_exchange(text, result["fazit"])
-                    except Exception as exc:  # noqa: BLE001
-                        log.exception("Briefing fehlgeschlagen")
-                        await ws.send_json({"type": "error", "text": f"Briefing fehlgeschlagen: {exc}"})
-                    await ws.send_json({"type": "done", "text": ""})
-                    return
+        async def remember(user_text: str, reply: str) -> None:
+            # Ins Gespräch eintragen, sobald keine andere Antwort mehr läuft
+            if hasattr(brain, "note_exchange"):  # damit Rückfragen den Zusammenhang kennen
+                async with busy:
+                    brain.note_exchange(user_text, reply)
+
+        async def fast_path(text: str) -> bool:
+            """Briefing und Brain-Ansicht kommen ohne Gemini aus – sie warten deshalb
+            auch nicht, bis eine gerade laufende Gemini-Antwort fertig ist."""
+            if briefing is not None and briefing.match(text):
+                status, run, name = "stellt dein Briefing zusammen", briefing.show, "Briefing"
+            else:
                 query = brain_view.match(text) if brain_view is not None else None
-                if query:
-                    # Schnellweg: reine Brain-Abfrage -> direkt ins Dashboard, kein Gemini
-                    await ws.send_json({"type": "status", "text": "durchsucht das Brain"})
-                    try:
-                        result = await asyncio.to_thread(brain_view.show, query)
-                        if hasattr(brain, "note_exchange"):  # damit Rückfragen den Zusammenhang kennen
-                            brain.note_exchange(text, result["fazit"])
-                    except Exception as exc:  # noqa: BLE001
-                        log.exception("Brain-Ansicht fehlgeschlagen")
-                        await ws.send_json({"type": "error", "text": f"Brain-Ansicht fehlgeschlagen: {exc}"})
-                    await ws.send_json({"type": "done", "text": ""})
-                    return
+                if not query:
+                    return False
+                status, name = "durchsucht das Brain", "Brain-Ansicht"
+                run = lambda: brain_view.show(query)  # noqa: E731
+            await ws.send_json({"type": "status", "text": status})
+            try:
+                result = await asyncio.to_thread(run)
+                job = asyncio.create_task(remember(text, result["fazit"]))
+                tasks.add(job)
+                job.add_done_callback(tasks.discard)
+            except Exception as exc:  # noqa: BLE001
+                log.exception("%s fehlgeschlagen", name)
+                await ws.send_json({"type": "error", "text": f"{name} fehlgeschlagen: {exc}"})
+            await ws.send_json({"type": "done", "text": "", "fast": True})
+            return True
+
+        async def handle_message(text: str) -> None:
+            if await fast_path(text):
+                return
+            async with busy:
                 try:
                     reply = await asyncio.to_thread(
                         brain.ask,

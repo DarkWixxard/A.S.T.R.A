@@ -354,14 +354,14 @@ class Briefing:
         return blocks, " ".join(spoken)
 
     # ---------------------------------------------------------------- Ablauf
-    def show(self, speak: bool = True) -> dict[str, Any]:
+    def show(self, speak: bool = True, now: datetime | None = None) -> dict[str, Any]:
         """Briefing holen, im Dashboard zeigen und {"fazit", "karten"} zurückgeben.
         speak=False: kein Fazit im Dashboard (die Antwort kommt dann vom Sprachmodell)."""
         with self._lock:   # doppelt ausgelöst (z. B. Modell ruft das Werkzeug zweimal) -> einmal
             if not speak and time.time() - self._last < 20:
                 return {"fazit": "", "karten": -1}
             self._last = time.time()
-        now = datetime.now()
+        now = now or datetime.now()
         if self.research is None:           # ohne HUD (Konsole, Sprachmodus): nur der Text
             blocks, fazit = self.build(self.collect(), now)
             return {"fazit": fazit, "karten": 0}

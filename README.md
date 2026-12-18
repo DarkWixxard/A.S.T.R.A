@@ -93,6 +93,8 @@ Jede Grafik gibt es in **7 Farben** – als **SVG** (beliebig skalierbar) und **
 (`web.schlaf_nach_sekunden`, Standard 120), spaltet sich der Kern in einzelne Ringe auf, die
 schräg im Raum entlang einer Lichtachse schweben. Beim Aufwecken (Aktivierungswort, Klick,
 Tippen) fliegen die Ringe wieder zusammen und der Schriftzug blitzt auf.
+„Geh schlafen“, „Gute Nacht“ oder „Schlafmodus“ schickt ASTRA sofort schlafen – das
+erledigt das HUD selbst, ohne Gemini, und wartet deshalb auf keine andere Antwort.
 
 **Minimal-Ansicht (Standard):** Beim Öffnen ist nur der ASTRA-Kern zu sehen. Was du sagst und
 was ASTRA antwortet, erscheint kurz als Untertitel darunter. ASTRA hört gleich auf
