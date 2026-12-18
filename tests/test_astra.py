@@ -848,3 +848,11 @@ def test_env_overrides_personal_values():
     assert data["nextcloud"]["url"] == DEFAULTS["nextcloud"]["url"]
     assert sorted(used) == ["ASTRA_LOCATION", "MAIL_USER", "NEXTCLOUD_FOLDERS"]
 
+
+
+def test_hint_when_address_missing_but_password_set():
+    from astra.config import missing_personal_values
+    data = {"nextcloud": {"url": "", "user": "astra"}, "mail": {"user": "a@b.de"}}
+    hints = missing_personal_values(data, {"NEXTCLOUD_APP_PASSWORD": "x", "MAIL_PASSWORD": "y"})
+    assert len(hints) == 1 and "NEXTCLOUD_URL" in hints[0]
+    assert missing_personal_values(data, {}) == []          # ohne Passwort kein Hinweis

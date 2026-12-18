@@ -247,6 +247,26 @@ def apply_env_overrides(data: dict[str, Any], environ: Any = None) -> list[str]:
     return used
 
 
+# Passwort in der .env, aber Adresse fehlt -> deutlicher Hinweis beim Start (statt dass
+# Kalender/Mail/Spotify einfach still verschwinden, z. B. nach dem Umzug in die .env)
+_MISSING_HINTS = [
+    ("NEXTCLOUD_APP_PASSWORD", "nextcloud", "url", "NEXTCLOUD_URL", "Nextcloud"),
+    ("NEXTCLOUD_APP_PASSWORD", "nextcloud", "user", "NEXTCLOUD_USER", "Nextcloud"),
+    ("MAIL_PASSWORD", "mail", "user", "MAIL_USER", "E-Mail"),
+]
+
+
+def missing_personal_values(data: dict[str, Any], environ: Any = None) -> list[str]:
+    """Hinweise, wenn zu einem Passwort in der .env die Adresse/der Benutzer fehlt."""
+    environ = os.environ if environ is None else environ
+    out = []
+    for secret, section, key, env, what in _MISSING_HINTS:
+        if str(environ.get(secret, "") or "").strip() and not str((data.get(section) or {}).get(key) or "").strip():
+            out.append(f"{what}: {env} fehlt – trag ihn in die .env ein (siehe .env.example), "
+                       f"sonst ist {what} aus.")
+    return list(dict.fromkeys(out))
+
+
 def load_config(path: str | Path | None = None) -> Config:
     """Liest die Konfiguration und lädt die .env-Datei (falls vorhanden)."""
     try:
@@ -263,4 +283,6 @@ def load_config(path: str | Path | None = None) -> Config:
             user_data = yaml.safe_load(fh) or {}
     data = _deep_merge(DEFAULTS, user_data)
     apply_env_overrides(data)
+    for hint in missing_personal_values(data):
+        print(f"[Einstellungen] {hint}", flush=True)
     return Config(data)
