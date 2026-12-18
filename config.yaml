@@ -220,6 +220,20 @@ mail:
 #  (erstellen im Brain:  python scripts/keys.py create ASTRA --actor astra ...)
 #  Anleitung: docs/BRAIN.md
 # ------------------------------------------------------------
+# ------------------------------------------------------------
+# Tages-Briefing: „Astra, gib mir ein Briefing“ / „Was steht heute an?“ / „Wie sieht mein Tag aus?“
+# Wetter, Termine, fällige Aufgaben, Erinnerungen, ungelesene Mails und Schlagzeilen –
+# als Karten im Dashboard und kurz vorgelesen. Läuft ohne Gemini (schnell, kostenlos).
+# Was nicht eingerichtet ist (z. B. kein Postfach), wird einfach weggelassen.
+briefing:
+  aktiv: true
+  # Nur bestimmte Teile? Leer = alles. Möglich: wetter, termine, aufgaben, erinnerungen, mails, nachrichten
+  inhalte: []
+  mail_tage: 3                    # ungelesene Mails der letzten so vielen Tage
+  # Schlagzeilen aus einem RSS-Feed (leer = keine Nachrichten)
+  nachrichten_feed: "https://www.tagesschau.de/xml/rss2/"
+  nachrichten_anzahl: 3
+
 brain:
   enabled: true
   url: "http://127.0.0.1:8000"   # gleicher PC; anderer Rechner nur über https:// (Caddy)

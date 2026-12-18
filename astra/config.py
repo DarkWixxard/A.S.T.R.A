@@ -112,6 +112,8 @@ DEFAULTS: dict[str, Any] = {
         "allow_send": False,
         "send_allowlist": [],
     },
+    "briefing": {"aktiv": True, "inhalte": None, "mail_tage": 3,
+                 "nachrichten_feed": "https://www.tagesschau.de/xml/rss2/", "nachrichten_anzahl": 3},
     "brain": {"enabled": False, "url": "http://127.0.0.1:8000", "ca_file": "", "timeout": 15,
               "functions": False, "dashboard": True, "schnellsuche": True, "ansicht_treffer": 30},
     "spotify": {"enabled": True, "client_id": "", "redirect_port": 8888, "token_path": "data/spotify_token.json"},

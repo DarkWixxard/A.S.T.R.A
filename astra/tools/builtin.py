@@ -593,6 +593,23 @@ def build_registry(
                                  daemon=True, name="brain-view").start()
     register_brain_tools(registry, config, on_search=on_brain_search)
 
+    # ------------------------------------------------------- Tages-Briefing
+    from ..briefing import create_briefing
+
+    daily = create_briefing(config, research, registry)
+    if daily is not None:
+        @registry.tool(
+            "daily_briefing",
+            "Tages-Briefing: Wetter, heutige Termine, fällige Aufgaben, Erinnerungen, ungelesene "
+            "Mails und Schlagzeilen. Für Fragen wie 'Was steht heute an?' oder 'Gib mir einen "
+            "Überblick über meinen Tag'. Zeigt die Details im Dashboard; gib dem Benutzer danach "
+            "eine kurze, gesprochene Zusammenfassung.",
+            status="stellt dein Briefing zusammen",
+            taints=True,   # enthält Betreffzeilen fremder Mails
+        )
+        def daily_briefing() -> str:
+            return daily.show(speak=False)["fazit"] or "Das Briefing wird gerade schon angezeigt."
+
     # ------------------------------------------------------- Hintergrund-Aufgaben
     if tasks is not None:
         _register_task_tools(registry, tasks)

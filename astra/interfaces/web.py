@@ -362,6 +362,12 @@ def create_app(
                     {"text": n["text"], "source": n["source"], "created": n["created"]} for n in missed]})
                 notifier.storage.mark_delivered([n["id"] for n in missed])
         brain = brain_factory()
+        briefing = None
+        if research is not None and getattr(brain, "registry", None) is not None:
+            # „Gib mir ein Briefing“ -> direkt ins Dashboard, ohne Sprachmodell (astra/briefing.py)
+            from ..briefing import create_briefing
+
+            briefing = create_briefing(config, research, brain.registry)
         if hasattr(brain, "history"):
             items = brain.history()
             if items:  # fortgesetztes Gespräch nach einem Neustart im HUD anzeigen
@@ -387,6 +393,18 @@ def create_app(
 
         async def handle_message(text: str) -> None:
             async with busy:
+                if briefing is not None and briefing.match(text):
+                    # Schnellweg: Tages-Briefing ohne Gemini
+                    await ws.send_json({"type": "status", "text": "stellt dein Briefing zusammen"})
+                    try:
+                        result = await asyncio.to_thread(briefing.show)
+                        if hasattr(brain, "note_exchange"):
+                            brain.note_exchange(text, result["fazit"])
+                    except Exception as exc:  # noqa: BLE001
+                        log.exception("Briefing fehlgeschlagen")
+                        await ws.send_json({"type": "error", "text": f"Briefing fehlgeschlagen: {exc}"})
+                    await ws.send_json({"type": "done", "text": ""})
+                    return
                 query = brain_view.match(text) if brain_view is not None else None
                 if query:
                     # Schnellweg: reine Brain-Abfrage -> direkt ins Dashboard, kein Gemini

@@ -973,7 +973,8 @@ const Research = {
         this.timer = setInterval(() => this.tick(), 1000);
         this.reset(msg.titel, true);
         this.enter();
-        addMsg("system", msg.art === "brain" ? `🧠 Aus dem Brain: ${msg.thema}` : `🔎 Recherche gestartet: ${msg.thema}`);
+        addMsg("system", msg.art === "brain" ? `🧠 Aus dem Brain: ${msg.thema}`
+          : msg.art === "briefing" ? `📋 ${msg.thema}` : `🔎 Recherche gestartet: ${msg.thema}`);
       } else {
         $("rc-title").textContent = msg.titel;
       }
