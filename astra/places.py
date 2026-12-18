@@ -101,6 +101,32 @@ class PlacesError(RuntimeError):
 
 
 # ---------------------------------------------------------------- Hilfsfunktionen
+_MAP_HOSTS = ("maps.google.", "maps.app.goo.gl", "openstreetmap.org", "osm.org", "maps.apple.com",
+              "wego.here.com", "waze.com", "earth.google.com", "routing.openstreetmap.de")
+
+
+def is_map_url(url: str) -> bool:
+    """True für Links auf Karten- und Routendienste (Google Maps, OSM, Apple Karten …).
+
+    Solche Seiten öffnet ASTRA nicht im Browser, wenn die Karte im HUD läuft."""
+    raw = url.strip().lower()
+    if "://" not in raw:
+        raw = "https://" + raw
+    parts = urllib.parse.urlsplit(raw)
+    host = (parts.hostname or "").removeprefix("www.")
+    path = parts.path
+    if any(host == h.rstrip(".") or host.startswith(h) or host.endswith("." + h.rstrip("."))
+           for h in _MAP_HOSTS):
+        return True
+    if re.match(r"(.+\.)?google\.[a-z.]+$", host) and (path.startswith("/maps") or "/maps/" in path):
+        return True
+    if host == "goo.gl" and path.startswith("/maps"):
+        return True
+    if host.endswith("bing.com") and path.startswith("/maps"):
+        return True
+    return False
+
+
 def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Luftlinie in Metern (Haversine)."""
     r = 6371000.0

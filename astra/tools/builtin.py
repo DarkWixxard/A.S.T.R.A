@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Callable
 
 from ..config import Config
 from ..memory import Memory
+from ..places import is_map_url
 from .registry import ToolRegistry
 
 log = logging.getLogger("astra.tools")
@@ -107,6 +108,8 @@ def build_registry(
     places: gemeinsame Orte-Suche mit Karte (Web-HUD). Fehlt sie, gibt es die Suche ohne Karte."""
     registry = ToolRegistry()
     tools_cfg = config.tools
+    # Läuft die Orte-Karte im HUD, öffnet open_url keine Karten-Links im Browser
+    hud_map = places is not None and bool(config.section("orte").get("aktiv", True))
     file_root = Path(tools_cfg.get("file_root", "~")).expanduser().resolve()
     blocked_extra = [str(e) for e in tools_cfg.get("blocked_paths", []) or []]
     notify = notify or (lambda text: print(f"\n[ASTRA] {text}"))
@@ -265,6 +268,11 @@ def build_registry(
     def open_url(url: str) -> str:
         if not url.startswith(("http://", "https://")):
             url = "https://" + url
+        if hud_map and is_map_url(url):
+            # Karten und Routen zeigt ASTRA im eigenen HUD, nicht zusätzlich im Browser
+            return ("Nicht geöffnet: Karten und Routen zeigst du im HUD, nicht im Browser. Nutze "
+                    "find_places, show_place oder place_route. Will der Benutzer ausdrücklich Google "
+                    "Maps, kann er auf der Detailkarte auf 'Quelle Google Maps' klicken.")
         webbrowser.open(url)
         return f"Geöffnet: {url}"
 

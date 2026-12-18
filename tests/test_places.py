@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from astra.config import load_config
 from astra.interfaces.web import Hub, create_app
 from astra.memory import Memory
-from astra.places import (PlacesError, PlacesManager, cuisine_regex, duration_text, normalize_element,
+from astra.places import (PlacesError, is_map_url, PlacesManager, cuisine_regex, duration_text, normalize_element,
                           open_state, overpass_query, parse_opening_hours, rank_places)
 from astra.tools.builtin import build_registry
 
@@ -212,6 +212,36 @@ def test_tools_registered_and_answer(tmp_path):
     assert out["dauer"] == "9 Minuten" and out["modus"] == "mit dem Auto"
     assert "fehler" in registry.get("show_place").func(nr=99)
     assert registry.get("close_map").func() == "Karte geschlossen."
+
+
+def test_is_map_url():
+    for url in ("https://www.google.com/maps/search/restaurants+erlangen", "google.de/maps/dir/a/b",
+                "https://maps.google.com/?q=Erlangen", "https://maps.app.goo.gl/abc", "https://goo.gl/maps/x",
+                "https://www.openstreetmap.org/#map=14/49.59/11.0", "https://maps.apple.com/?q=x",
+                "https://www.bing.com/maps?q=erlangen"):
+        assert is_map_url(url), url
+    for url in ("https://www.google.com/search?q=maps", "https://www.erlangen.de", "https://wikipedia.org/wiki/Erlangen",
+                "https://example.com/maps-und-mehr"):
+        assert not is_map_url(url), url
+
+
+def test_open_url_refuses_maps_when_hud_map(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr("astra.tools.builtin.webbrowser.open", opened.append)
+    mgr, _, _ = _manager(tmp_path)
+    cfg = mgr.config
+    cfg.data["memory"]["path"] = str(tmp_path / "memory.json")
+    mem = Memory(Path(cfg.memory["path"]))
+    registry = build_registry(cfg, mem, notify=lambda *a: None, places=mgr)
+    out = registry.get("open_url").func(url="https://www.google.com/maps/search/restaurants+erlangen")
+    assert "Nicht geöffnet" in out and opened == []
+    registry.get("open_url").func(url="https://www.erlangen.de")
+    assert opened == ["https://www.erlangen.de"]
+    # ohne HUD-Karte (Terminal) bleibt Google Maps im Browser möglich
+    opened.clear()
+    registry = build_registry(cfg, mem, notify=lambda *a: None)
+    registry.get("open_url").func(url="https://www.google.com/maps")
+    assert opened == ["https://www.google.com/maps"]
 
 
 class _FakeBrain:
