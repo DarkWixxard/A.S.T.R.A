@@ -587,7 +587,7 @@ def _overloaded():
                                               "message": "The model is overloaded. Please try again later."}})
 
 
-def test_overload_retries_then_switches_model_temporarily(monkeypatch):
+def test_overload_switches_to_reserve_without_waiting(monkeypatch):
     from astra import brain_gemini, gemini_models
     gemini_models.reset()
     monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
@@ -600,15 +600,17 @@ def test_overload_retries_then_switches_model_temporarily(monkeypatch):
         return "ok"
 
     client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
+    sleeps = []
+    monkeypatch.setattr(brain_gemini.time, "sleep", sleeps.append)
     assert brain_gemini.generate_with_fallback(client, ["a", "b"], contents="x") == "ok"
-    assert used == ["a", "a", "a", "b"]          # zweimal kurz gewartet, dann Reserve
+    assert used == ["a", "b"] and sleeps == []   # Reserve frei -> sofort wechseln, nicht warten
     assert gemini_models.model_chain("a", ["b"]) == ["b"]
     # nur vorübergehend gesperrt, nicht bis morgen
     assert "a" not in gemini_models._exhausted
     gemini_models.reset()
 
 
-def test_overload_retry_succeeds_without_switch(monkeypatch):
+def test_overload_retry_when_no_reserve_left(monkeypatch):
     from astra import brain_gemini, gemini_models
     gemini_models.reset()
     monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
@@ -621,9 +623,50 @@ def test_overload_retry_succeeds_without_switch(monkeypatch):
         return "ok"
 
     client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
-    assert brain_gemini.generate_with_fallback(client, ["a", "b"], contents="x") == "ok"
-    assert calls == ["a", "a"]
+    assert brain_gemini.generate_with_fallback(client, ["a"], contents="x") == "ok"
+    assert calls == ["a", "a"]                   # ohne Reserve: kurz warten, neu versuchen
     gemini_models.reset()
+
+
+def test_minute_limit_switches_immediately_and_waits_little(monkeypatch):
+    from astra import brain_gemini, gemini_models
+    gemini_models.reset()
+    sleeps = []
+    monkeypatch.setattr(brain_gemini.time, "sleep", sleeps.append)
+    minute = _quota_error("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "55s")
+    used = []
+
+    def fake(model, **_kw):
+        used.append(model)
+        if model == "a":
+            raise minute
+        return "ok"
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
+    assert brain_gemini.generate_with_fallback(client, ["a", "b"], contents="x") == "ok"
+    assert used == ["a", "b"] and sleeps == []
+    gemini_models.reset()
+
+    # ohne Reserve: Google will 55 s – das ist mehr als MAX_LIMIT_WAIT -> gar nicht warten
+    used.clear()
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda model, **_kw: (_ for _ in ()).throw(minute)))
+    with pytest.raises(Exception):
+        brain_gemini.generate_with_fallback(client, ["a"], contents="x")
+    assert sleeps == []
+    gemini_models.reset()
+
+
+def test_timeout_message_and_client_timeout(gemini_config, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy")
+    from astra.brain_gemini import TIMEOUT_TEXT, friendly_error, make_client
+
+    class ReadTimeout(Exception):
+        pass
+
+    assert friendly_error(ReadTimeout("x")) == TIMEOUT_TEXT
+    gemini_config.data["gemini"]["timeout_sekunden"] = 90
+    client = make_client(gemini_config)
+    assert client._api_client._http_options.timeout == 90_000
 
 
 def test_gemini_chat_survives_overload(gemini_config, registry, memory, monkeypatch):
@@ -647,8 +690,8 @@ def test_gemini_chat_survives_overload(gemini_config, registry, memory, monkeypa
     brain = GeminiBrain(gemini_config, registry, memory, client=SimpleNamespace(models=models))
     status: list[str] = []
     assert brain.ask("Hi", on_status=status.append) == "Da bin ich."
-    assert [c["model"] for c in models.calls] == ["haupt", "haupt", "haupt", "reserve"]
-    assert "Gemini überlastet – neuer Versuch" in status and "wechselt zu reserve" in status
+    assert [c["model"] for c in models.calls] == ["haupt", "reserve"]   # kein Warten
+    assert "wechselt zu reserve" in status and "Gemini überlastet – neuer Versuch" not in status
     gemini_models.reset()
 
 

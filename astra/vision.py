@@ -148,9 +148,9 @@ class Vision:
         from google.genai import types
 
         if self._gemini is None:
-            from google import genai
+            from .brain_gemini import make_client
 
-            self._gemini = genai.Client()
+            self._gemini = make_client(self.config)
         from .brain_gemini import generate_with_fallback
         from .gemini_models import chain_for
 

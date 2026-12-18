@@ -310,8 +310,8 @@ class ResearchManager:
     @property
     def client(self) -> Any:
         if self._client is None:
-            from google import genai
-            self._client = genai.Client()
+            from .brain_gemini import make_client
+            self._client = make_client(self.config)
         return self._client
 
     @property
