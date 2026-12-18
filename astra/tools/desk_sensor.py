@@ -105,12 +105,14 @@ def register_desk_sensor(registry: ToolRegistry, config: Config) -> None:
 
     @registry.tool(
         "desk_sensor",
-        "Steuert den Sensor auf dem Schreibtisch des Benutzers (ESP32 mit BME280). Er misst "
-        "Raumtemperatur, Luftfeuchtigkeit und Luftdruck direkt am Arbeitsplatz. "
+        "Steuert die Wetterstation auf dem Schreibtisch des Benutzers (ESP32 mit BME280 und "
+        "LCD-Anzeige). Sie misst Raumtemperatur, Luftfeuchtigkeit und Luftdruck direkt am "
+        "Arbeitsplatz und kennt Min/Max der letzten 24 Stunden sowie die Luftdruck-Tendenz. "
         "Aktionen: 'messen' = jetzt messen (für Fragen wie 'Wie warm ist es?', 'Ist die Luft "
-        "zu trocken?', 'Wie ist das Raumklima?'); 'start' = regelmäßiges Messen einschalten "
-        "(Sensor 'anmachen'); 'stop' = regelmäßiges Messen ausschalten; 'status' = läuft er, "
-        "letzter Wert, WLAN-Signal. Für das Wetter draußen stattdessen get_weather benutzen.",
+        "zu trocken?', 'Wie ist das Raumklima?', 'Wird das Wetter schlechter?'); 'start' = "
+        "Station bzw. Anzeige einschalten ('anmachen'); 'stop' = Anzeige ausschalten (gemessen "
+        "wird weiter); 'status' = Zustand, Alarme, letzter Wert, WLAN-Signal. "
+        "Für das Wetter draußen stattdessen get_weather benutzen.",
         properties={
             "action": {
                 "type": "string",

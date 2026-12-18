@@ -1,51 +1,74 @@
-# Schreibtischsensor (ESP32 + BME280)
+# Schreibtisch-Wetterstation (ESP32 + BME280 + LCD)
 
-Kleiner Webserver für den ESP32, den ASTRA später per Sprache ansprechen kann.
+Wetterstation für den Schreibtisch. Sie zeigt die Werte auf einem 16×2-LCD an, hat eine
+Webseite mit 24-Stunden-Diagrammen und eine Schnittstelle, über die ASTRA sie per Sprache abfragt
+und steuert.
 
 ## Verkabelung
 
-| BME280 | ESP32 |
-|---|---|
-| VIN / VCC | 3V3 |
-| GND | GND |
-| SDA | GPIO 21 |
-| SCL | GPIO 22 |
+LCD und BME280 hängen beide am selben I2C-Bus (parallel anschließen).
+
+| Gerät | VCC | GND | SDA | SCL |
+|---|---|---|---|---|
+| BME280 | 3V3 | GND | GPIO 21 | GPIO 22 |
+| LCD 16×2 mit I2C-Modul | 5V (VIN) | GND | GPIO 21 | GPIO 22 |
+
+Das LCD-Modul hat meist die Adresse `0x27`, manche auch `0x3F`. Die steht oben im Sketch bei
+`LCD_ADDRESS`. Der BME280 wird unter `0x76` und `0x77` automatisch gesucht.
 
 ## Einrichten (Arduino IDE)
 
 1. **Boardpaket**: *Datei → Einstellungen → Zusätzliche Boardverwalter-URLs*:
    `https://espressif.github.io/arduino-esp32/package_esp32_index.json`,
    dann im Boardverwalter **esp32** (von Espressif) installieren.
-2. **Bibliothek**: im Bibliotheksverwalter **Adafruit BME280 Library** installieren
-   (die Abhängigkeit *Adafruit Unified Sensor* mitinstallieren).
-3. `secrets.example.h` kopieren und die Kopie **`secrets.h`** nennen.
-   WLAN, Token und Namen eintragen.
-4. Board **ESP32 Dev Module** wählen, Port wählen, hochladen.
-5. Seriellen Monitor auf **115200 Baud** stellen. Dort erscheinen die IP-Adresse
-   und die Meldung, ob der Sensor gefunden wurde.
+2. **Bibliotheken** im Bibliotheksverwalter installieren:
+   - **Adafruit BME280 Library** (die Abhängigkeit *Adafruit Unified Sensor* mitinstallieren)
+   - **LiquidCrystal I2C** (von Frank de Brabander)
+3. `secrets.example.h` kopieren und die Kopie **`secrets.h`** nennen. WLAN-Name, Passwort,
+   Token und Gerätenamen eintragen. `secrets.h` wird nicht ins Git hochgeladen.
+4. Oben im Sketch `STANDORT_HOEHE_M` auf die Höhe deines Wohnorts setzen (optional, aber dann
+   stimmen Wetter-Symbol und Luftdruck auf Meereshöhe).
+5. Board **ESP32 Dev Module** wählen, Port wählen, hochladen.
 
-## Testen im Browser
+## Was die Station kann
+
+- **LCD** mit 4 Seiten, die alle 5 Sekunden wechseln: Temperatur/Feuchte mit Wetter-Symbol,
+  Luftdruck, Uhrzeit/Datum und WLAN-Signal/IP-Adresse.
+- **Webseite** `http://schreibtisch.local/` mit aktuellen Werten, Min/Max der letzten 24 h,
+  Luftdruck-Tendenz und Diagrammen. Sie aktualisiert sich jede Minute.
+- **Verlauf:** alle 4 Minuten ein Messpunkt, bis zu 24 Stunden. Nach einem Neustart fängt er
+  von vorne an.
+- **Alarme** bei Temperatur unter 0 °C oder über 35 °C und bei starkem Luftdruckabfall
+  (5 hPa in etwa 30 Minuten).
+
+## Schnittstelle für ASTRA
+
+Alle Adressen antworten mit JSON. Das Token wird als `?token=…` oder Header `X-Token` mitgeschickt.
+
+| Adresse | Was passiert |
+|---|---|
+| `/messen` | misst sofort |
+| `/start` | schaltet die Anzeige ein („Astra, mach die Wetterstation an“) |
+| `/stop` | schaltet die Anzeige aus, gemessen wird weiter |
+| `/status` | Zustand, Alarme, letzter Messwert |
+| `/daten` | Werte und Verlauf für die Webseite (ohne Token) |
+
+Testen im Browser:
 
 ```
-http://schreibtisch.local/status?token=DEIN_TOKEN
 http://schreibtisch.local/messen?token=DEIN_TOKEN
-http://schreibtisch.local/start?token=DEIN_TOKEN
-http://schreibtisch.local/stop?token=DEIN_TOKEN
 ```
 
-Klappt `.local` nicht (z. B. unter Windows ohne Bonjour oder auf manchen Android-Geräten),
-nimm die IP-Adresse aus dem seriellen Monitor. Am besten reservierst du sie im Router fest.
+Klappt `.local` nicht (z. B. unter Windows ohne Bonjour), nimm die IP-Adresse. Das LCD zeigt
+sie auf der vierten Seite an. Reservier sie am besten im Router fest.
 
-Beispielantwort von `/messen`:
-
-```json
-{"ok":true,"messung":{"temperatur_c":22.4,"luftfeuchte_prozent":41.2,"luftdruck_hpa":1013.6,"alter_sekunden":0}}
-```
+In ASTRA trägst du dasselbe Token in die `.env` ein (`ESP32_TOKEN=…`), siehe Haupt-README.
 
 ## Hinweise
 
-- **Zu warm gemessen?** Der ESP32 heizt das Gehäuse auf. Vergleiche mit einem
-  Thermometer und trag die Abweichung als `TEMPERATUR_KORREKTUR` ein (z. B. `-1.5`).
-- **Sensor nicht gefunden?** Prüfe die Kabel. Manche Module sind in Wahrheit ein
-  BMP280 ohne Feuchtesensor. Die werden von dieser Bibliothek nicht erkannt.
-- Der ESP32 ist **nur im lokalen Netz** erreichbar. Richte keine Portweiterleitung im Router ein.
+- **Zu warm gemessen?** ESP32 und LCD-Beleuchtung heizen das Gehäuse auf. Setz den BME280
+  möglichst weit weg davon, idealerweise hinter Lüftungsschlitze.
+- **Höhe auf dem LCD** wird aus dem Luftdruck geschätzt und schwankt mit dem Wetter. Ist
+  `STANDORT_HOEHE_M` gesetzt, zeigt das LCD stattdessen den Luftdruck auf Meereshöhe.
+- Für die Diagramme lädt die Webseite *Chart.js* aus dem Internet. Dein Handy oder PC
+  braucht dafür Internet, der ESP32 nicht.
