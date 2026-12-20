@@ -105,7 +105,7 @@ def test_fast_path_over_websocket_skips_model(brain, tmp_path):  # noqa: F811
             "host": "127.0.0.1:8765", "origin": "http://127.0.0.1:8765"}) as ws:
         ws.send_json({"type": "message", "text": "Was weiß ich über die Fabrik?"})
         assert ws.receive_json() == {"type": "status", "text": "durchsucht das Brain"}
-        assert ws.receive_json() == {"type": "done", "text": ""}
+        assert ws.receive_json() == {"type": "done", "text": "", "fast": True}
         ws.send_json({"type": "message", "text": "Wie spät ist es?"})
         assert ws.receive_json() == {"type": "done", "text": "vom Modell"}
     assert asked == ["Wie spät ist es?"]            # Brain-Frage ging nicht ans Modell

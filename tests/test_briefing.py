@@ -144,7 +144,7 @@ def test_only_selected_parts(tmp_path):
 
 def test_show_fills_dashboard(tmp_path):
     b, events = _briefing(tmp_path, _registry())
-    result = b.show()
+    result = b.show(now=NOW)
     assert events[0]["type"] == "research_start" and events[0]["art"] == "briefing"
     assert sum(e["type"] == "research_block" for e in events) == result["karten"] == 7
     assert events[-1]["type"] == "research_done" and events[-1]["fazit"] == result["fazit"]
@@ -186,7 +186,47 @@ def test_fast_path_over_websocket_skips_model(tmp_path):
             "host": "127.0.0.1:8765", "origin": "http://127.0.0.1:8765"}) as ws:
         ws.send_json({"type": "message", "text": "Astra, gib mir ein Briefing"})
         assert ws.receive_json() == {"type": "status", "text": "stellt dein Briefing zusammen"}
-        assert ws.receive_json() == {"type": "done", "text": ""}
+        assert ws.receive_json() == {"type": "done", "text": "", "fast": True}
     assert asked == []
     assert any(e["type"] == "research_done" for e in events)
     assert instance.notes and "Zahnarzt" in instance.notes[0][1]
+
+
+def test_briefing_does_not_wait_for_running_model_answer(tmp_path):
+    """„Geh schlafen“ hängt noch bei Gemini – das Briefing kommt trotzdem sofort."""
+    import threading
+    release = threading.Event()
+    reg = _registry()
+
+    class Brain:
+        registry = reg
+        notes = []
+
+        def ask(self, text, on_text=None, on_status=None, confirm=None):
+            release.wait(10)
+            return "langsame Antwort"
+
+        def note_exchange(self, user, reply):
+            self.notes.append((user, reply))
+
+        def reset(self):
+            pass
+
+    cfg = Config()
+    cfg.data["research"]["path"] = str(tmp_path / "research")
+    cfg.data["briefing"]["nachrichten_feed"] = ""
+    research = ResearchManager(cfg, emit=lambda e: None)
+    instance = Brain()
+    app = create_app(cfg, lambda: instance, Hub(), research)
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    token = re.search(r'astra-token" content="([^"]+)"', client.get("/").text).group(1)
+    with client.websocket_connect(f"/ws?token={token}", headers={
+            "host": "127.0.0.1:8765", "origin": "http://127.0.0.1:8765"}) as ws:
+        ws.send_json({"type": "message", "text": "Erzähl mir was über Peru"})
+        ws.send_json({"type": "message", "text": "gib mir ein Briefing"})
+        assert ws.receive_json() == {"type": "status", "text": "stellt dein Briefing zusammen"}
+        assert ws.receive_json() == {"type": "done", "text": "", "fast": True}
+        assert instance.notes == []          # wird erst nach der laufenden Antwort eingetragen
+        release.set()
+        assert ws.receive_json() == {"type": "done", "text": "langsame Antwort"}
+    assert instance.notes and instance.notes[0][0] == "gib mir ein Briefing"

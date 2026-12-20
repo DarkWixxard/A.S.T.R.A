@@ -118,6 +118,30 @@ function speak(text, onEnd) {
   if (!$("opt-speak").checked || !("speechSynthesis" in window)) { onEnd?.(); return; }
   const clean = text.replace(/https?:\/\/\S+/g, "Link").replace(/[*_#`>]/g, "").trim();
   if (!clean) { onEnd?.(); return; }
+  // Lange Texte (Briefing, Recherche-Fazit) satzweise vorlesen: Chrome/Edge brechen
+  // eine sehr lange Äußerung sonst oft stumm ab oder beginnen sie gar nicht erst.
+  if (clean.length > 220) {
+    const parts = chunkSpeech(clean);
+    if (parts.length > 1) {
+      parts.forEach((p, i) => speakOne(p, i === parts.length - 1 ? onEnd : null));
+      return;
+    }
+  }
+  speakOne(clean, onEnd);
+}
+
+function chunkSpeech(text) {
+  const out = [];
+  let cur = "";
+  for (const s of text.match(/[^.!?…\n]+[.!?…]*\s*|\n+/g) || [text]) {
+    if (cur && (cur + s).length > 200) { out.push(cur.trim()); cur = ""; }
+    cur += s;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out.filter(Boolean);
+}
+
+function speakOne(clean, onEnd) {
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = state.lang;
   if (state.voice) u.voice = state.voice;
@@ -204,6 +228,8 @@ function handle(msg) {
       break;
     case "done":
       setBusy(state.busy - 1);
+      // Schnellweg (Briefing, Brain) fertig: eine parallel laufende Antwort nicht abschneiden
+      if (msg.fast) break;
       speakStreaming("", true);
       state.current = null;
       Sub.done();
@@ -320,6 +346,19 @@ function send(text) {
     $("transcript").textContent = "";
     View.set(hud === "hide", true);
     state.followUpUntil = Date.now() + 8000;
+    return;
+  }
+  // „geh schlafen“ – sofort, ohne auf Gemini zu warten
+  if (!Attach.items.length && sleepCommand(text)) {
+    input.value = "";
+    $("transcript").textContent = "";
+    speechSynthesis.cancel();
+    state.speakBuffer = "";
+    addMsg("user", text);
+    const bye = "Gute Nacht. Sag Bescheid, wenn du mich brauchst.";
+    addMsg("astra", bye);
+    Sub.say(bye);
+    speak(bye, () => { state.followUpUntil = 0; Sleep.sleep(); });
     return;
   }
   if (Attach.pending()) { toast("Anhang wird noch hochgeladen …", 2500); return; }
@@ -966,6 +1005,7 @@ const Research = {
 
   handle(msg) {
     if (msg.type === "research_start") {
+      Sleep.activity();
       if (this.id !== msg.id) {
         this.id = msg.id;
         this.start = Date.now();
@@ -1001,6 +1041,7 @@ const Research = {
       $("rc-state").textContent = msg.status === "abgebrochen" ? "ABGEBROCHEN" : "FERTIG";
       $("rc-sources").textContent = msg.quellen;
       if (msg.fazit) {
+        Sleep.activity();
         addMsg("astra", msg.fazit);
         Sub.say(msg.fazit);
         speak(msg.fazit);
@@ -1395,6 +1436,20 @@ function commandText(text) {
   t = t.replace(/^(hey|hallo|ok|okay|so|und|jetzt|dann)( |$)/, "");
   t = t.replace(/^(kannst|könntest|koenntest|würdest|wuerdest) du( mir)? /, "");
   return t.replace(/\b(bitte|mal|jetzt|einfach)\b/g, " ").replace(/\s+/g, " ").trim();
+}
+
+// „Geh schlafen“, „Gute Nacht“, „Schlafmodus“ … – erledigt das HUD selbst, ohne KI.
+function sleepCommand(text) {
+  const t = commandText(text);
+  if (!t || t.length > 50) return false;
+  return [
+    /^(geh|gehe|ab) (jetzt )?(ins bett|in den schlafmodus|schlafen|ruhen|pennen)( bitte)?$/,
+    /^(schlaf|schlafe|schlaf ein|schlafe ein|leg dich schlafen|ruh dich aus)( gut| jetzt| bitte)*$/,
+    /^(schlafen gehen|zeit zum schlafen|schlafenszeit)$/,
+    /^(gute nacht|nacht|schlaf gut|schlafmodus( an| ein)?|ruhemodus( an| ein)?|ab ins bett)$/,
+    /^(du kannst|kannst du) (jetzt )?(schlafen|schlafen gehen)$/,
+    /^(geh|gehe) (in den )?(schlafmodus|ruhemodus|standby)$/,
+  ].some((r) => r.test(t));
 }
 
 // Erkennt kurze Befehle zum Ein-/Ausblenden. Nur ganze Sätze, damit z. B.
