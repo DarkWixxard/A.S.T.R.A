@@ -901,3 +901,123 @@ def test_research_has_its_own_longer_timeout(gemini_config, monkeypatch, tmp_pat
     assert ResearchManager(gemini_config).timeout == 180
     text = _friendly(_deadline(), 600)
     assert text.startswith("Recherche fehlgeschlagen: Gemini hat zu lange gebraucht (über 10 Minuten)")
+
+
+# ------------------------------------------------------------------ Recherche: mehrere Modelle
+def _spar_reply(text="ok"):
+    web = SimpleNamespace(uri="https://example.org/a", title="example.org")
+    meta = SimpleNamespace(grounding_chunks=[SimpleNamespace(web=web)])
+    body = ('{"titel": "mosfets", "bloecke": [{"art": "text", "titel": "Was ist ein MOSFET", "text": "%s"}],'
+            '"bildsuche": [], "videosuche": [], "fazit": "Fertig."}' % text)
+    return SimpleNamespace(text=body, candidates=[SimpleNamespace(grounding_metadata=meta)])
+
+
+def _research(config, tmp_path, fake, models=("a", "b", "c")):
+    from astra import gemini_models
+    gemini_models.reset()
+    config.data["research"]["path"] = str(tmp_path / "research")
+    config.data["research"]["modus"] = "spar"
+    config.data["research"]["bilder"] = False
+    config.data["gemini"]["model"] = models[0]
+    config.data["gemini"]["reserve_modelle"] = list(models[1:])
+    events = []
+    manager = ResearchManager(config, emit=events.append,
+                              client=SimpleNamespace(models=SimpleNamespace(generate_content=fake)))
+    return manager, events
+
+
+def test_research_tries_next_model_on_any_error(config, tmp_path, monkeypatch):
+    """Ungültige Anfrage, Zeitlimit, leere Antwort – jedes Mal kommt das nächste Modell dran."""
+    from google.genai import errors
+    from astra import brain_gemini, gemini_models
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    used = []
+
+    def fake(model, contents, config=None):
+        used.append(model)
+        if model == "a":
+            raise errors.ClientError(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                                                      "message": "Search grounding is not supported."}})
+        if model == "b":
+            return SimpleNamespace(text="", candidates=[])          # leere Antwort
+        return _spar_reply("Ein Transistor.")
+
+    manager, events = _research(config, tmp_path, fake)
+    manager.start("MOSFETs", wait=True)
+    assert used == ["a", "b", "c"]
+    assert events[-1]["type"] == "research_done" and events[-1]["fazit"] == "Fertig."
+    assert [e["block"]["text"] for e in events if e["type"] == "research_block"] == ["Ein Transistor."]
+    statuses = [e.get("text", "") for e in events if e["type"] == "research_status"]
+    assert any("versuche b" in t for t in statuses)
+    assert not gemini_models.is_exhausted("a")     # 400 sperrt das Modell nicht für den Chat
+    gemini_models.reset()
+
+
+def test_research_falls_back_to_no_web_search(config, tmp_path, monkeypatch):
+    from google.genai import errors
+    from astra import brain_gemini, gemini_models
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    calls = []
+
+    def fake(model, contents, config=None):
+        calls.append((model, bool(config and config.tools)))
+        if config is not None and config.tools:
+            raise errors.ClientError(400, {"error": {"code": 400, "status": "FAILED_PRECONDITION",
+                                                      "message": "Grounding not available."}})
+        return _spar_reply("Aus dem Wissen.")
+
+    manager, events = _research(config, tmp_path, fake, models=("a", "b"))
+    manager.start("MOSFETs", wait=True)
+    assert calls == [("a", True), ("b", True), ("a", False)]
+    assert events[-1]["type"] == "research_done"
+    assert "ohne aktuelle Websuche" in events[-1]["fazit"]
+    gemini_models.reset()
+
+
+def test_research_error_lists_all_models(config, tmp_path, monkeypatch):
+    from google.genai import errors
+    from astra import brain_gemini, gemini_models
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+
+    def fake(model, contents, config=None):
+        raise errors.ServerError(500, {"error": {"code": 500, "status": "INTERNAL", "message": "kaputt"}})
+
+    manager, events = _research(config, tmp_path, fake, models=("a", "b"))
+    manager.start("MOSFETs", wait=True)
+    assert events[-1]["type"] == "research_error"
+    text = events[-1]["text"]
+    assert text.startswith("Recherche fehlgeschlagen: Keines der 2 Modelle hat geklappt.")
+    assert "a:" in text and "b:" in text
+    gemini_models.reset()
+
+
+def test_research_own_model_list(config):
+    from astra import gemini_models
+    gemini_models.reset()
+    config.data["gemini"]["model"] = "chat"
+    config.data["gemini"]["reserve_modelle"] = ["r1"]
+    config.data["research"]["model"] = ""
+    config.data["research"]["modelle"] = ["x", "y", "chat"]
+    assert ResearchManager(config).models == ["x", "y", "chat", "r1"]
+    config.data["research"]["model"] = "erst"
+    assert ResearchManager(config).models == ["erst", "x", "y", "chat", "r1"]
+
+
+def test_start_research_while_running_is_no_error(config, memory, tmp_path):
+    import threading as th
+    from astra.research import ResearchManager as RM
+    release = th.Event()
+    config.data["research"]["path"] = str(tmp_path / "r")
+
+    def slow(model, contents, config=None):
+        release.wait(5)
+        return _spar_reply()
+
+    research = RM(config, client=SimpleNamespace(models=SimpleNamespace(generate_content=slow)))
+    registry = build_registry(config, memory, notify=lambda _t: None, research=research)
+    out, is_error = registry.execute("start_research", {"topic": "MOSFETs"})
+    assert not is_error and "gestartet" in out
+    out, is_error = registry.execute("start_research", {"topic": "Dioden"})
+    assert not is_error and "läuft bereits" in out and "MOSFETs" in out
+    release.set()
+    research._thread.join(5)

@@ -407,6 +407,19 @@ research:
   # So viele Sekunden darf eine Recherche-Anfrage an Gemini dauern. Mit Google-Suche und
   # vielen Karten braucht das oft 1–4 Minuten – deshalb mehr als gemini.timeout_sekunden.
   timeout_sekunden: 600
+  # Eigene Modell-Liste NUR für Recherchen. Klappt eins nicht (Limit, Fehler, Zeitlimit,
+  # leere Antwort), nimmt ASTRA das nächste. Danach kommen noch gemini.model und
+  # gemini.reserve_modelle. Leer lassen = einfach die Gemini-Modelle von oben nehmen.
+  # Beispiel:
+  #   modelle:
+  #     - "gemini-2.5-flash"
+  #     - "gemini-2.5-pro"
+  modelle: []
+  # Nach so vielen Minuten werden keine weiteren Modelle mehr probiert.
+  max_minuten: 15
+  # Klappt die Google-Suche bei keinem Modell, recherchiert ASTRA notfalls ohne Websuche
+  # aus dem Wissen des Modells (mit Hinweis, dass Angaben veraltet sein können).
+  ohne_websuche_notfalls: true
   # Wie viele Suchen gleichzeitig laufen. 1 = langsamer, aber schont das Minutenlimit.
   parallel: 1
   # Fotos von Wikimedia Commons (frei, kein Schlüssel nötig)
