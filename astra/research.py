@@ -299,9 +299,17 @@ class ResearchManager:
 
     @property
     def models(self) -> list[str]:
-        """Recherche-Modell, dann Chat-Modell, dann die Reservemodelle."""
-        from .gemini_models import chain_for
-        return chain_for(self.config, str(self.settings.get("model") or ""))
+        """Reihenfolge der Modelle für Recherchen: research.model, dann research.modelle
+        (eigene Liste nur für Recherchen), dann Chat-Modell und Reservemodelle.
+        Gerade gesperrte Modelle (Tageslimit, unbekannt) fallen weg."""
+        from .gemini_models import chain_for, model_chain
+        first = str(self.settings.get("model") or "")
+        own = [str(m).strip() for m in (self.settings.get("modelle") or []) if str(m or "").strip()]
+        chain = chain_for(self.config, first)
+        if not own:
+            return chain
+        ordered = ([first] if first else []) + own + chain
+        return model_chain(ordered[0], ordered)
 
     @property
     def model(self) -> str:
@@ -321,6 +329,14 @@ class ResearchManager:
         except (TypeError, ValueError):
             wanted = 600.0
         return max(chat, wanted)
+
+    def _budget_seconds(self) -> float:
+        """Nach so vielen Sekunden werden keine weiteren Modelle mehr probiert
+        (research.max_minuten, Standard 15)."""
+        try:
+            return max(1.0, float(self.settings.get("max_minuten") or 15)) * 60
+        except (TypeError, ValueError):
+            return 15 * 60.0
 
     @property
     def client(self) -> Any:
@@ -504,7 +520,11 @@ class ResearchManager:
                 job["fazit"] = "Die Recherche wurde abgebrochen."
             else:
                 self._status(job, "Erstelle Fazit", 0.95)
-                job["fazit"] = self._summary(job)
+                try:
+                    job["fazit"] = self._summary(job)
+                except Exception as exc:  # noqa: BLE001 – die Karten sind ja schon da
+                    log.warning("Fazit fehlgeschlagen: %s", exc)
+                    job["fazit"] = "Die Recherche ist fertig – ein Fazit konnte ich gerade nicht schreiben."
                 job["status"] = "fertig"
             self._save(job)
             self.emit({"type": "research_done", "id": job["id"], "fazit": job["fazit"],
@@ -531,25 +551,50 @@ class ResearchManager:
 
         anzahl = max(2, int(self.settings.get("unterthemen", 4)))
         self._status(job, "Recherchiere im Web – das dauert meist 1–3 Minuten", 0.1)
-        response = self._generate(
-            job,
-            contents=SPAR_PROMPT.format(
-                thema=job["thema"], heute=_now_text(), anzahl=anzahl, max_bloecke=self._max_blocks(anzahl),
-                bilder=int(self.settings.get("bilder_anzahl", 3)),
-                videos=int(self.settings.get("videos_anzahl", 2)),
-            ),
-            config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]),
+        job["_fortschritt"] = 0.1
+        prompt = SPAR_PROMPT.format(
+            thema=job["thema"], heute=_now_text(), anzahl=anzahl, max_bloecke=self._max_blocks(anzahl),
+            bilder=int(self.settings.get("bilder_anzahl", 3)),
+            videos=int(self.settings.get("videos_anzahl", 2)),
         )
-        sources = _grounding_sources(response)
-        text = response.text or ""
-        try:
-            data = parse_json_text(text)
-        except (json.JSONDecodeError, ValueError):
-            data = None
-        if not isinstance(data, dict):
-            # Kein JSON -> Antwort als einfache Textkarte zeigen
-            data = {"bloecke": [{"art": "text", "titel": job["thema"], "text": text}]}
 
+        def usable(response: Any) -> tuple[dict[str, Any], list[dict[str, str]]]:
+            # Nur eine Antwort mit mindestens einer brauchbaren Karte zählt als Erfolg
+            text = (getattr(response, "text", None) or "").strip()
+            if not text:
+                raise ValueError("leere Antwort")
+            try:
+                data = parse_json_text(text)
+            except (json.JSONDecodeError, ValueError):
+                data = None
+            if not isinstance(data, dict):
+                data = {"bloecke": [{"art": "text", "titel": job["thema"], "text": text}]}
+            if not any(normalize_block(b) for b in (data.get("bloecke") or [])):
+                raise ValueError("keine verwertbaren Ergebnisse")
+            return data, _grounding_sources(response)
+
+        try:
+            data, sources = self._generate(
+                job, accept=usable, contents=prompt,
+                config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]),
+            )
+        except ResearchFailed as failed:
+            if self._cancel.is_set() or not self.settings.get("ohne_websuche_notfalls", True):
+                raise
+            # Letzter Ausweg: ohne Google-Suche aus dem Wissen des Modells – lieber ein
+            # Dashboard mit (evtl. nicht ganz aktuellen) Infos als gar keins.
+            self._status(job, "Websuche klappt gerade nicht – recherchiere ohne Websuche", 0.3)
+            try:
+                data, sources = self._generate(
+                    job, accept=usable,
+                    contents=prompt + "\n\nHINWEIS: Die Google-Suche ist gerade nicht verfügbar. "
+                                      "Antworte aus deinem eigenen Wissen und kennzeichne unsichere oder "
+                                      "möglicherweise veraltete Angaben.",
+                )
+            except Exception:  # noqa: BLE001 – der ursprüngliche Fehler erklärt mehr
+                raise failed from None
+            data["fazit"] = ((data.get("fazit") or "").strip() + " Hinweis: ohne aktuelle Websuche "
+                             "erstellt, die Angaben können veraltet sein.").strip()
         if data.get("titel"):
             job["titel"] = _clip(data["titel"], 40).upper()
             self.emit({"type": "research_start", "id": job["id"], "thema": job["thema"], "titel": job["titel"]})
@@ -611,30 +656,58 @@ class ResearchManager:
             bilder=int(self.settings.get("bilder_anzahl", 3)),
             videos=int(self.settings.get("videos_anzahl", 2)),
         )
-        response = self._generate(
-            job, contents=prompt,
+        def usable(response: Any) -> dict[str, Any]:
+            plan = parse_json_text(getattr(response, "text", None) or "")
+            if not isinstance(plan, dict):
+                raise ValueError("Der Rechercheplan hat ein unerwartetes Format.")
+            return plan
+
+        return self._generate(
+            job, accept=usable, contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json", response_json_schema=PLAN_SCHEMA),
         )
-        plan = parse_json_text(response.text or "")
-        if not isinstance(plan, dict):
-            raise ValueError("Der Rechercheplan hat ein unerwartetes Format.")
-        return plan
 
-    def _generate(self, job: dict[str, Any] | None = None, **kwargs: Any) -> Any:
-        """Gemini-Anfrage. Bei Minutenlimits wird gewartet, bei vollem Tageslimit
-        automatisch auf ein Reservemodell gewechselt."""
+    def _generate(self, job: dict[str, Any] | None = None, accept: Callable[[Any], Any] | None = None,
+                  **kwargs: Any) -> Any:
+        """Gemini-Anfrage, die nicht an einem einzelnen Modell scheitert: Geht bei einem
+        Modell IRGENDETWAS schief (Limit, Überlastung, Zeitlimit, ungültige Anfrage, leere
+        oder unbrauchbare Antwort), wird der Reihe nach das nächste Modell probiert.
+
+        accept(response) prüft die Antwort und gibt das Ergebnis zurück; wirft es einen
+        Fehler, gilt die Antwort als unbrauchbar. Ohne accept wird die Antwort zurückgegeben."""
         kwargs.pop("model", None)
-        try:
-            from .brain_gemini import generate_with_fallback
-        except ImportError:  # pragma: no cover
-            return self.client.models.generate_content(model=self.model, **kwargs)
+        from .brain_gemini import friendly_error, generate_with_retry, mark_unusable, should_switch_model
 
-        def switched(model: str) -> None:
-            if job is not None:
-                self._status(job, f"Limit voll – wechsle zu {model}", job.get("_fortschritt", 0.1))
-
-        return generate_with_fallback(self.client, self.models, on_switch=switched, **kwargs)
+        models = self.models
+        if not models:
+            raise RuntimeError("Kein Gemini-Modell verfügbar.")
+        errors_seen: list[str] = []
+        last: BaseException | None = None
+        budget = self._budget_seconds()
+        for i, model in enumerate(models):
+            if self._cancel.is_set():
+                raise RuntimeError("Die Recherche wurde abgebrochen.")
+            if last is not None and job is not None and time.time() - job.get("start", time.time()) > budget:
+                errors_seen.append(f"nach {round(budget / 60)} Minuten aufgegeben")
+                break
+            is_last = i + 1 >= len(models)
+            try:
+                response = generate_with_retry(self.client, wait=is_last, model=model, **kwargs)
+                return accept(response) if accept else response
+            except Exception as exc:  # noqa: BLE001 – jedes Problem -> nächstes Modell
+                last = exc
+                reason = _short(friendly_error(exc) if not isinstance(exc, ValueError) else str(exc))
+                errors_seen.append(f"{model}: {reason}")
+                log.warning("Recherche mit %s fehlgeschlagen: %s", model, exc)
+                print(f"[Recherche] {model} fehlgeschlagen: {reason}")
+                if should_switch_model(exc):
+                    mark_unusable(model, exc)   # Limits/Überlastung merken (wie im Chat)
+                if job is not None and not is_last:
+                    self._status(job, f"{model} hat nicht geklappt – versuche {models[i + 1]}",
+                                 job.get("_fortschritt", 0.1))
+        assert last is not None
+        raise ResearchFailed(last, errors_seen)
 
     def _search(self, job: dict[str, Any], question: str) -> tuple[list[dict], list[dict]]:
         from google.genai import types
@@ -670,7 +743,29 @@ class ResearchManager:
         return (response.text or "").strip() or "Die Recherche ist fertig."
 
 
+class ResearchFailed(RuntimeError):
+    """Kein Modell hat eine brauchbare Antwort geliefert."""
+
+    def __init__(self, last: BaseException, attempts: list[str]) -> None:
+        super().__init__("; ".join(attempts) or str(last))
+        self.last = last
+        self.attempts = attempts
+
+
+def _short(text: str, limit: int = 160) -> str:
+    """Erster Satz einer Meldung, gekürzt."""
+    first = re.split(r"(?<=[.!?])\s", str(text).strip(), maxsplit=1)[0]
+    return first if len(first) <= limit else first[: limit - 1] + "…"
+
+
 def _friendly(exc: BaseException, seconds: float = 0) -> str:
+    if isinstance(exc, ResearchFailed):
+        tried = [a for a in exc.attempts if ":" in a]
+        main = _friendly(exc.last, seconds).removeprefix("Recherche fehlgeschlagen: ")
+        if len(tried) <= 1:
+            return "Recherche fehlgeschlagen: " + main
+        return (f"Recherche fehlgeschlagen: Keines der {len(tried)} Modelle hat geklappt. "
+                f"Zuletzt: {main} Versucht: " + " | ".join(exc.attempts))
     try:
         from .brain_gemini import TIMEOUT_TEXT, friendly_error
         text = friendly_error(exc)

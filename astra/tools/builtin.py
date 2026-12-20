@@ -14,6 +14,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 import threading
 import urllib.parse
 import urllib.request
@@ -697,6 +698,17 @@ def _register_research_tools(registry: ToolRegistry, research: "ResearchManager"
         status="startet Recherche",
     )
     def start_research(topic: str) -> dict:
+        current = research.current if research.running else None
+        if current:
+            minuten = max(1, round((time.time() - current.get("start", time.time())) / 60))
+            return {
+                "status": "läuft bereits",
+                "thema": current.get("thema", ""),
+                "hinweis": f"Es läuft schon eine Recherche zu „{current.get('thema', '')}“ (seit etwa "
+                           f"{minuten} Minute{'n' if minuten != 1 else ''}). Das ist KEIN Fehler: Sag dem Benutzer "
+                           "kurz, dass die Ergebnisse gleich im HUD erscheinen, und dass er mit „stopp die "
+                           "Recherche“ abbrechen und danach eine neue starten kann.",
+            }
         info = research.start(topic)
         return {
             "status": "gestartet",

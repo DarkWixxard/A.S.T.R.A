@@ -303,6 +303,9 @@ Gemini-Anfrage pro Recherche, das schont das Gratis-Limit. Mit `modus: "gruendli
 Unterthema eine eigene Suche (ausführlicher, braucht aber mehr Anfragen).
 Eine Recherche-Anfrage darf `research.timeout_sekunden` lang dauern (Standard 600 = 10 Minuten) –
 mit Google-Suche und vielen Karten braucht Gemini oft 1–4 Minuten, mehr als bei einer Chat-Antwort.
+Klappt ein Modell nicht – egal warum –, nimmt die Recherche automatisch das nächste
+(`research.modelle`, danach `gemini.model` und `gemini.reserve_modelle`). Geht die Google-Suche
+bei keinem Modell, recherchiert ASTRA notfalls ohne Websuche (`research.ohne_websuche_notfalls`).
 
 **Gratis-Limit voll?** Unter `gemini.reserve_modelle` stehen Reservemodelle. Ist das Tageslimit
 eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes Modell hat ein eigenes Limit.
