@@ -308,10 +308,25 @@ class ResearchManager:
         return self.models[0]
 
     @property
+    def timeout(self) -> float:
+        """Zeitlimit pro Recherche-Anfrage (research.timeout_sekunden, Standard 600).
+        Eine Recherche mit Google-Suche und vielen Karten braucht oft mehrere Minuten –
+        das Chat-Limit (gemini.timeout_sekunden) wäre dafür zu knapp."""
+        try:
+            chat = float(self.config.section("gemini").get("timeout_sekunden", 180) or 180)
+        except (TypeError, ValueError):
+            chat = 180.0
+        try:
+            wanted = float(self.settings.get("timeout_sekunden") or 600)
+        except (TypeError, ValueError):
+            wanted = 600.0
+        return max(chat, wanted)
+
+    @property
     def client(self) -> Any:
         if self._client is None:
             from .brain_gemini import make_client
-            self._client = make_client(self.config)
+            self._client = make_client(self.config, self.timeout)
         return self._client
 
     @property
@@ -499,7 +514,7 @@ class ResearchManager:
             log.exception("Recherche-Fehler")
             job["status"] = "fehler"
             self._save(job)
-            self.emit({"type": "research_error", "id": job["id"], "text": _friendly(exc)})
+            self.emit({"type": "research_error", "id": job["id"], "text": _friendly(exc, self.timeout)})
 
     def _max_blocks(self, anzahl: int) -> int:
         """Höchstzahl der Info-Karten: research.max_bloecke (mind. unterthemen, höchstens 40)."""
@@ -515,7 +530,7 @@ class ResearchManager:
         from google.genai import types
 
         anzahl = max(2, int(self.settings.get("unterthemen", 4)))
-        self._status(job, "Recherchiere (Spar-Modus, eine Anfrage)", 0.1)
+        self._status(job, "Recherchiere im Web – das dauert meist 1–3 Minuten", 0.1)
         response = self._generate(
             job,
             contents=SPAR_PROMPT.format(
@@ -655,10 +670,15 @@ class ResearchManager:
         return (response.text or "").strip() or "Die Recherche ist fertig."
 
 
-def _friendly(exc: BaseException) -> str:
+def _friendly(exc: BaseException, seconds: float = 0) -> str:
     try:
-        from .brain_gemini import friendly_error
-        return "Recherche fehlgeschlagen: " + friendly_error(exc)
+        from .brain_gemini import TIMEOUT_TEXT, friendly_error
+        text = friendly_error(exc)
+        if text == TIMEOUT_TEXT:
+            dauer = f" (über {round(seconds / 60)} Minuten)" if seconds >= 60 else ""
+            return (f"Recherche fehlgeschlagen: Gemini hat zu lange gebraucht{dauer}. Versuch es "
+                    "noch einmal oder stell research.timeout_sekunden in config.yaml höher.")
+        return "Recherche fehlgeschlagen: " + text
     except Exception:  # pragma: no cover
         return f"Recherche fehlgeschlagen: {exc}"
 

@@ -1053,7 +1053,9 @@ const Research = {
       $("rc-status").textContent = msg.text;
       this.bar(0, false);
       addMsg("astra error", msg.text);
-      speak("Die Recherche ist leider fehlgeschlagen.");
+      // Den Grund mit vorlesen (erster Satz nach „Recherche fehlgeschlagen:“)
+      const why = (msg.text || "").replace(/^Recherche fehlgeschlagen:\s*/i, "").split(/(?<=[.!?])\s/)[0];
+      speak("Die Recherche ist leider fehlgeschlagen." + (why ? " " + why : ""));
     }
   },
 

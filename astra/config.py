@@ -147,6 +147,7 @@ DEFAULTS: dict[str, Any] = {
         "modus": "spar",
         "unterthemen": 4,
         "max_bloecke": 16,
+        "timeout_sekunden": 600,
         "parallel": 1,
         "bilder": True,
         "bilder_anzahl": 3,

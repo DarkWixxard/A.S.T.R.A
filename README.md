@@ -301,6 +301,8 @@ ihn als `YOUTUBE_API_KEY` in die `.env` ein. Ohne Schlüssel gibt es nur Bilder.
 `config.yaml` unter `research`. Standard ist der **Spar-Modus** (`modus: "spar"`): eine einzige
 Gemini-Anfrage pro Recherche, das schont das Gratis-Limit. Mit `modus: "gruendlich"` bekommt jedes
 Unterthema eine eigene Suche (ausführlicher, braucht aber mehr Anfragen).
+Eine Recherche-Anfrage darf `research.timeout_sekunden` lang dauern (Standard 600 = 10 Minuten) –
+mit Google-Suche und vielen Karten braucht Gemini oft 1–4 Minuten, mehr als bei einer Chat-Antwort.
 
 **Gratis-Limit voll?** Unter `gemini.reserve_modelle` stehen Reservemodelle. Ist das Tageslimit
 eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes Modell hat ein eigenes Limit.

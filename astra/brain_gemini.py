@@ -87,9 +87,18 @@ def is_rate_limit(exc: BaseException) -> bool:
 OVERLOAD_CODES = (500, 502, 503, 504)
 
 
+def is_deadline(exc: BaseException) -> bool:
+    """Zeitlimit abgelaufen (504 DEADLINE_EXCEEDED). Das schickt Google, wenn eine Anfrage
+    länger dauert als gemini.timeout_sekunden bzw. research.timeout_sekunden erlauben.
+    Ein anderes Modell oder ein neuer Versuch bräuchte genauso lange – also nicht
+    wechseln, nicht wiederholen und das Modell auch nicht als „überlastet“ sperren."""
+    return isinstance(exc, errors.APIError) and (
+        exc.code == 504 or "DEADLINE_EXCEEDED" in str(exc).upper())
+
+
 def is_overloaded(exc: BaseException) -> bool:
-    """Gemini-Server überlastet oder kurz gestört (503 UNAVAILABLE, 500, 504 …)."""
-    return isinstance(exc, errors.ServerError) and exc.code in OVERLOAD_CODES
+    """Gemini-Server überlastet oder kurz gestört (503 UNAVAILABLE, 500, 502 …)."""
+    return isinstance(exc, errors.ServerError) and exc.code in OVERLOAD_CODES and not is_deadline(exc)
 
 
 def wait_for_retry(exc: BaseException, attempt: int, max_wait: float = 60.0) -> bool:
@@ -164,15 +173,17 @@ def generate_with_retry(client: Any, wait: bool = True, **kwargs: Any) -> Any:
             attempt += 1
 
 
-def make_client(config: Any = None) -> Any:
+def make_client(config: Any = None, seconds: float | None = None) -> Any:
     """genai.Client mit Zeitlimit: Kommt so lange nichts von Gemini, bricht ASTRA ab,
-    statt endlos zu hängen (gemini.timeout_sekunden, Standard 180)."""
-    seconds = 180.0
-    if config is not None:
-        try:
-            seconds = float(config.section("gemini").get("timeout_sekunden", 180) or 180)
-        except (TypeError, ValueError):
-            pass
+    statt endlos zu hängen (gemini.timeout_sekunden, Standard 180). `seconds` setzt
+    ein eigenes Limit (z. B. für Recherchen, die deutlich länger brauchen dürfen)."""
+    if seconds is None:
+        seconds = 180.0
+        if config is not None:
+            try:
+                seconds = float(config.section("gemini").get("timeout_sekunden", 180) or 180)
+            except (TypeError, ValueError):
+                pass
     return genai.Client(http_options=types.HttpOptions(timeout=int(max(30.0, seconds) * 1000)))
 
 

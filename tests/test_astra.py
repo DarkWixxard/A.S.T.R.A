@@ -856,3 +856,48 @@ def test_hint_when_address_missing_but_password_set():
     hints = missing_personal_values(data, {"NEXTCLOUD_APP_PASSWORD": "x", "MAIL_PASSWORD": "y"})
     assert len(hints) == 1 and "NEXTCLOUD_URL" in hints[0]
     assert missing_personal_values(data, {}) == []          # ohne Passwort kein Hinweis
+
+
+# ------------------------------------------------------------------ Recherche-Zeitlimit
+def _deadline():
+    from google.genai import errors
+    return errors.ServerError(504, {"error": {"code": 504, "status": "DEADLINE_EXCEEDED",
+                                              "message": "Deadline expired before operation could complete."}})
+
+
+def test_deadline_neither_switches_nor_retries_nor_blocks_model(monkeypatch):
+    """Zeitlimit abgelaufen: ein anderes Modell bräuchte genauso lange – sofort aufhören,
+    statt mehrmals minutenlang zu warten und das Chat-Modell als „überlastet“ zu sperren."""
+    from astra import brain_gemini, gemini_models
+    gemini_models.reset()
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    used = []
+
+    def fake(model, **_kw):
+        used.append(model)
+        raise _deadline()
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=fake))
+    with pytest.raises(Exception):
+        brain_gemini.generate_with_fallback(client, ["a", "b"], contents="x")
+    assert used == ["a"]
+    assert not gemini_models.is_exhausted("a")
+    with pytest.raises(Exception):
+        brain_gemini.generate_with_fallback(client, ["c"], contents="x")
+    assert used == ["a", "c"]          # auch ohne Reserve kein neuer Versuch
+    assert brain_gemini.friendly_error(_deadline()) == brain_gemini.TIMEOUT_TEXT
+    assert brain_gemini.is_overloaded(_overloaded())
+    gemini_models.reset()
+
+
+def test_research_has_its_own_longer_timeout(gemini_config, monkeypatch, tmp_path):
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy")
+    from astra.research import ResearchManager, _friendly
+    gemini_config.data["research"]["path"] = str(tmp_path)
+    research = ResearchManager(gemini_config)
+    assert research.timeout == 600
+    assert research.client._api_client._http_options.timeout == 600_000
+    gemini_config.data["research"]["timeout_sekunden"] = 60   # nie kürzer als das Chat-Limit
+    assert ResearchManager(gemini_config).timeout == 180
+    text = _friendly(_deadline(), 600)
+    assert text.startswith("Recherche fehlgeschlagen: Gemini hat zu lange gebraucht (über 10 Minuten)")

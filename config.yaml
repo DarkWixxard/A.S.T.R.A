@@ -404,6 +404,9 @@ research:
   # kommen noch dazu. Mindestens so viele wie unterthemen. Im Spar-Modus kostet mehr
   # KEINE zusätzliche Anfrage, die Antwort wird nur länger. Höchstens 40.
   max_bloecke: 16
+  # So viele Sekunden darf eine Recherche-Anfrage an Gemini dauern. Mit Google-Suche und
+  # vielen Karten braucht das oft 1–4 Minuten – deshalb mehr als gemini.timeout_sekunden.
+  timeout_sekunden: 600
   # Wie viele Suchen gleichzeitig laufen. 1 = langsamer, aber schont das Minutenlimit.
   parallel: 1
   # Fotos von Wikimedia Commons (frei, kein Schlüssel nötig)
