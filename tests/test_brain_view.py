@@ -154,3 +154,40 @@ def test_large_limit_falls_back_to_20(tmp_path):
     view, _ = _many_view(tmp_path, client, treffer=60)
     assert view.show("Python", speak=False)["treffer"] == 20
     assert client.limits == [60, 20]
+
+
+def test_lookup_for_research_shows_nothing_itself(brain, tmp_path):  # noqa: F811
+    view, research, events = _view(brain, tmp_path)
+    found = view.lookup("Fabrik", 6)
+    assert events == []                                   # zeigt selbst nichts an
+    assert found["count"] == 1
+    card = found["cards"][0]
+    assert card["titel"] == "Projekt Fabrik" and card["label"].startswith("BRAIN · ")
+    assert "Projekt Fabrik" in found["context"]
+
+
+def test_lookup_survives_broken_brain(tmp_path):
+    class Broken:
+        def search(self, *_a):
+            raise RuntimeError("offline")
+    view, _ = _many_view(tmp_path, Broken())
+    assert view.lookup("x") == {"cards": [], "context": "", "count": 0}
+
+
+def test_research_uses_real_brain_first(brain, tmp_path):  # noqa: F811
+    from types import SimpleNamespace
+    cfg = Config()
+    cfg.data["brain"].update({"enabled": True, "url": brain})
+    cfg.data["research"].update({"path": str(tmp_path / "r"), "modus": "spar", "bilder": False})
+    cfg.data["gemini"].update({"model": "m", "reserve_modelle": []})
+    reply = ('{"titel": "fabrik", "bloecke": [{"art": "text", "titel": "Aus dem Web", "text": "Neu."}], '
+             '"fazit": "Fertig."}')
+    client = SimpleNamespace(models=SimpleNamespace(
+        generate_content=lambda **kw: SimpleNamespace(text=reply, candidates=[])))
+    events = []
+    research = ResearchManager(cfg, emit=events.append, client=client)
+    research._brain = BrainView(cfg, research, BrainClient(brain, KEY))
+    research._brain_checked = True
+    research.start("Fabrik", wait=True)
+    titles = [e["block"]["titel"] for e in events if e["type"] == "research_block"]
+    assert titles == ["Projekt Fabrik", "Aus dem Web"]

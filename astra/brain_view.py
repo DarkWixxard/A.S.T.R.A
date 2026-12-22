@@ -189,6 +189,31 @@ class BrainView:
                                            "titel": "Arten der Einträge", "labels": list(kinds),
                                            "werte": list(kinds.values()), "einheit": "Einträge"})
 
+        for block in self._cards(hits, details):
+            self.research.view_block(job, block)
+
+        fazit = self._summary(query, hits, details)
+        self.research.view_done(job, fazit if speak else "")
+        return {"fazit": fazit, "treffer": len(hits)}
+
+    def _search(self, query: str, limit: int) -> list[tuple[dict[str, Any], Any]]:
+        try:
+            res = self.client.search(query, limit)
+        except Exception:  # noqa: BLE001 – manche Brain-Versionen erlauben nur kleinere Limits
+            if limit <= 20:
+                raise
+            res = self.client.search(query, 20)
+        items = res.get("items", []) if isinstance(res, dict) else (res or [])
+        hits = []
+        for item in items:
+            node = item.get("node", item) if isinstance(item, dict) else None
+            if isinstance(node, dict) and node.get("id"):
+                hits.append((node, item.get("graph_reason") if isinstance(item, dict) else None))
+        return hits
+
+    def _cards(self, hits: list, details: list, prefix: str = "") -> list[dict[str, Any]]:
+        """Eine Textkarte pro Brain-Eintrag (mit Verknüpfungen und Bestätigungs-Hinweis)."""
+        cards = []
         for (node, reason), (full, links) in zip(hits, details):
             node = {**node, **(full or {})}
             text = _excerpt(node.get("content") or node.get("description") or "", 700)
@@ -204,13 +229,31 @@ class BrainView:
                 extra.append("(noch nicht von dir bestätigt)")
             kind = _type_label(node)
             tags = [str(t) for t in node.get("tags") or [] if str(t).lower() != kind.lower()]
-            label = kind + (f" · {', '.join(tags[:2])}" if tags else "")
-            self.research.view_block(job, {"art": "text", "label": label, "titel": node.get("name") or "Eintrag",
-                                           "text": "\n".join([t for t in [text, *extra] if t])})
+            label = prefix + kind + (f" · {', '.join(tags[:2])}" if tags else "")
+            cards.append({"art": "text", "label": label, "titel": node.get("name") or "Eintrag",
+                          "text": "\n".join([t for t in [text, *extra] if t])})
+        return cards
 
-        fazit = self._summary(query, hits, details)
-        self.research.view_done(job, fazit if speak else "")
-        return {"fazit": fazit, "treffer": len(hits)}
+    def lookup(self, query: str, limit: int = 6) -> dict[str, Any]:
+        """Für den Recherche-Agenten: Brain-Karten plus kurzer Text, was schon bekannt ist.
+        Zeigt selbst nichts an. Fehler -> leeres Ergebnis (die Websuche läuft trotzdem)."""
+        empty = {"cards": [], "context": "", "count": 0}
+        try:
+            hits = self._search(query.strip(), max(1, min(limit, 20)))[:limit]
+        except Exception as exc:  # noqa: BLE001
+            log.info("Brain-Suche für Recherche fehlgeschlagen: %s", exc)
+            return empty
+        if not hits:
+            return empty
+        with ThreadPoolExecutor(max_workers=min(6, len(hits))) as pool:
+            details = list(pool.map(lambda h: self._details(h[0]), hits))
+        context = []
+        for (node, _), (full, _) in zip(hits, details):
+            node = {**node, **(full or {})}
+            lead = _first_sentences(node.get("description") or node.get("content") or "", 300)
+            context.append(f"- {node.get('name', 'Eintrag')}: {lead}")
+        return {"cards": self._cards(hits, details, prefix="BRAIN · "), "context": "\n".join(context),
+                "count": len(hits)}
 
     def _details(self, node: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
         """Volltext und Namen der verknüpften Einträge (Fehler -> nur Suchtreffer zeigen)."""
