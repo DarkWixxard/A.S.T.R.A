@@ -240,7 +240,8 @@ body {
 
 /* ------------------------------------------------------- Recherche-Modus */
 body.research .layout .side { opacity: 0; pointer-events: none; }
-body.research .state-label { opacity: 0; }
+body.research .state-label, body.research .orb.asleep + .state-label,
+body.minimal.sleeping.research .state-label { opacity: 0; }
 body.research .orb { --size: 130px; position: fixed; right: 40px; bottom: 120px; width: 130px; z-index: 6; }
 body.research .orb .wave { display: none; }
 .side, .state-label { transition: opacity .5s, visibility .5s; }
@@ -248,6 +249,11 @@ body.research .orb .wave { display: none; }
 .board { position: fixed; top: 156px; left: 44px; right: 44px; bottom: 150px; z-index: 4;
   overflow-y: auto; overflow-x: hidden; padding: 0 190px 10px 0; }
 .board[hidden], body.clear .board { display: none; }
+/* Minimal-Ansicht: unten gibt es keine Eingabeleiste – das Dashboard darf bis fast an den
+   Rand gehen. Der untere Rand blendet weich aus, statt Karten hart abzuschneiden. */
+body.minimal .board { bottom: 14px; padding-bottom: 48px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 36px), transparent); }
 .board::-webkit-scrollbar { width: 6px; }
 .board::-webkit-scrollbar-thumb { background: var(--line); }
 .board.dim { opacity: .25; filter: blur(1px); transition: opacity .5s; }
