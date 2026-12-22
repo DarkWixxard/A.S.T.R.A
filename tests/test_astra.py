@@ -1021,3 +1021,63 @@ def test_start_research_while_running_is_no_error(config, memory, tmp_path):
     assert not is_error and "läuft bereits" in out and "MOSFETs" in out
     release.set()
     research._thread.join(5)
+
+
+# ------------------------------------------------------------------ Recherche: erst Brain, dann Web
+class _FakeBrain:
+    def __init__(self, cards=None):
+        self.asked = []
+        self.cards = cards if cards is not None else [
+            {"art": "text", "label": "BRAIN · Wissen", "titel": "MOSFET", "text": "Feldeffekttransistor."}]
+
+    def lookup(self, query, limit=6):
+        self.asked.append((query, limit))
+        return {"cards": self.cards, "context": "- MOSFET: Feldeffekttransistor.", "count": len(self.cards)}
+
+
+def test_research_searches_brain_first(config, tmp_path, monkeypatch):
+    from astra import brain_gemini, gemini_models
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+    prompts = []
+
+    def fake(model, contents, config=None):
+        prompts.append(contents)
+        return _spar_reply("Neu aus dem Web.")
+
+    manager, events = _research(config, tmp_path, fake, models=("a",))
+    manager._brain = brain = _FakeBrain()
+    manager._brain_checked = True
+    manager.start("MOSFETs", wait=True)
+    assert brain.asked == [("MOSFETs", 6)]
+    blocks = [e["block"] for e in events if e["type"] == "research_block"]
+    assert [b["titel"] for b in blocks] == ["MOSFET", "Was ist ein MOSFET"]     # Brain zuerst
+    assert blocks[0]["label"].startswith("BRAIN")
+    assert "ASTRA BRAIN" in prompts[0] and "Feldeffekttransistor" in prompts[0]
+    assert events[-1]["type"] == "research_done"
+    gemini_models.reset()
+
+
+def test_research_keeps_brain_cards_when_web_fails(config, tmp_path, monkeypatch):
+    from google.genai import errors
+    from astra import brain_gemini, gemini_models
+    monkeypatch.setattr(brain_gemini.time, "sleep", lambda _s: None)
+
+    def fake(model, contents, config=None):
+        raise errors.ServerError(500, {"error": {"code": 500, "status": "INTERNAL", "message": "kaputt"}})
+
+    manager, events = _research(config, tmp_path, fake, models=("a",))
+    manager._brain = _FakeBrain()
+    manager._brain_checked = True
+    manager.start("MOSFETs", wait=True)
+    assert events[-1]["type"] == "research_done"
+    assert events[-1]["fazit"].startswith("Im Brain habe ich einen Eintrag zu MOSFETs gefunden")
+    assert "Websuche hat gerade nicht geklappt" in events[-1]["fazit"]
+    gemini_models.reset()
+
+
+def test_research_brain_can_be_switched_off(config, tmp_path):
+    manager, _ = _research(config, tmp_path, lambda **kw: None)
+    manager._brain = _FakeBrain()
+    manager._brain_checked = True
+    config.data["research"]["brain_zuerst"] = False
+    assert manager.brain is None

@@ -281,12 +281,15 @@ class ResearchManager:
         client: Any | None = None,
         image_search: Callable[[str, int], list[dict]] = search_commons_images,
         video_search: Callable[[str, str, int], list[dict]] = search_youtube,
+        brain: Any | None = None,
     ) -> None:
         self.config = config
         self.emit: Emit = emit or (lambda _p: None)
         self._client = client
         self._image_search = image_search
         self._video_search = video_search
+        self._brain = brain             # BrainView (astra/brain_view.py); None = bei Bedarf anlegen
+        self._brain_checked = brain is not None
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._cancel = threading.Event()
@@ -460,10 +463,59 @@ class ResearchManager:
         known = {s["url"] for s in job["quellen"]}
         job["quellen"].extend(s for s in sources if s["url"] not in known)
 
+    @property
+    def brain(self) -> Any | None:
+        """ASTRA BRAIN für „erst im Brain, dann im Web“ (research.brain_zuerst)."""
+        if not self.settings.get("brain_zuerst", True):
+            return None
+        if not self._brain_checked:
+            self._brain_checked = True
+            try:
+                from .brain_view import create_brain_view
+                self._brain = create_brain_view(self.config, self)
+            except Exception as exc:  # noqa: BLE001 – ohne Brain geht es auch
+                log.info("Brain für Recherchen nicht verfügbar: %s", exc)
+        return self._brain
+
+    def _brain_first(self, job: dict[str, Any]) -> str:
+        """Zuerst im Brain suchen und die Treffer sofort als Karten zeigen.
+        Gibt zurück, was schon bekannt ist (für die Websuche als Zusatzwissen)."""
+        brain = self.brain
+        if brain is None:
+            return ""
+        self._status(job, "Suche zuerst im ASTRA BRAIN", 0.04)
+        try:
+            limit = max(1, min(int(self.settings.get("brain_treffer", 6)), 20))
+        except (TypeError, ValueError):
+            limit = 6
+        box: dict[str, Any] = {}
+        worker = threading.Thread(target=lambda: box.update(brain.lookup(job["thema"], limit)), daemon=True)
+        worker.start()
+        worker.join(20)                 # Brain hängt? Dann eben nur das Web
+        cards = box.get("cards") or []
+        for card in cards:
+            block = normalize_block(card)
+            if block:
+                self._add_block(job, block)
+        job["_brain_treffer"] = len(cards)
+        if cards:
+            self._status(job, f"{len(cards)} Einträge im Brain gefunden – ergänze aus dem Web", 0.08)
+        return str(box.get("context") or "")
+
+    @staticmethod
+    def _with_brain(prompt: str, context: str) -> str:
+        if not context:
+            return prompt
+        return (prompt + "\n\nIm persönlichen Wissensnetz (ASTRA BRAIN) des Benutzers steht dazu schon:\n"
+                + context[:4000] + "\nDiese Einträge werden bereits als eigene Karten angezeigt. Wiederhole sie "
+                "NICHT, sondern ergänze sie mit neuen, aktuellen Informationen aus dem Web. Widerspricht das Web "
+                "einem Brain-Eintrag, weise in einer Karte ausdrücklich darauf hin.")
+
     def _run(self, job: dict[str, Any]) -> None:
         self.emit({"type": "research_start", "id": job["id"], "thema": job["thema"], "titel": job["titel"]})
         try:
             self._status(job, "Starte Recherche-Agent", 0.02)
+            job["_brain_kontext"] = self._brain_first(job)
             if str(self.settings.get("modus", "spar")).lower().startswith("spar"):
                 self._run_spar(job)
                 return
@@ -532,6 +584,19 @@ class ResearchManager:
                        "status": job["status"]})
         except Exception as exc:
             log.exception("Recherche-Fehler")
+            n = job.get("_brain_treffer", 0)
+            if n and not self._cancel.is_set():
+                # Die Brain-Karten sind schon da – dann ist das kein kompletter Fehlschlag
+                grund = _friendly(exc, self.timeout).removeprefix("Recherche fehlgeschlagen: ")
+                job["status"] = "fertig"
+                job["fazit"] = (f"Im Brain habe ich {'einen Eintrag' if n == 1 else f'{n} Einträge'} zu "
+                                f"{job['thema']} gefunden, die siehst du im Dashboard. Die Websuche hat gerade "
+                                f"nicht geklappt: {_short(grund)}")
+                self._save(job)
+                self.emit({"type": "research_done", "id": job["id"], "fazit": job["fazit"],
+                           "quellen": len(job["quellen"]), "bloecke": len(job["bloecke"]),
+                           "status": job["status"]})
+                return
             job["status"] = "fehler"
             self._save(job)
             self.emit({"type": "research_error", "id": job["id"], "text": _friendly(exc, self.timeout)})
@@ -552,11 +617,11 @@ class ResearchManager:
         anzahl = max(2, int(self.settings.get("unterthemen", 4)))
         self._status(job, "Recherchiere im Web – das dauert meist 1–3 Minuten", 0.1)
         job["_fortschritt"] = 0.1
-        prompt = SPAR_PROMPT.format(
+        prompt = self._with_brain(SPAR_PROMPT.format(
             thema=job["thema"], heute=_now_text(), anzahl=anzahl, max_bloecke=self._max_blocks(anzahl),
             bilder=int(self.settings.get("bilder_anzahl", 3)),
             videos=int(self.settings.get("videos_anzahl", 2)),
-        )
+        ), job.get("_brain_kontext", ""))
 
         def usable(response: Any) -> tuple[dict[str, Any], list[dict[str, str]]]:
             # Nur eine Antwort mit mindestens einer brauchbaren Karte zählt als Erfolg
@@ -650,12 +715,12 @@ class ResearchManager:
     def _plan(self, job: dict[str, Any]) -> dict[str, Any]:
         from google.genai import types
 
-        prompt = PLAN_PROMPT.format(
+        prompt = self._with_brain(PLAN_PROMPT.format(
             thema=job["thema"], heute=_now_text(),
             anzahl=int(self.settings.get("unterthemen", 5)),
             bilder=int(self.settings.get("bilder_anzahl", 3)),
             videos=int(self.settings.get("videos_anzahl", 2)),
-        )
+        ), job.get("_brain_kontext", ""))
         def usable(response: Any) -> dict[str, Any]:
             plan = parse_json_text(getattr(response, "text", None) or "")
             if not isinstance(plan, dict):

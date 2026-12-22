@@ -420,6 +420,11 @@ research:
   # Klappt die Google-Suche bei keinem Modell, recherchiert ASTRA notfalls ohne Websuche
   # aus dem Wissen des Modells (mit Hinweis, dass Angaben veraltet sein können).
   ohne_websuche_notfalls: true
+  # Erst im ASTRA BRAIN suchen: Die Treffer erscheinen sofort als Karten („BRAIN · …“),
+  # danach ergänzt die Websuche, was noch fehlt oder neuer ist. false = nur Web.
+  brain_zuerst: true
+  # Wie viele Brain-Einträge eine Recherche höchstens als Karte zeigt
+  brain_treffer: 6
   # Wie viele Suchen gleichzeitig laufen. 1 = langsamer, aber schont das Minutenlimit.
   parallel: 1
   # Fotos von Wikimedia Commons (frei, kein Schlüssel nötig)

@@ -307,6 +307,12 @@ Klappt ein Modell nicht – egal warum –, nimmt die Recherche automatisch das 
 (`research.modelle`, danach `gemini.model` und `gemini.reserve_modelle`). Geht die Google-Suche
 bei keinem Modell, recherchiert ASTRA notfalls ohne Websuche (`research.ohne_websuche_notfalls`).
 
+**Erst das Brain, dann das Web:** Ist ASTRA BRAIN eingerichtet, sucht jede Recherche zuerst dort.
+Die Treffer erscheinen sofort als Karten („BRAIN · …“). Danach ergänzt die Websuche, was fehlt oder
+neuer ist – sie bekommt mit, was schon im Brain steht, wiederholt es nicht und weist auf Widersprüche
+hin. Klappt die Websuche nicht, bleiben die Brain-Karten stehen. Einstellungen: `research.brain_zuerst`,
+`research.brain_treffer` (Standard 6).
+
 **Gratis-Limit voll?** Unter `gemini.reserve_modelle` stehen Reservemodelle. Ist das Tageslimit
 eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes Modell hat ein eigenes Limit.
 

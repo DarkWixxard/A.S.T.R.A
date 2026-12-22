@@ -151,6 +151,8 @@ DEFAULTS: dict[str, Any] = {
         "modelle": [],
         "max_minuten": 15,
         "ohne_websuche_notfalls": True,
+        "brain_zuerst": True,
+        "brain_treffer": 6,
         "parallel": 1,
         "bilder": True,
         "bilder_anzahl": 3,
