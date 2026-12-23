@@ -42,6 +42,7 @@ import json
 import logging
 import os
 import secrets
+import time
 import urllib.parse
 import uuid
 from pathlib import Path
@@ -313,6 +314,26 @@ def create_app(
             raise HTTPException(400, str(exc)) from exc
         return JSONResponse({"ref": ref})
 
+    hud_log_times: list[float] = []
+
+    @app.post("/api/log")
+    async def hud_log(request: Request) -> dict:
+        """Fehler und Hinweise aus dem HUD (Browser) in die Logdatei schreiben."""
+        _check_token(request)
+        now = time.time()
+        hud_log_times[:] = [t for t in hud_log_times if now - t < 60]
+        if len(hud_log_times) >= 60:              # höchstens 60 Einträge pro Minute
+            return {"ok": False}
+        hud_log_times.append(now)
+        try:
+            data = await request.json()
+        except Exception:  # noqa: BLE001
+            return {"ok": False}
+        level = {"error": logging.ERROR, "warn": logging.WARNING}.get(str(data.get("level")), logging.INFO)
+        text = str(data.get("text", ""))[:2000]
+        logging.getLogger("astra.hud").log(level, "%s", text)
+        return {"ok": True}
+
     def _check_token(request: Request) -> None:
         if not secrets.compare_digest(request.headers.get("x-astra-token", "").encode(), token.encode()):
             raise HTTPException(403, "Kein gültiges Token")
@@ -421,6 +442,7 @@ def create_app(
             return True
 
         async def handle_message(text: str) -> None:
+            log.info("Nachricht: %s", text[:200].replace("\n", " "))
             if await fast_path(text):
                 return
             async with busy:
@@ -434,6 +456,7 @@ def create_app(
                     )
                     await ws.send_json({"type": "done", "text": reply})
                 except Exception as exc:
+                    log.exception("Antwort auf „%s“ fehlgeschlagen", text[:80])
                     await ws.send_json({"type": "error", "text": friendly_error(exc)})
 
         tasks: set[asyncio.Task] = set()
@@ -462,8 +485,8 @@ def create_app(
                 elif kind == "reset":
                     brain.reset()
                     await ws.send_json({"type": "status", "text": "neues Gespräch"})
-        except WebSocketDisconnect:
-            pass
+        except WebSocketDisconnect as exc:
+            log.info("HUD-Verbindung getrennt (Code %s)", getattr(exc, "code", "?"))
         finally:
             hub.sockets.discard(ws)
             for fut in pending.values():

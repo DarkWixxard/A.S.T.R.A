@@ -438,6 +438,12 @@ class ResearchManager:
         return json.loads(path.read_text(encoding="utf-8"))
 
     def _save(self, job: dict[str, Any]) -> None:
+        dauer = round(time.time() - job.get("start", time.time()))
+        log.info("Recherche „%s“: %s nach %s s – %s Karten, %s Quellen", job.get("thema", ""),
+                 job.get("status", "?"), dauer, len(job.get("bloecke", [])), len(job.get("quellen", [])))
+        self._save_file(job)
+
+    def _save_file(self, job: dict[str, Any]) -> None:
         if not job["bloecke"]:
             return
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -512,6 +518,8 @@ class ResearchManager:
                 "einem Brain-Eintrag, weise in einer Karte ausdrücklich darauf hin.")
 
     def _run(self, job: dict[str, Any]) -> None:
+        log.info("Recherche gestartet: „%s“ (Modus %s, Modelle: %s)", job["thema"],
+                 self.settings.get("modus", "spar"), ", ".join(self.models[:6]))
         self.emit({"type": "research_start", "id": job["id"], "thema": job["thema"], "titel": job["titel"]})
         try:
             self._status(job, "Starte Recherche-Agent", 0.02)
@@ -599,7 +607,9 @@ class ResearchManager:
                 return
             job["status"] = "fehler"
             self._save(job)
-            self.emit({"type": "research_error", "id": job["id"], "text": _friendly(exc, self.timeout)})
+            text = _friendly(exc, self.timeout)
+            log.error("Recherche „%s“ fehlgeschlagen: %s", job["thema"], text)
+            self.emit({"type": "research_error", "id": job["id"], "text": text})
 
     def _max_blocks(self, anzahl: int) -> int:
         """Höchstzahl der Info-Karten: research.max_bloecke (mind. unterthemen, höchstens 40)."""

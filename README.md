@@ -326,6 +326,18 @@ eines Modells aufgebraucht, wechselt ASTRA automatisch zum nächsten – jedes M
 suchen, Einträge mit Verknüpfungen lesen und auf Wunsch Neues ablegen („merk dir das im Brain“).
 Einrichtung in drei Schritten → [docs/BRAIN.md](docs/BRAIN.md)
 
+### Was ist schiefgegangen? – die Logdatei
+
+ASTRA schreibt alles Wichtige mit Uhrzeit nach **`data/logs/astra.log`**: jeden Start (Trennlinie
+`=====`), deine Fragen, Antwortzeiten, Modellwechsel, Recherchen mit Ergebnis, Fehler mit allen
+Details – auch alles, was im schwarzen Konsolenfenster steht, und Fehler aus dem HUD im Browser
+(z. B. „Verbindung zum Server getrennt“). Schlüssel und Passwörter werden dabei unkenntlich gemacht.
+
+- **Öffnen:** Doppelklick auf **`log-ordner-oeffnen.bat`** im ASTRA-Ordner, dann `astra.log` mit dem
+  Editor öffnen. Das Neueste steht ganz unten.
+- Die Datei wird höchstens 2 MB groß; ältere Teile wandern nach `astra.log.1` … `astra.log.5`.
+- Zum Zeigen eines Problems: die Zeilen rund um die Uhrzeit des Fehlers kopieren.
+
 ### Tages-Briefing
 
 „Astra, gib mir ein Briefing“, „Was steht heute an?“ oder „Wie sieht mein Tag aus?“ –
@@ -383,7 +395,8 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `context.resume_hours` | Letztes Gespräch nach einem Neustart fortsetzen, wenn es höchstens so lange her ist (`0` = immer neu) |
 | `notifications.desktop` / `notifications.ntfy_url` | Desktop-Benachrichtigung, wenn kein HUD offen ist; optional aufs Handy über einen eigenen ntfy-Server |
 | `scheduler.heartbeat_minutes` | Wie oft der Heartbeat für spätere Prüfungen (Termine, Mails) läuft |
-| `logging.path` | Logdatei `astra.log` und Audit-Log `audit.jsonl` aller Werkzeugaufrufe (Standard `data/logs`) |
+| `logging.path` | Logdatei `astra.log` und Audit-Log `audit.jsonl` aller Werkzeugaufrufe (Standard `data/logs`, siehe „Was ist schiefgegangen?“) |
+| `logging.konsole` | Alles aus dem Konsolenfenster und Fehler aus dem HUD zusätzlich in `astra.log` schreiben (Standard an) |
 | `tools.shell` | Terminal-Werkzeug erlauben |
 | `tools.file_root` | Nur in diesem Ordner darf ASTRA Dateien lesen/schreiben |
 | `tools.default_location` | Standardort fürs Wetter |

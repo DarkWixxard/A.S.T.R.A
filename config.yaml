@@ -307,6 +307,9 @@ logging:
   path: "data/logs"
   level: "INFO"            # DEBUG | INFO | WARNING | ERROR
   audit: true
+  # Alles aus dem schwarzen Konsolenfenster (und Fehler aus dem HUD im Browser)
+  # zusätzlich mit Uhrzeit in data/logs/astra.log schreiben
+  konsole: true
 
 memory:
   # Alte Gedächtnis-Datei: wird beim ersten Start automatisch in die Datenbank
