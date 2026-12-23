@@ -403,7 +403,7 @@ research:
   # Höchstzahl an Info-Karten (Text, Zahlen, Diagramme) pro Recherche – Bilder und Videos
   # kommen noch dazu. Mindestens so viele wie unterthemen. Im Spar-Modus kostet mehr
   # KEINE zusätzliche Anfrage, die Antwort wird nur länger. Höchstens 40.
-  max_bloecke: 16
+  max_bloecke: 50
   # So viele Sekunden darf eine Recherche-Anfrage an Gemini dauern. Mit Google-Suche und
   # vielen Karten braucht das oft 1–4 Minuten – deshalb mehr als gemini.timeout_sekunden.
   timeout_sekunden: 600
