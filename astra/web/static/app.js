@@ -266,7 +266,7 @@ function handle(msg) {
       setOrb("idle", "fehler");
       break;
     default:
-      if (msg.type?.startsWith("research_")) Research.handle(msg);
+      if (msg.type?.startsWith("research_")) ResearchGate.push(msg);
       else if (msg.type?.startsWith("orte_")) Geo.handle(msg);
   }
 }
@@ -500,6 +500,47 @@ function stopAnswer() {
   Confirm.cancel();
   setOrb("thinking", "bricht ab");
 }
+
+/* ------------------------------------------------------------ Erst antworten, dann anzeigen
+   Startet ASTRA eine Recherche, soll sie zuerst sagen, dass sie loslegt – erst danach
+   öffnet sich das Dashboard. Die Meldungen einer NEUEN Recherche werden deshalb kurz
+   zurückgehalten, solange ASTRA noch antwortet oder spricht (höchstens 20 Sekunden). */
+const ResearchGate = {
+  held: [],
+  holdId: null,
+  passed: new Set(),
+  since: 0,
+  timer: null,
+
+  busy() {
+    return state.busy > 0 || speechSynthesis.speaking || speechSynthesis.pending;
+  },
+  push(msg) {
+    if (msg.id && msg.id === this.holdId) { this.held.push(msg); return; }
+    const fresh = msg.type === "research_start" && msg.id && msg.id !== Research.id && !this.passed.has(msg.id);
+    if (fresh && this.busy()) {
+      this.flush();                       // eine ältere zurückgehaltene zuerst zeigen
+      this.holdId = msg.id;
+      this.held = [msg];
+      this.since = Date.now();
+      this.timer = setInterval(() => {
+        if (!this.busy() || Date.now() - this.since > 20000) this.flush();
+      }, 200);
+      return;
+    }
+    if (msg.id) this.passed.add(msg.id);
+    Research.handle(msg);
+  },
+  flush() {
+    clearInterval(this.timer);
+    this.timer = null;
+    const items = this.held;
+    if (this.holdId) this.passed.add(this.holdId);
+    this.held = [];
+    this.holdId = null;
+    for (const m of items) Research.handle(m);
+  },
+};
 
 /* ------------------------------------------------------------ Bestätigung */
 // Standard: per Sprache. ASTRA fragt laut, die nächste Äußerung (ohne Aktivierungswort)
@@ -1167,9 +1208,49 @@ const Research = {
       if (block.text) tile.appendChild(this.textBody(block.text));
       tile.appendChild(this.footer(block, index));
     }
+    tile._block = block;
+    tile.title = "Klicken zum Vergrößern";
+    tile.addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;            // Quellen-Links normal öffnen
+      this.zoom(block, index);
+    });
     $("board-grid").appendChild(tile);
     this.fit(tile);
     if (animate) $("board").scrollTo({ top: $("board").scrollHeight, behavior: "smooth" });
+  },
+
+  /* Karte groß in der Mitte zeigen – ganzer Text, großes Diagramm/Bild.
+     Schließen: Klick daneben, ✕, Escape oder nochmal klicken. */
+  zoom(block, index) {
+    this.unzoom();
+    const back = this.el("div", "tile-zoom");
+    back.id = "tile-zoom";
+    const grid = $("board-grid");
+    // Karte mit derselben Darstellung bauen, aber außerhalb des Rasters
+    const before = grid.children.length;
+    this.addTile(block, false);
+    const big = grid.children.length > before ? grid.lastElementChild : null;
+    if (!big) return;
+    big.removeAttribute("title");
+    big.style.cssText = "";
+    big.classList.add("zoomed");
+    const close = this.el("button", "zoom-close", "✕");
+    close.title = "Schließen (Esc)";
+    close.onclick = (e) => { e.stopPropagation(); this.unzoom(); };
+    big.appendChild(close);
+    big.addEventListener("click", (e) => {
+      if (!e.target.closest("a, iframe")) { e.stopImmediatePropagation(); this.unzoom(); }
+    }, true);
+    back.appendChild(big);
+    back.addEventListener("click", (e) => { if (e.target === back) this.unzoom(); });
+    document.body.appendChild(back);
+    const chart = big.querySelector(".chart");
+    if (chart) requestAnimationFrame(() => { chart._size = ""; this.drawChart(chart); });
+    Sleep.activity();
+  },
+
+  unzoom() {
+    $("tile-zoom")?.remove();
   },
 
   /* Text mit Absätzen; Zusatzzeilen (Verknüpfungen usw.) etwas dezenter */
@@ -1648,6 +1729,7 @@ async function init() {
   // Leertaste gedrückt halten = sprechen (wenn nicht im Textfeld)
   document.addEventListener("keydown", (e) => {
     if (e.code === "Space" && document.activeElement !== input && !e.repeat) { e.preventDefault(); startListening(); }
+    if (e.key === "Escape" && $("tile-zoom")) { e.preventDefault(); Research.unzoom(); return; }
     if (e.key === "Escape" && state.busy) { e.preventDefault(); stopAnswer(); }
     const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
     if (!typing && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "h") {
