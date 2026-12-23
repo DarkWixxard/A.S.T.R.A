@@ -442,3 +442,25 @@ body.minimal.sleeping .orb { filter: brightness(.7); }
 @media (prefers-reduced-motion: reduce) {
   .topbar, .voicebar, .inputbar, .corner, .grid-bg, .layout, .subtitle { transition-duration: .01s !important; }
 }
+
+/* Karte vergrößert (Klick auf eine Karte im Dashboard) */
+.board-grid .tile { cursor: zoom-in; }
+.tile-zoom { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(6px);
+  animation: zoom-fade .25s ease both; }
+.tile.zoomed { width: min(980px, 88vw); max-height: 86vh; overflow-y: auto; cursor: zoom-out; padding: 22px 26px 18px;
+  animation: zoom-in .3s cubic-bezier(.2, .8, .2, 1) both; box-shadow: 0 0 40px color-mix(in srgb, var(--primary) 35%, transparent); }
+.tile.zoomed h4 { font-size: 20px; margin: 8px 0 10px; }
+.tile.zoomed p { font-size: 18px; line-height: 1.55; }
+.tile.zoomed p .more { font-size: 15px; }
+.tile.zoomed .big { font-size: 64px; }
+.tile.zoomed .chart { flex: none; height: min(56vh, 520px); }
+.tile.zoomed header { padding-right: 44px; }
+.tile.zoomed.t-bild, .tile.zoomed.t-video { width: min(1200px, 90vw); }
+.tile.zoomed img { max-height: 76vh; object-fit: contain; }
+.tile.zoomed iframe { width: 100%; aspect-ratio: 16 / 9; height: auto; }
+.zoom-close { position: absolute; top: 8px; right: 10px; z-index: 2; background: none; border: 1px solid var(--line);
+  color: var(--text); font-size: 14px; width: 30px; height: 30px; cursor: pointer; border-radius: 2px; }
+.zoom-close:hover { border-color: var(--primary); color: var(--primary); }
+@keyframes zoom-fade { from { opacity: 0; } }
+@keyframes zoom-in { from { opacity: 0; transform: scale(.9); } }

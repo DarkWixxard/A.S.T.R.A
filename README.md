@@ -286,6 +286,12 @@ Die Werkzeugleiste oben rechts:
 **Anordnung der Karten:** Standardmäßig sind die Karten unterschiedlich groß und leicht
 versetzt (`web.dashboard_layout: "frei"`). Mit `"raster"` stehen sie ordentlich in Reihen.
 
+**Karte vergrößern:** Klick auf eine Karte zeigt sie groß in der Mitte – mit ganzem Text bzw.
+großem Diagramm. Schließen mit Klick daneben, ✕ oder Escape.
+
+**Erst die Antwort, dann das Dashboard:** Startet ASTRA eine Recherche, sagt sie zuerst, dass sie
+loslegt – erst danach öffnet sich das Dashboard (höchstens 20 Sekunden Wartezeit).
+
 **Per Sprache schließen:** „Astra, schließ die Recherche“ (auch „Recherche zu“, „mach die
 Recherche zu“, „weg mit der Recherche“) – Dashboard und Statusleiste verschwinden, ASTRA ist
 wieder allein in der Mitte. Mit „zeig die Recherche wieder“ holst du sie zurück; ältere
