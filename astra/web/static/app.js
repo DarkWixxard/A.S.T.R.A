@@ -1261,13 +1261,35 @@ const Research = {
     back.appendChild(big);
     back.addEventListener("click", (e) => { if (e.target === back) this.unzoom(); });
     document.body.appendChild(back);
+    this._zoomed = { block, index };
+    this.fitZoom(big);
     const chart = big.querySelector(".chart");
     if (chart) requestAnimationFrame(() => { chart._size = ""; this.drawChart(chart); });
     Sleep.activity();
   },
 
+  /* Vergrößerte Karte ohne Scrollen: Passt der Text nicht auf den Bildschirm, wird die
+     Karte fast bildschirmfüllend und der Text läuft in Spalten nebeneinander (wie in einer
+     Zeitung). Reicht das noch nicht, wird die Schrift schrittweise etwas kleiner. */
+  fitZoom(big) {
+    const p = big.querySelector("p");
+    if (!p) return;
+    const tooTall = big.scrollHeight > big.clientHeight + 2 || p.scrollHeight > p.clientHeight + 2
+      || big.getBoundingClientRect().height > innerHeight * 0.9;
+    if (!tooTall) return;                                               // passt schon
+    big.classList.add("spalten");
+    const over = () => p.scrollWidth > p.clientWidth + 2 || p.scrollHeight > p.clientHeight + 2;
+    for (let size = 18; over() && size > 12; size -= 1) p.style.fontSize = `${size - 1}px`;
+    if (over()) p.style.overflowY = "auto";                             // extrem lang: notfalls scrollen
+  },
+
   unzoom() {
     $("tile-zoom")?.remove();
+    this._zoomed = null;
+  },
+
+  refitZoom() {
+    if (this._zoomed) this.zoom(this._zoomed.block, this._zoomed.index);
   },
 
   /* Text mit Absätzen; Zusatzzeilen (Verknüpfungen usw.) etwas dezenter */
@@ -1762,6 +1784,6 @@ init();
 /* Kartenhöhen neu anpassen, wenn sich das Fenster oder die Schrift ändert */
 {
   let t;
-  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => Research.refit(), 150); });
+  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => { Research.refit(); Research.refitZoom(); }, 150); });
   if (document.fonts) document.fonts.ready.then(() => Research.refit());
 }
