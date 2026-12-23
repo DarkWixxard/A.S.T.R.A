@@ -448,7 +448,7 @@ body.minimal.sleeping .orb { filter: brightness(.7); }
 .tile-zoom { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(6px);
   animation: zoom-fade .25s ease both; }
-.tile.zoomed { width: min(980px, 88vw); max-height: 86vh; overflow-y: auto; cursor: zoom-out; padding: 22px 26px 18px;
+.tile.zoomed { width: min(1100px, 90vw); max-height: 90vh; overflow-y: auto; cursor: zoom-out; padding: 22px 26px 18px;
   animation: zoom-in .3s cubic-bezier(.2, .8, .2, 1) both; box-shadow: 0 0 40px color-mix(in srgb, var(--primary) 35%, transparent); }
 .tile.zoomed h4 { font-size: 20px; margin: 8px 0 10px; }
 .tile.zoomed p { font-size: 18px; line-height: 1.55; }
@@ -464,3 +464,8 @@ body.minimal.sleeping .orb { filter: brightness(.7); }
 .zoom-close:hover { border-color: var(--primary); color: var(--primary); }
 @keyframes zoom-fade { from { opacity: 0; } }
 @keyframes zoom-in { from { opacity: 0; transform: scale(.9); } }
+/* Lange Karte vergrößert: fast bildschirmfüllend, Text in Spalten statt Scrollen */
+.tile.zoomed.spalten { width: 94vw; height: 90vh; max-height: none; overflow: hidden; }
+.tile.zoomed.spalten p { flex: 1; min-height: 0; overflow: hidden; column-width: 380px; column-gap: 44px;
+  column-fill: auto; column-rule: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.tile.zoomed.spalten p .more { break-inside: avoid; }
