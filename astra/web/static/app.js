@@ -187,13 +187,27 @@ async function refreshToken() {
   } catch { /* Server noch nicht erreichbar */ }
 }
 
+/* Fehler und wichtige Ereignisse aus dem HUD in die Logdatei (data/logs/astra.log) */
+function hudLog(level, text) {
+  try {
+    fetch("/api/log", { method: "POST", keepalive: true,
+      headers: { "X-Astra-Token": wsToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ level, text: String(text).slice(0, 2000) }) }).catch(() => {});
+  } catch { /* Logging darf nie stören */ }
+}
+window.addEventListener("error", (e) =>
+  hudLog("error", `JS-Fehler: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`));
+window.addEventListener("unhandledrejection", (e) =>
+  hudLog("error", `JS-Fehler (Promise): ${e.reason?.message || e.reason}`));
+
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(wsToken)}`);
   let opened = false;
   state.ws = ws;
   ws.onopen = () => { opened = true; $("sys-status").textContent = "Online"; setOrb("idle"); };
-  ws.onclose = async () => {
+  ws.onclose = async (ev) => {
+    if (opened) hudLog("warn", `Verbindung zum Server getrennt (Code ${ev?.code ?? "?"})`);
     setBusy(0);
     $("sys-status").textContent = "Getrennt";
     setOrb("idle", "verbindung getrennt");
@@ -260,6 +274,7 @@ function handle(msg) {
       break;
     case "error":
       setBusy(state.busy - 1);
+      hudLog("warn", "Fehler angezeigt: " + msg.text);
       addMsg("astra error", msg.text);
       Sub.say(msg.text);
       state.current = null;
@@ -754,6 +769,7 @@ function setupRecognition() {
     }, state.pauseMs);
   };
   recognition.onerror = (ev) => {
+    if (!["no-speech", "aborted"].includes(ev.error)) hudLog("warn", `Spracherkennung: ${ev.error}`);
     if (ev.error === "not-allowed") $("sys-mic").textContent = "blockiert";
   };
   recognition.onend = () => {
@@ -1088,6 +1104,7 @@ const Research = {
         speak(msg.fazit);
       }
     } else if (msg.type === "research_error" && msg.id === this.id) {
+      hudLog("warn", "Recherche-Fehler angezeigt: " + msg.text);
       clearInterval(this.timer);
       $("board").classList.remove("dim");
       $("rc-state").textContent = "FEHLER";

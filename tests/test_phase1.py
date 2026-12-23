@@ -252,3 +252,50 @@ def test_every_tool_call_is_audited(config, registry, tmp_path):
         assert not (tmp_path / "a.txt").exists()
     finally:
         astra_log.reset_for_tests()
+
+
+def test_console_output_lands_in_logfile(config):
+    import io
+    import logging
+    folder = astra_log.setup_logging(config)
+    try:
+        screen = io.StringIO()
+        tee = astra_log._ConsoleTee(screen, logging.INFO, "astra.konsole")
+        tee.write("[Recherche] gemini-x fehlgeschlagen: kaputt\nhalbe ")
+        tee.write("Zeile\n")
+        err = astra_log._ConsoleTee(io.StringIO(), logging.WARNING, "astra.konsole")
+        err.write("Traceback (most recent call last):\n")
+        assert screen.getvalue().startswith("[Recherche]")       # Konsole bleibt unverändert
+        astra_log.log_start("web")
+        for h in logging.getLogger("astra").handlers:
+            h.flush()
+        text = (folder / "astra.log").read_text(encoding="utf-8")
+        assert "astra.konsole: [Recherche] gemini-x fehlgeschlagen: kaputt" in text
+        assert "astra.konsole: halbe Zeile" in text
+        assert "WARNING astra.konsole: Traceback" in text
+        assert "ASTRA" in text and "gestartet (web)" in text
+    finally:
+        astra_log.reset_for_tests()
+
+
+def test_hud_errors_are_logged(config, tmp_path):
+    import logging
+    import re as _re
+
+    from fastapi.testclient import TestClient
+
+    from astra.interfaces.web import Hub, create_app
+    folder = astra_log.setup_logging(config)
+    try:
+        app = create_app(config, lambda: None, Hub())
+        client = TestClient(app, base_url="http://127.0.0.1:8765")
+        token = _re.search(r'astra-token" content="([^"]+)"', client.get("/").text).group(1)
+        assert client.post("/api/log", json={"level": "error", "text": "x"}).status_code in (401, 403)
+        r = client.post("/api/log", headers={"X-Astra-Token": token},
+                        json={"level": "error", "text": "JS-Fehler: kaputt"})
+        assert r.json() == {"ok": True}
+        for h in logging.getLogger("astra").handlers:
+            h.flush()
+        assert "ERROR   astra.hud: JS-Fehler: kaputt" in (folder / "astra.log").read_text(encoding="utf-8")
+    finally:
+        astra_log.reset_for_tests()

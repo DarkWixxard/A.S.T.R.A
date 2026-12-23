@@ -1,6 +1,8 @@
 """Zentrales Logging und Audit-Log.
 
 - ``setup_logging(config)`` richtet eine rotierende Logdatei unter ``data/logs/astra.log`` ein.
+- ``capture_console()`` schreibt zusätzlich alles, was im Konsolenfenster erscheint
+  (auch Fehlermeldungen mit Traceback), mit Uhrzeit in dieselbe Logdatei.
 - ``audit(...)`` hängt pro Werkzeugaufruf eine Zeile an ``data/logs/audit.jsonl`` an:
   Zeit, Werkzeug, gekürzte und maskierte Eingabe, Status, ob bestätigt wurde.
 
@@ -78,13 +80,86 @@ def setup_logging(config: Any, level: str | None = None) -> Path:
         if getattr(handler, "_astra", False):
             root.removeHandler(handler)
             handler.close()
-    handler = RotatingFileHandler(folder / "astra.log", maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+    handler = RotatingFileHandler(folder / "astra.log", maxBytes=2_000_000, backupCount=5, encoding="utf-8")
     handler.setFormatter(_MaskingFormatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
     handler._astra = True  # type: ignore[attr-defined]
     root.addHandler(handler)
+    # Warnungen und Fehler des Webservers (uvicorn) und der Netzwerk-Bibliothek mit ins Log
+    for name in ("uvicorn.error", "httpx", "google_genai"):
+        other = logging.getLogger(name)
+        for old in list(other.handlers):
+            if getattr(old, "_astra", False):
+                other.removeHandler(old)
+        extra = RotatingFileHandler(folder / "astra.log", maxBytes=2_000_000, backupCount=5, encoding="utf-8")
+        extra.setFormatter(handler.formatter)
+        extra.setLevel(logging.WARNING)
+        extra._astra = True  # type: ignore[attr-defined]
+        other.addHandler(extra)
 
     _audit_path = folder / "audit.jsonl" if cfg.get("audit", True) else None
     return folder
+
+
+class _ConsoleTee:
+    """Gibt alles wie gewohnt im Konsolenfenster aus und schreibt jede Zeile zusätzlich
+    ins Log (stdout als INFO, stderr – z. B. Tracebacks – als WARNING)."""
+
+    _guard = threading.local()
+
+    def __init__(self, stream: Any, level: int, name: str) -> None:
+        self._stream = stream
+        self._level = level
+        self._log = logging.getLogger(name)
+        self._buffer = ""
+        self._lock = threading.Lock()
+
+    def write(self, text: str) -> int:
+        written = self._stream.write(text) if self._stream is not None else len(text)
+        if getattr(self._guard, "busy", False):   # Log schreibt selbst in die Konsole -> nicht im Kreis
+            return written
+        with self._lock:
+            self._buffer += text
+            lines = self._buffer.split("\n")
+            self._buffer = lines.pop()
+        for line in lines:
+            if line.strip():
+                self._guard.busy = True
+                try:
+                    self._log.log(self._level, line.rstrip())
+                except Exception:  # noqa: BLE001 – Logging darf die Ausgabe nie stören
+                    pass
+                finally:
+                    self._guard.busy = False
+        return written
+
+    def flush(self) -> None:
+        if self._stream is not None:
+            self._stream.flush()
+
+    def __getattr__(self, name: str) -> Any:   # isatty, encoding, reconfigure …
+        return getattr(self._stream, name)
+
+
+def capture_console() -> None:
+    """Konsolenausgaben zusätzlich in die Logdatei schreiben (nur beim echten Start)."""
+    import sys
+    if not isinstance(sys.stdout, _ConsoleTee):
+        sys.stdout = _ConsoleTee(sys.stdout, logging.INFO, "astra.konsole")
+    if not isinstance(sys.stderr, _ConsoleTee):
+        sys.stderr = _ConsoleTee(sys.stderr, logging.WARNING, "astra.konsole")
+
+
+def log_start(mode: str) -> None:
+    """Trennlinie im Log, damit man jeden Start schnell findet."""
+    import platform
+    import sys
+
+    from . import __version__
+    log.info("=" * 70)
+    log.info("ASTRA %s gestartet (%s) – Python %s, %s", __version__, mode,
+             platform.python_version(), platform.platform(terse=True))
+    log.info("=" * 70)
+    sys.stdout.flush()
 
 
 class _MaskingFormatter(logging.Formatter):
@@ -124,8 +199,9 @@ def reset_for_tests() -> None:
     """Schließt Logdateien wieder (Windows sperrt sonst den Ordner)."""
     global _audit_path
     _audit_path = None
-    root = logging.getLogger("astra")
-    for handler in list(root.handlers):
-        if getattr(handler, "_astra", False):
-            root.removeHandler(handler)
-            handler.close()
+    for name in ("astra", "uvicorn.error", "httpx", "google_genai"):
+        logger = logging.getLogger(name)
+        for handler in list(logger.handlers):
+            if getattr(handler, "_astra", False):
+                logger.removeHandler(handler)
+                handler.close()
