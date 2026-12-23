@@ -1081,3 +1081,11 @@ def test_research_brain_can_be_switched_off(config, tmp_path):
     manager._brain_checked = True
     config.data["research"]["brain_zuerst"] = False
     assert manager.brain is None
+
+
+def test_block_keeps_full_text_for_zoom():
+    long = "Absatz eins. " * 80 + "\nZweiter Absatz."
+    block = normalize_block({"art": "text", "titel": "x", "text": long})
+    assert len(block["text"]) <= 700
+    assert block["volltext"].endswith("Zweiter Absatz.") and "\n" in block["volltext"]
+    assert "volltext" not in normalize_block({"art": "text", "titel": "x", "text": "kurz"})

@@ -191,3 +191,12 @@ def test_research_uses_real_brain_first(brain, tmp_path):  # noqa: F811
     research.start("Fabrik", wait=True)
     titles = [e["block"]["titel"] for e in events if e["type"] == "research_block"]
     assert titles == ["Projekt Fabrik", "Aus dem Web"]
+
+
+def test_brain_cards_carry_full_entry(tmp_path):
+    class Long(_ManyNodes):
+        def node(self, node_id):
+            return {"id": node_id, "content": "## Titel\n" + "Langer Inhalt. " * 200}
+    view, _ = _many_view(tmp_path, Long(1))
+    card = view.lookup("x", 1)["cards"][0]
+    assert len(card["text"]) < 800 and len(card["volltext"]) > 2500

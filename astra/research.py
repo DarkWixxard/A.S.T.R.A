@@ -149,6 +149,13 @@ def _clip(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def _clip_lines(value: Any, limit: int) -> str:
+    """Wie _clip, aber Zeilenumbrüche (Absätze, Listen) bleiben erhalten."""
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in str(value or "").split("\n")]
+    text = "\n".join(line for line in lines if line)
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def _number(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
@@ -190,6 +197,23 @@ def normalize_block(raw: Any) -> dict[str, Any] | None:
             block["art"] = "text"
     if block["art"] in ("text", "zahl", "diagramm") and not (block["titel"] or block["text"]):
         return None
+    # Ganzer Text für die vergrößerte Karte (im Dashboard steht nur ein Auszug)
+    full = _clip_lines(raw.get("volltext") or raw.get("text"), 8000)
+    if len(full) > len(block["text"]) + 20:
+        block["volltext"] = full
+    return block
+
+
+def _block_with_lines(raw: Any) -> dict[str, Any] | None:
+    """normalize_block, aber Absätze bleiben (z. B. „Verknüpft mit: …“ in eigener Zeile)."""
+    block = normalize_block(raw)
+    if block and isinstance(raw, dict):
+        lines = [_clip(line, 700) for line in str(raw.get("text") or "").split("\n")]
+        if len(lines) > 1:
+            block["text"] = (_clip(" ".join(lines), 1200) if sum(map(len, lines)) > 1200
+                             else "\n".join(line for line in lines if line))
+            if block.get("volltext") and len(block["volltext"]) <= len(block["text"]) + 20:
+                block.pop("volltext")
     return block
 
 
@@ -397,12 +421,8 @@ class ResearchManager:
         self._status(job, text, progress)
 
     def view_block(self, job: dict[str, Any], raw: dict[str, Any]) -> None:
-        block = normalize_block(raw)
+        block = _block_with_lines(raw)
         if block:
-            # Absätze behalten (z. B. „Verknüpft mit: …“ in eigener Zeile)
-            lines = [_clip(line, 700) for line in str(raw.get("text") or "").split("\n")]
-            if len(lines) > 1:
-                block["text"] = _clip(" ".join(lines), 1200) if sum(map(len, lines)) > 1200 else "\n".join(l for l in lines if l)
             self._add_block(job, block)
 
     def view_done(self, job: dict[str, Any], fazit: str = "") -> None:
@@ -500,7 +520,7 @@ class ResearchManager:
         worker.join(20)                 # Brain hängt? Dann eben nur das Web
         cards = box.get("cards") or []
         for card in cards:
-            block = normalize_block(card)
+            block = _block_with_lines(card)
             if block:
                 self._add_block(job, block)
         job["_brain_treffer"] = len(cards)
