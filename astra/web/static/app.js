@@ -1245,7 +1245,8 @@ const Research = {
     const grid = $("board-grid");
     // Karte mit derselben Darstellung bauen, aber außerhalb des Rasters
     const before = grid.children.length;
-    this.addTile(block, false);
+    // Vergrößert den GANZEN Text zeigen (Brain-Karten haben im Dashboard nur einen Auszug)
+    this.addTile(block.volltext ? { ...block, text: block.volltext } : block, false);
     const big = grid.children.length > before ? grid.lastElementChild : null;
     if (!big) return;
     big.removeAttribute("title");
@@ -1274,9 +1275,12 @@ const Research = {
   fitZoom(big) {
     const p = big.querySelector("p");
     if (!p) return;
-    const tooTall = big.scrollHeight > big.clientHeight + 2 || p.scrollHeight > p.clientHeight + 2
-      || big.getBoundingClientRect().height > innerHeight * 0.9;
-    if (!tooTall) return;                                               // passt schon
+    // Natürliche Höhe messen (ohne Höhenbegrenzung) und mit dem Bildschirm vergleichen
+    big.style.maxHeight = "none";
+    big.style.overflow = "visible";
+    const natural = big.offsetHeight;
+    big.style.maxHeight = big.style.overflow = "";
+    if (natural <= innerHeight * 0.9) return;                           // passt schon
     big.classList.add("spalten");
     const over = () => p.scrollWidth > p.clientWidth + 2 || p.scrollHeight > p.clientHeight + 2;
     for (let size = 18; over() && size > 12; size -= 1) p.style.fontSize = `${size - 1}px`;
@@ -1339,10 +1343,13 @@ const Research = {
     const r = this.rand(tile);
     const art = tile.dataset.art;
     const textLen = (tile.querySelector("p")?.textContent || "").length;
+    // Feines Raster (Spalten ≈ 42 px + 16 px Abstand): 4 Spalten ≈ 216 px, 6 ≈ 332 px, 8 ≈ 448 px.
+    // Durch die feinen Schritte bleibt rechts kaum Platz ungenutzt.
     let c;
-    if (art === "zahl") c = 2;
-    else if (art === "text") c = textLen > 380 ? 3 : r() < 0.3 ? 3 : 2;
-    else c = r() < 0.55 ? 3 : 4;                      // Diagramme, Bilder, Videos größer
+    const x = r();
+    if (art === "zahl") c = x < 0.5 ? 4 : 5;
+    else if (art === "text") c = textLen > 380 ? (x < 0.5 ? 6 : 7) : x < 0.3 ? 6 : x < 0.65 ? 5 : 4;
+    else c = x < 0.55 ? 6 : 8;                        // Diagramme, Bilder, Videos größer
     c = Math.max(1, Math.min(c, cols));
     tile.style.gridColumn = `span ${c}`;
     const top = Math.round(r() * 28);

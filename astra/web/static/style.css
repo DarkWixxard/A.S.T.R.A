@@ -251,7 +251,7 @@ body.research .orb .wave { display: none; }
 .board[hidden], body.clear .board { display: none; }
 /* Minimal-Ansicht: unten gibt es keine Eingabeleiste – das Dashboard darf bis fast an den
    Rand gehen. Der untere Rand blendet weich aus, statt Karten hart abzuschneiden. */
-body.minimal .board { bottom: 14px; padding-bottom: 48px;
+body.minimal .board { left: 24px; right: 24px; bottom: 14px; padding: 8px 176px 48px 16px;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 36px), transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 36px), transparent); }
 .board::-webkit-scrollbar { width: 6px; }
@@ -285,7 +285,7 @@ body.minimal .board { bottom: 14px; padding-bottom: 48px;
 
 .t-text { grid-row: span 2; }
 /* freies Layout (web.dashboard_layout: "frei"): feines Raster, Größe und Versatz setzt app.js */
-.board-grid.frei { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: 8px;
+.board-grid.frei { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); grid-auto-rows: 8px;
   row-gap: 0; column-gap: 16px; align-items: start; padding-bottom: 20px; }
 /* Grafiken groß: Diagramme, Bilder und Videos über zwei Spalten und drei Zeilen */
 .t-diagramm { grid-column: span 2; grid-row: span 3; }
@@ -469,3 +469,6 @@ body.minimal.sleeping .orb { filter: brightness(.7); }
 .tile.zoomed.spalten p { flex: 1; min-height: 0; overflow: hidden; column-width: 380px; column-gap: 44px;
   column-fill: auto; column-rule: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .tile.zoomed.spalten p .more { break-inside: avoid; }
+/* Lichtstreifen-Effekt nicht in der vergrößerten Karte: Er bleibt nach dem Ablaufen
+   unterhalb der Karte stehen und erzeugte dort Leerraum zum Scrollen */
+.tile.zoomed::before { display: none; }

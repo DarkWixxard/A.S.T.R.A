@@ -230,8 +230,15 @@ class BrainView:
             kind = _type_label(node)
             tags = [str(t) for t in node.get("tags") or [] if str(t).lower() != kind.lower()]
             label = prefix + kind + (f" · {', '.join(tags[:2])}" if tags else "")
-            cards.append({"art": "text", "label": label, "titel": node.get("name") or "Eintrag",
-                          "text": "\n".join([t for t in [text, *extra] if t])})
+            raw_text = node.get("content") or node.get("description") or ""
+            full = _excerpt(raw_text, 8000)
+            if name and full.split("\n", 1)[0].strip().lower() == name:
+                full = full.split("\n", 1)[1] if "\n" in full else ""
+            card = {"art": "text", "label": label, "titel": node.get("name") or "Eintrag",
+                    "text": "\n".join([t for t in [text, *extra] if t])}
+            if len(full) > len(text) + 20:          # vergrößert: ganzer Eintrag
+                card["volltext"] = "\n".join([t for t in [full, *extra] if t])
+            cards.append(card)
         return cards
 
     def lookup(self, query: str, limit: int = 6) -> dict[str, Any]:
