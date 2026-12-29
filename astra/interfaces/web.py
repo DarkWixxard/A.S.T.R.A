@@ -442,8 +442,11 @@ def create_app(
             return True
 
         async def handle_message(text: str) -> None:
-            log.info("Nachricht: %s", text[:200].replace("\n", " "))
-            if await fast_path(text):
+            # WhatsApp: weder ins Log noch über fast_path in den Gesprächsverlauf der KI
+            is_private = getattr(brain, "is_private", None)
+            private = bool(is_private and is_private(text))
+            log.info("Nachricht: %s", "(WhatsApp)" if private else text[:200].replace("\n", " "))
+            if not private and await fast_path(text):
                 return
             async with busy:
                 try:
@@ -456,7 +459,7 @@ def create_app(
                     )
                     await ws.send_json({"type": "done", "text": reply})
                 except Exception as exc:
-                    log.exception("Antwort auf „%s“ fehlgeschlagen", text[:80])
+                    log.exception("Antwort auf „%s“ fehlgeschlagen", "(WhatsApp)" if private else text[:80])
                     await ws.send_json({"type": "error", "text": friendly_error(exc)})
 
         tasks: set[asyncio.Task] = set()

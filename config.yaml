@@ -29,6 +29,13 @@ provider: "gemini"
 # direkt aus, ohne KI-Modell – klappt also auch, wenn das Gemini-Limit aufgebraucht ist.
 quick_commands: true
 
+# WhatsApp: „Schreibe eine WhatsApp an Anna: …“ öffnet WhatsApp Desktop mit fertigem Text,
+# abschicken musst du selbst (Enter). Läuft ohne KI-Modell: Gemini/Claude sehen weder Text noch
+# Kontakte. Die Nummern stehen in data/whatsapp_kontakte.yaml. Siehe docs/WHATSAPP.md
+whatsapp:
+  enabled: true
+  landesvorwahl: "49"        # für Nummern, die mit 0 anfangen (49 = Deutschland, 43 = Österreich, 41 = Schweiz)
+
 # ------------------------------------------------------------
 #  Datenschutz: true = nichts Privates verlässt den Rechner.
 #  Verlangt provider: "ollama"; Sprachmodus nutzt dann Whisper und Piper/pyttsx3,
@@ -105,7 +112,7 @@ gemini:
 
 voice:
   # Spracherkennung: "google" (online, kostenlos, einfach) oder "whisper" (lokal, offline)
-  stt_engine: "google"
+  stt_engine: "whisper"
   whisper_model: "small"          # tiny | base | small | medium | large-v3
   # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online), "piper" (natürlich, offline)
   # oder "pyttsx3" (Stimme des Betriebssystems, offline)
@@ -121,7 +128,7 @@ voice:
   # Spracheingabe im HUD: "browser" (Chrome/Edge, Aufnahme geht an Google) oder
   # "server" (Whisper auf diesem Rechner, privat; pip install faster-whisper).
   # Im Nur-lokal-Modus immer "server".
-  web_stt: "browser"
+  web_stt: "server"
   # --- Stimme im Web-HUD (Browser-Stimmen) ---
   # Teil des Namens, z. B. "Katja", "Conrad", "Seraphina", "Florian". Leer = automatisch.
   # Einfacher: im HUD links unter "Optionen -> Stimme" auswählen (wird im Browser gemerkt).

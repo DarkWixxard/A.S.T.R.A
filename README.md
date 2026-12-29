@@ -177,7 +177,7 @@ Welche Modelle dein Schlüssel nutzen kann, zeigt `python -m astra --models`.
 | Befehl | Modus | Beschreibung |
 |---|---|---|
 | `python -m astra --tray` | **Desktop-App** | HUD als eigenes Fenster + Tray-Icon, läuft im Hintergrund weiter (Autostart möglich). Auch per Doppelklick auf `ASTRA.pyw`. → [docs/DESKTOP.md](docs/DESKTOP.md) |
-| `python -m astra --web` | **Web-HUD** | Oberfläche im Browser. Sprache läuft über den Browser – keine Zusatzpakete nötig. |
+| `python -m astra --web` | **Web-HUD** | Oberfläche im Browser. Spracherkennung mit Whisper auf deinem Rechner (`voice.web_stt`). |
 | `python -m astra --voice` | **Sprachmodus** | Reine Sprachsteuerung im Terminal (wie ein Smart-Speaker). |
 | `python -m astra` | **Text-Chat** | Klassischer Chat im Terminal. |
 | `python -m astra --models` | **Modelle** | Zeigt alle Gemini-Modelle, die du nutzen kannst. |
@@ -385,7 +385,8 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `gemini.web_search` | Websuche an/aus |
 | `voice.tts_engine` | `edge` (natürliche Stimme) oder `pyttsx3` (offline) |
 | `voice.edge_voice` | Stimme, z. B. `de-DE-SeraphinaMultilingualNeural`, `de-DE-ConradNeural` |
-| `voice.stt_engine` | `google` (online) oder `whisper` (offline, `pip install faster-whisper`) |
+| `voice.stt_engine` / `voice.web_stt` | Spracherkennung im Sprachmodus / im HUD: `whisper` / `server` (auf deinem Rechner, Standard) oder `google` / `browser` (online) |
+| `whatsapp.enabled` | WhatsApp vorbereiten, ohne dass die KI Text oder Kontakte sieht – Anleitung in [docs/WHATSAPP.md](docs/WHATSAPP.md) |
 | `voice.wake_word` | Aktivierungswort (Standard `hey astra`); Verhörer in `voice.wake_word_variants` |
 | `orte.heimat` | Startpunkt für „Restaurants in der Nähe“ und für Routen (Adresse oder „Breite, Länge“) |
 | `tools.blocked_paths` | Weitere gesperrte Ordner/Dateimuster (Schlüssel, `.env`, Browser-Profile sind immer gesperrt) |

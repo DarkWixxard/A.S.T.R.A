@@ -118,6 +118,7 @@ DEFAULTS: dict[str, Any] = {
     "brain": {"enabled": False, "url": "http://127.0.0.1:8000", "ca_file": "", "timeout": 15,
               "functions": False, "dashboard": True, "schnellsuche": True, "ansicht_treffer": 30},
     "spotify": {"enabled": True, "client_id": "", "redirect_port": 8888, "token_path": "data/spotify_token.json"},
+    "whatsapp": {"enabled": True, "landesvorwahl": "49"},
     "desktop": {"app_window": True, "open_on_start": True, "notifications": True},
     "agents": {
         "research": {"max_queries": 4, "max_pages": 8, "min_sources": 5, "max_minutes": 20,

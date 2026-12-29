@@ -151,7 +151,10 @@ def run_voice_chat(brain: AstraBrain, config: Config, speaker=None) -> None:
             command = heard if awake else _strip_wake_word(heard, wake_word, wake_variants)
             if command is None:
                 continue
-            console.print(f"[bold green]Du ›[/bold green] {heard}")
+            # Konsolenausgaben landen in der Logdatei – WhatsApp-Texte sollen dort nicht stehen
+            is_private = getattr(brain, "is_private", None)
+            shown = "(WhatsApp)" if is_private and is_private(command) else heard
+            console.print(f"[bold green]Du ›[/bold green] {shown}")
 
             if not command:
                 speaker.say("Ja?")
