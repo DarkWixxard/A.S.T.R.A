@@ -134,6 +134,7 @@ DEFAULTS: dict[str, Any] = {
         "google_bewertungen": True,
         "google_tageslimit": 25,
         "route_von_zuhause": True,
+        "sehenswert_radius_km": 10,
         "wander_radius_km": 5,
         "wander_max_treffer": 12,
         "wander_max_km": 30,

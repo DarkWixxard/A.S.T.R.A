@@ -74,7 +74,7 @@ body.geo-nomap .geo-item { opacity: 1; transform: none; }
 .geo-card.show { animation: gc-in .6s cubic-bezier(.2, .8, .2, 1); }
 @keyframes gc-in { from { opacity: 0; transform: translate(-30px, -46%); } }
 .gc-top { font-family: var(--font-title); font-size: 9.5px; letter-spacing: 3px; color: var(--accent); opacity: .75; }
-.gc-name { font-family: var(--font-title); font-weight: 900; font-size: 23px; line-height: 1.15; margin: 6px 0 2px;
+.gc-name { font-family: var(--font-title); font-weight: 900; font-size: 23px; line-height: 1.15; margin: 6px 0 2px; hyphens: auto; overflow-wrap: anywhere;
   text-shadow: 0 0 12px var(--glow); }
 .gc-kind { font-size: 14px; color: var(--accent); opacity: .9; }
 .gc-rings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 10px; }

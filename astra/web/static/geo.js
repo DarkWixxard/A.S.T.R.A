@@ -183,7 +183,7 @@ const Geo = {
     this.$("geo-title").textContent = msg.titel;
     this.$("geo-place").textContent = msg.ort;
     this.$("geo-status").textContent = "SCANNE";
-    this.$("geo-sub").textContent = `Suche ${msg.art === "wandern" ? "Wanderwege" : "Orte"} in OpenStreetMap …`;
+    this.$("geo-sub").textContent = `Suche ${{ wandern: "Wanderwege", sehenswert: "Sehenswürdigkeiten" }[msg.art] || "Orte"} in OpenStreetMap …`;
     this.$("geo-count").textContent = "--";
     this.$("geo-coords").textContent = this.coordText(msg.zentrum);
     document.body.classList.add("geo-busy");
@@ -223,12 +223,13 @@ const Geo = {
   /* ---------------------------------------------------------------- Kamera */
   fly(search, fromSpace, instant = false) {
     const center = search.zentrum;
-    // Wanderwege brauchen mehr Überblick: Höhe wächst mit dem Suchradius
-    const wide = search.art === "wandern" ? Math.max(1, search.radius_m / 2500) : 1;
+    // Wanderwege und Sehenswürdigkeiten brauchen mehr Überblick: Höhe wächst mit dem Suchradius
+    const far = search.art === "wandern" || search.art === "sehenswert";
+    const wide = far ? Math.max(1, search.radius_m / 2500) : 1;
     const C = window.Cesium;
     const cam = this.viewer.camera;
     this.stopOrbit();
-    const target = C.Cartesian3.fromDegrees(center.lon, center.lat - (search.art === "wandern" ? 0.047 : 0.055) * wide, 6200 * wide);
+    const target = C.Cartesian3.fromDegrees(center.lon, center.lat - (far ? 0.047 : 0.055) * wide, 6200 * wide);
     const orientation = { heading: 0, pitch: C.Math.toRadians(-52), roll: 0 };
     if (instant) {
       cam.setView({ destination: target, orientation });
@@ -417,7 +418,7 @@ const Geo = {
         ? [this.dist(p.laenge_m), `${this.hours(p.dauer_s)} h`, p.art]
         : [p.kueche.join(", ") || p.art, this.dist(p.entfernung_m)]).join(" · ")));
       li.append(mid);
-      if (p.typ !== "wanderung") li.append(this.el("i", "dot " + (p.offen === true ? "on" : p.offen === false ? "off" : "unk"),
+      if (p.typ !== "wanderung" && !(p.typ === "sehenswuerdigkeit" && p.offen == null)) li.append(this.el("i", "dot " + (p.offen === true ? "on" : p.offen === false ? "off" : "unk"),
                         null));
       li.title = p.typ === "wanderung" ? p.name : p.status || "Öffnungszeiten unbekannt";
       li.onclick = () => this.requestFocus(p.nr);
@@ -440,7 +441,8 @@ const Geo = {
     const walk = Math.max(1, Math.round(meters * 1.3 / 80));
     const distText = km < 1 ? `${Math.round(meters)} m` : `${km.toFixed(1).replace(".", ",")} km`;
     const g = p.google;
-    const single = p.typ === "ort";                 // einzelner Ort („zeig mir X auf der Karte“)
+    const sight = p.typ === "sehenswuerdigkeit";
+    const single = p.typ === "ort" || (sight && !g && p.offen == null);                 // einzelner Ort („zeig mir X auf der Karte“)
     this.$("gc-r3").hidden = single;
     this.$("gc-status").hidden = single;
     if (single) {
@@ -452,8 +454,9 @@ const Geo = {
       else this.ring("gc-r2", Math.min(1, car / 120), car >= 120 ? `${Math.round(car / 60)}h` : String(car),
                      car >= 120 ? "CA. MIT AUTO" : "MIN CA. AUTO");
       this.$("gc-kind").textContent = p.art;
-      this.$("gc-addr").textContent = p.adresse || "";
-      this.$("gc-hours").textContent = "";
+      this.$("gc-addr").textContent = p.beschreibung || p.adresse || "";
+      this.$("gc-hours").textContent = p.oeffnungszeiten || "";
+      this.$("gc-google").hidden = true;
       return;
     }
     if (g) {
@@ -475,7 +478,7 @@ const Geo = {
     this.ring("gc-r3", p.offen === true ? 1 : p.offen === false ? 0.08 : 0.4, open, "STATUS", p.offen === false);
     this.$("gc-status").textContent = (p.status || "Öffnungszeiten unbekannt").toUpperCase();
     this.$("gc-status").className = "gc-status " + (p.offen === true ? "on" : p.offen === false ? "off" : "");
-    this.$("gc-addr").textContent = p.adresse || "Adresse nicht hinterlegt";
+    this.$("gc-addr").textContent = (sight && p.beschreibung) || p.adresse || (sight ? "" : "Adresse nicht hinterlegt");
     this.$("gc-hours").textContent = p.oeffnungszeiten || "";
   },
 
@@ -486,7 +489,7 @@ const Geo = {
     const web = this.$("gc-web");
     web.hidden = !p.website;
     web.href = p.website || "#";
-    web.textContent = (p.website || "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 40);
+    web.textContent = /\.wikipedia\.org\//.test(p.website || "") ? "Wikipedia-Artikel" : (p.website || "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 40);
   },
 
   /* Detailkarte eines Wanderwegs: Länge, Gehzeit, Höhenmeter */

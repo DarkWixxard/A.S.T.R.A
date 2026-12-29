@@ -33,6 +33,20 @@ Läuft die Karte im HUD, öffnet ASTRA auch keine Karten-Webseite (Google Maps, 
 zusätzlich im Browser. Willst du ein Lokal doch bei Google Maps sehen, klick auf der Detailkarte
 auf „Quelle Google Maps“.
 
+## Sehenswürdigkeiten
+
+| Du sagst | Was passiert |
+|---|---|
+| „Zeig mir Kemnath auf der Karte“, danach „Zeige mir Sehenswürdigkeiten in der Umgebung“ | Burgen, Museen, Aussichtspunkte … rund um den Ort auf der Karte |
+| „Sehenswürdigkeiten in Nürnberg“ | dasselbe direkt für einen Ort |
+| „Zeig mir Nummer 3“ | Anflug mit Detailkarte, ASTRA erzählt kurz, was das ist |
+| „Route dorthin“ | Weg von zu Hause |
+
+„In der Umgebung“ meint den Ort, der gerade auf der Karte zu sehen ist. Ist keine Karte offen, sucht
+ASTRA rund um dein Zuhause. Das geht genauso mit „Restaurants in der Umgebung“ und Wanderwegen.
+Der Umkreis ist 10 km (`orte.sehenswert_radius_km`). Bekanntes mit Wikipedia-Artikel steht weiter
+vorn, Privates fehlt. Kleine Denkmäler erscheinen nur, wenn es einen Artikel dazu gibt.
+
 ## Wanderwege
 
 „Astra, such mir Wanderwege in Kemnath raus.“ öffnet dieselbe Karte. Jeder Weg ist als Linie
@@ -163,6 +177,7 @@ bei `heimat` grobe Koordinaten ein (z. B. die Straßenecke). Dann wird nichts ge
 | `heimat` | leer | Startpunkt für „in der Nähe“ und Routen |
 | `radius_km` | `3` | Suchradius, wenn du keinen nennst („im Umkreis von 10 km“ geht auch) |
 | `max_treffer` | `20` | so viele Marker höchstens |
+| `sehenswert_radius_km` | `10` | Suchradius für Sehenswürdigkeiten |
 | `wander_radius_km` | `5` | Suchradius für Wanderwege |
 | `wander_max_treffer` | `12` | so viele Wanderwege höchstens |
 | `wander_max_km` | `30` | längere Wege weglassen, wenn du keine Länge nennst |
