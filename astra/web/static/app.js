@@ -856,7 +856,13 @@ function setupServerRecognition() {
       const started = Date.now();
       recorder.onstop = async () => {
         clearInterval(watch);
-        if (!spoke || stopRequested) return onEnd();
+        if (!spoke || stopRequested) {
+          if (!spoke && !stopRequested && !$("opt-wake").checked) {
+            toast("Nichts gehört – ist das richtige Mikrofon gewählt und laut genug?");
+            hudLog("info", "Mikrofon: 8 s nichts gehört (Pegel unter -50 dB)");
+          }
+          return onEnd();
+        }
         setOrb("thinking", "erkennt Sprache");
         try {
           const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
@@ -867,7 +873,7 @@ function setupServerRecognition() {
           else if (data.text) {
             $("transcript").textContent = data.text;
             handleUtterance(data.text, started);
-          }
+          } else if (!$("opt-wake").checked) toast("Nicht verstanden – bitte noch einmal.");
         } catch { toast("Spracherkennung nicht erreichbar."); }
         if (orb.dataset.state === "thinking" && !state.busy) setOrb("idle");
         onEnd();
