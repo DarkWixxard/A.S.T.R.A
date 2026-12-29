@@ -20,6 +20,7 @@ from typing import Any, Callable
 from .config import Config
 from .log import audit
 from .tools import ToolRegistry
+from .whatsapp import WhatsApp
 
 # Füllwörter am Anfang/Ende, die am Befehl nichts ändern
 _LEAD = (r"(?:(?:hey|hei|hej|hi|he|hallo|ok|okay)[\s,]+)?(?:(?:astra|astrah|aster|astro|estra|austra)[\s,]*)?"
@@ -131,6 +132,7 @@ class QuickBrain:
         self._brain = brain
         self._registry = registry
         self._config = config
+        self._whatsapp = WhatsApp(config)
 
     @property
     def inner(self) -> Any:
@@ -138,6 +140,14 @@ class QuickBrain:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._brain, name)
+
+    def is_private(self, text: str) -> bool:
+        """True = bleibt auf diesem Rechner: nicht ans Modell, nicht ins Log (WhatsApp)."""
+        return self._whatsapp.handles(text)
+
+    def reset(self) -> None:
+        self._whatsapp.reset()
+        self._brain.reset()
 
     def try_quick(
         self,
@@ -173,7 +183,12 @@ class QuickBrain:
         on_status: Callable[[str], None] | None = None,
         confirm: Callable[[str, dict], bool] | None = None,
     ) -> str:
-        reply = self.try_quick(text, on_status, confirm)
+        if self.is_private(text):   # zuerst und unabhängig von quick_commands
+            if on_status:
+                on_status("bereitet WhatsApp vor")
+            reply: str | None = self._whatsapp.handle(text)
+        else:
+            reply = self.try_quick(text, on_status, confirm)
         if reply is None:
             return self._brain.ask(text, on_text, on_status, confirm)
         if on_text:

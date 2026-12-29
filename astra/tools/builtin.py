@@ -67,6 +67,7 @@ BLOCKED_FILES = {
     ".npmrc", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.pem", "*.key", "*.p12",
     "*.pfx", "*.kdbx", "*.kdb", "*.agilekeychain", "*.opvault", "*.1pif", "credentials*",
     "secrets.h", "secrets.*", "login data", "cookies", "key4.db", "logins.json",
+    "whatsapp_kontakte*",   # sonst könnte das KI-Modell die Nummern lesen
 }
 
 # Zeichen, die in einem Programmnamen nichts verloren haben (Shell-Steuerzeichen, Pfade)
