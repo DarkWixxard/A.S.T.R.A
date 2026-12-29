@@ -122,11 +122,11 @@ def test_preload_warms_up_model(config):
     calls = []
 
     def transcribe(audio, **kw):
-        calls.append((len(audio), kw["vad_filter"]))
+        calls.append((len(audio) if hasattr(audio, "__len__") else "aufnahme", kw["vad_filter"]))
         return iter([]), SimpleNamespace(duration=1.0)
     t = Transcriber(config, model=SimpleNamespace(transcribe=transcribe))
     t.preload()
     assert calls == [(16000, False), (16000, True)]
     t.preload()                                   # nur einmal pro Start, nie mittendrin
     t.transcribe(b"abc")
-    assert len(calls) == 3 and calls[-1][0] == 3
+    assert len(calls) == 3 and calls[-1][0] == "aufnahme"
