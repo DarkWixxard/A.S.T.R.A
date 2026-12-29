@@ -96,6 +96,16 @@ def is_deadline(exc: BaseException) -> bool:
         exc.code == 504 or "DEADLINE_EXCEEDED" in str(exc).upper())
 
 
+NETWORK_TIMEOUTS = ("ReadTimeout", "WriteTimeout", "PoolTimeout", "TimeoutException",
+                    "RemoteProtocolError", "ReadError")
+
+
+def is_network_timeout(exc: BaseException) -> bool:
+    """Verbindung zu Gemini hängt (keine Daten bis zum Zeitlimit) oder ist abgerissen.
+    Meist ein Hänger auf Googles Seite – ein neuer Versuch mit einem anderen Modell hilft oft."""
+    return type(exc).__name__ in NETWORK_TIMEOUTS
+
+
 def is_overloaded(exc: BaseException) -> bool:
     """Gemini-Server überlastet oder kurz gestört (503 UNAVAILABLE, 500, 502 …)."""
     return isinstance(exc, errors.ServerError) and exc.code in OVERLOAD_CODES and not is_deadline(exc)
@@ -472,6 +482,7 @@ class GeminiBrain:
             self.messages.append(types.Content(role="user", parts=[types.Part(text=text)]))
             answer_parts: list[str] = []
             started, requests, used_models = time.monotonic(), 0, []
+            hangs = 0                                  # Netzwerk-Hänger in dieser Antwort
 
             try:
                 for _round in range(MAX_TOOL_ROUNDS):
@@ -510,6 +521,21 @@ class GeminiBrain:
                             on_status(f"wechselt zu {self.model}")
                             strip_thought_signatures(self.messages)
                             attempt = 0
+                        except Exception as exc:  # noqa: BLE001 – Netzwerk-Hänger, siehe unten
+                            if not is_network_timeout(exc):
+                                raise
+                            # Gemini hat bis zum Zeitlimit nichts geschickt: einmal mit dem
+                            # nächsten Modell neu fragen (das hängende kurz zurückstellen)
+                            if len(answer_parts) != streamed_before or hangs >= 1 or len(self.models) <= 1:
+                                raise
+                            hangs += 1
+                            log.warning("Gemini (%s) hat nicht geantwortet (%s) – neuer Versuch mit Reservemodell",
+                                        model, type(exc).__name__)
+                            mark_busy(model, 300, "hat zuletzt nicht geantwortet")
+                            on_status(f"Gemini hängt – versucht {self.model}")
+                            strip_thought_signatures(self.messages)
+                            attempt = 0
+                            continue
 
                     if self.cancelled:
                         self._finish_cancelled(parts)
@@ -659,8 +685,8 @@ def _function_response(call: types.FunctionCall, response: dict[str, Any]) -> ty
     return types.Part.from_function_response(**kwargs)
 
 
-TIMEOUT_TEXT = ("Gemini hat zu lange nicht geantwortet – ich habe abgebrochen. Frag bitte noch einmal; "
-                "bei sehr langen Aufgaben hilft gemini.timeout_sekunden in config.yaml.")
+TIMEOUT_TEXT = ("Gemini hat zu lange nicht geantwortet – auch ein zweiter Versuch mit einem anderen "
+                "Modell nicht. Das liegt meist an Google; frag bitte gleich noch einmal.")
 
 
 def friendly_error(exc: BaseException) -> str:
