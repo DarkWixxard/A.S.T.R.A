@@ -686,14 +686,25 @@ const Geo = {
 
 // Erkennt „schließ die Karte“, „Karte zu“, „zeig die Karte wieder“ usw. (nur ganze Sätze)
 function mapCommand(text) {
-  const t = text.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim();
+  // „Astra, schließ die Karte“ und „Hast du es? Schließ die Karte.“: Aktivierungswort und
+  // Füllwörter weg (commandText), notfalls zählt nur der letzte Satz
+  const clean = (x) => (typeof commandText === "function" ? commandText(x)
+    : x.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim());
+  const whole = mapCommandOf(clean(text));
+  if (whole) return whole;
+  const parts = String(text || "").split(/(?<=[.!?])\s+/).filter((x) => x.trim());
+  return parts.length > 1 ? mapCommandOf(clean(parts[parts.length - 1])) : null;
+}
+
+function mapCommandOf(t) {
   if (!t || t.length > 60) return null;
   const obj = "(die |den |das )?(karte|wanderkarte|landkarte|map|globus|kartenansicht|route|suche)";
-  const tail = "( bitte| wieder| jetzt)*";
+  const tail = "( bitte| wieder| jetzt| zu)*";
   const close = [
-    new RegExp(`^(bitte )?(schließ|schliess|schließe|schliesse|beende|versteck|verstecke) ${obj}${tail}$`),
+    new RegExp(`^(bitte )?(schließ|schliess|schließe|schliesse|beende|versteck|verstecke|mach) ${obj}${tail}$`),
+    new RegExp(`^(bitte )?(schließ|schliess|schließe|schliesse|beende|versteck|verstecke) (wieder )?${obj}${tail}$`),
     new RegExp(`^(bitte )?(mach|blende) ${obj} (wieder )?(zu|aus|weg)${tail}$`),
-    new RegExp(`^${obj} (zu|weg|aus|schließen|schliessen|beenden|ausblenden|verstecken)${tail}$`),
+    new RegExp(`^${obj} (wieder )?(zu|zumachen|weg|aus|schließen|schliessen|beenden|ausblenden|verstecken)${tail}$`),
     new RegExp(`^(okay |ok |danke )?weg mit ${obj}${tail}$`),
   ];
   const open = [
