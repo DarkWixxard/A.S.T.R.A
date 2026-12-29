@@ -86,7 +86,19 @@ def test_missing_whisper_gives_hint(config, monkeypatch):
 
 def test_transcriber_uses_model(config):
     seg = SimpleNamespace(text=" Hallo Welt ")
-    model = SimpleNamespace(transcribe=lambda audio, language, vad_filter: ([seg], None))
+    model = SimpleNamespace(transcribe=lambda audio, language, vad_filter, **kw: ([seg], SimpleNamespace(duration=1.0)))
     assert Transcriber(config, model=model).transcribe(b"abc") == "Hallo Welt"
     with pytest.raises(ValueError):
         Transcriber(config, model=model).transcribe(b"0" * 10_000_001)
+
+
+def test_transcriber_fast_settings_and_preload(config):
+    seen = {}
+
+    def transcribe(audio, **kw):
+        seen.update(kw)
+        return [], SimpleNamespace(duration=0.5)
+    t = Transcriber(config, model=SimpleNamespace(transcribe=transcribe))
+    t.preload()                                   # Modell da -> nichts zu tun, kein Fehler
+    assert t.transcribe(b"abc") == ""
+    assert seen["beam_size"] == 1 and seen["condition_on_previous_text"] is False

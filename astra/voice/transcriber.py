@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import threading
+import time
 from typing import Any
 
 from ..config import Config
@@ -65,8 +67,19 @@ class Transcriber:
                     "Für die lokale Spracherkennung fehlt faster-whisper:  pip install faster-whisper") from exc
             _patch_pyav()
             log.info("Lade Whisper-Modell '%s' …", self.model_name)
-            self._model = WhisperModel(self.model_name, device="auto", compute_type="int8")
+            started = time.monotonic()
+            self._model = WhisperModel(self.model_name, device="auto", compute_type="int8",
+                                       cpu_threads=max(1, (os.cpu_count() or 4) - 1))
+            log.info("Whisper-Modell '%s' geladen (%.1f s)", self.model_name, time.monotonic() - started)
         return self._model
+
+    def preload(self) -> None:
+        """Modell schon beim Start laden, damit die erste Frage nicht darauf warten muss."""
+        try:
+            with self._lock:
+                self._load()
+        except Exception as exc:  # noqa: BLE001 – Vorladen ist nur ein Bonus
+            log.warning("Whisper-Modell konnte nicht vorgeladen werden: %s", exc)
 
     def transcribe(self, audio: bytes) -> str:
         if not audio:
@@ -75,5 +88,13 @@ class Transcriber:
             raise ValueError("Aufnahme zu lang.")
         with self._lock:  # ein Modell, eine Erkennung zur Zeit
             model = self._load()
-            segments, _info = model.transcribe(io.BytesIO(audio), language=self.language, vad_filter=True)
-            return " ".join(s.text.strip() for s in segments).strip()
+            started = time.monotonic()
+            # beam_size=1 + ohne Rückbezug auf vorherigen Text: deutlich schneller auf der CPU,
+            # für kurze Sprachbefehle praktisch gleich gut
+            segments, info = model.transcribe(io.BytesIO(audio), language=self.language, vad_filter=True,
+                                              beam_size=1, condition_on_previous_text=False)
+            text = " ".join(s.text.strip() for s in segments).strip()
+            log.info("Sprache erkannt in %.1f s (%.1f s Aufnahme, %d KB): %s",
+                     time.monotonic() - started, float(getattr(info, "duration", 0) or 0),
+                     len(audio) // 1024, text or "(nichts verstanden)")
+            return text

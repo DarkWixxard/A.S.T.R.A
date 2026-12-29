@@ -37,11 +37,11 @@ REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X
 from __future__ import annotations
 
 import asyncio
-import threading
 import json
 import logging
 import os
 import secrets
+import threading
 import time
 import urllib.parse
 import uuid
@@ -220,6 +220,12 @@ def create_app(
         })
 
     transcriber_box: dict[str, Any] = {}
+    if web_stt_mode(config) == "server" and transcriber is None and config.voice.get("whisper_vorladen", True):
+        # Whisper gleich im Hintergrund laden – sonst wartet die erste Spracheingabe darauf
+        from ..voice.transcriber import Transcriber
+
+        transcriber_box["t"] = Transcriber(config)
+        threading.Thread(target=transcriber_box["t"].preload, name="whisper-vorladen", daemon=True).start()
 
     @app.post("/api/stt")
     async def speech_to_text(request: Request) -> JSONResponse:
