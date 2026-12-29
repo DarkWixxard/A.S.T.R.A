@@ -328,3 +328,23 @@ def test_one_logfile_per_day_and_old_days_removed(tmp_path):
     finally:
         logging.getLogger("astra.test.daily").removeHandler(handler)
         handler.close()
+
+
+def test_pyav_without_metadata_errors_is_patched(monkeypatch):
+    import sys
+    import types
+    from astra.voice import transcriber
+    calls = []
+
+    def strict_open(source, mode="r", **kwargs):       # wie PyAV 19
+        if "metadata_errors" in kwargs:
+            raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
+        calls.append((source, mode))
+        return "container"
+
+    fake = types.SimpleNamespace(open=strict_open)
+    monkeypatch.setitem(sys.modules, "av", fake)
+    transcriber._patch_pyav()
+    transcriber._patch_pyav()                            # zweimal schadet nicht
+    assert fake.open("x", mode="r", metadata_errors="ignore") == "container"
+    assert calls == [("x", "r")]

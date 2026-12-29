@@ -23,6 +23,31 @@ class TranscriberUnavailable(RuntimeError):
     pass
 
 
+def _patch_pyav() -> None:
+    """faster-whisper ruft av.open(..., metadata_errors="ignore") auf. PyAV 19 kennt diesen
+    Parameter nicht mehr -> „open() got an unexpected keyword argument 'metadata_errors'“.
+    Dann den Parameter einfach weglassen (er betrifft nur kaputte Metadaten-Texte)."""
+    try:
+        import av
+    except ImportError:
+        return
+    original = av.open
+    if getattr(original, "_astra_patched", False):
+        return
+
+    def open_compat(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return original(*args, **kwargs)
+        except TypeError as exc:
+            if "metadata_errors" not in kwargs or "metadata_errors" not in str(exc):
+                raise
+            kwargs.pop("metadata_errors")
+            return original(*args, **kwargs)
+
+    open_compat._astra_patched = True  # type: ignore[attr-defined]
+    av.open = open_compat
+
+
 class Transcriber:
     def __init__(self, config: Config, model: Any | None = None) -> None:
         voice = config.voice
@@ -38,6 +63,7 @@ class Transcriber:
             except ImportError as exc:
                 raise TranscriberUnavailable(
                     "Für die lokale Spracherkennung fehlt faster-whisper:  pip install faster-whisper") from exc
+            _patch_pyav()
             log.info("Lade Whisper-Modell '%s' …", self.model_name)
             self._model = WhisperModel(self.model_name, device="auto", compute_type="int8")
         return self._model
