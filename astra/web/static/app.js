@@ -795,10 +795,21 @@ function bestAlternative(res) {
 }
 
 // Muster kommt vom Server (astra/wake.py), damit HUD und Sprachmodus gleich reagieren.
-function wakeRegex() {
-  if (state.wakePattern) return new RegExp(state.wakePattern, "i");
+function wakeRegex(extra = "") {
+  const flags = "i" + extra;
+  if (state.wakePattern) return new RegExp(state.wakePattern, flags);
   const esc = state.wakeWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[\\s,]+");
-  return new RegExp(`\\b${esc}\\b[,.!?]?`, "i");
+  return new RegExp(`\\b${esc}\\b[,.!?]?`, flags);
+}
+
+/* Befehl nach dem Aktivierungswort: „bla bla. Astra, such mir X“ -> „such mir X“.
+   Steht nichts dahinter („Such mir X, Astra“), zählt der Satz direkt davor. */
+function wakeCommand(text, m) {
+  const tidy = (t) => t.replace(wakeRegex("g"), " ").replace(/^[\s,.!?]+|[\s,]+$/g, "").replace(/\s{2,}/g, " ").trim();
+  const after = tidy(text.slice(m.index + m[0].length));
+  if (after) return after;
+  const before = text.slice(0, m.index).split(/(?<=[.!?])\s+/).filter((x) => tidy(x));
+  return before.length ? tidy(before[before.length - 1]) : "";
 }
 
 function handleUtterance(text, startedAt = Date.now()) {
@@ -808,10 +819,12 @@ function handleUtterance(text, startedAt = Date.now()) {
     Confirm.answer(text.replace(wakeRegex(), " "));
     return;
   }
-  if ($("opt-wake").checked && Date.now() > state.followUpUntil) {
+  // Rückfrage ohne Aktivierungswort nur, wenn die Aufnahme im Rückfrage-Fenster BEGANN –
+  // sonst rutschte z. B. Fernsehton aus einer langen Aufnahme als Nachricht durch
+  if ($("opt-wake").checked && Math.min(startedAt, Date.now()) > state.followUpUntil) {
     const m = text.match(wakeRegex());
     if (!m) return;
-    const cmd = (text.slice(0, m.index) + text.slice(m.index + m[0].length)).replace(/^[\s,.!?]+/, "").trim();
+    const cmd = wakeCommand(text, m);
     if (!cmd) { speak("Ja?"); state.followUpUntil = Date.now() + 8000; return; }
     send(cmd);
   } else {
@@ -824,7 +837,7 @@ function handleUtterance(text, startedAt = Date.now()) {
 // nur an ASTRA (POST /api/stt), nie an Google. Aufgenommen wird, solange gesprochen wird;
 // nach state.pauseMs Stille ist der Satz fertig. Im Aktivierungswort-Modus läuft das
 // dauerhaft weiter, erkannt wird aber nur, was nach Sprache klingt.
-const SPEECH_DB = -50;          // lauter als das = Sprache
+const SPEECH_DB = -50;          // mindestens so laut = Sprache (bei Grundrauschen höher, siehe Meter.speechLevel)
 function setupServerRecognition() {
   if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) {
     $("sys-mic").textContent = "nicht unterstützt";
@@ -880,7 +893,7 @@ function setupServerRecognition() {
       };
       const watch = setInterval(() => {
         const now = Date.now();
-        if (Meter.rms > SPEECH_DB) { spoke = true; lastVoice = now; }
+        if (Meter.rms > Meter.speechLevel()) { spoke = true; lastVoice = now; }
         const silentFor = now - lastVoice;
         if ((spoke && silentFor > state.pauseMs) || now - started > 30000
             || (!spoke && !$("opt-wake").checked && now - started > 8000)
@@ -910,6 +923,11 @@ const Meter = {
   stream: null,
   peak: -90,
   rms: -90,
+  noise: -60,
+
+  /* Ab welchem Pegel es als Sprache zählt: 10 dB über dem Grundrauschen, mindestens -50 dB.
+     Sonst endet eine Aufnahme bei lauter Umgebung nie (immer 30 s) und sammelt alles ein. */
+  speechLevel() { return Math.max(SPEECH_DB, this.noise + 10); },
 
   async start() {
     if (this.stream || !navigator.mediaDevices?.getUserMedia) return;
@@ -929,6 +947,8 @@ const Meter = {
       const pk = this.muted ? -90 : Math.max(-90, 20 * Math.log10(max || 1e-9));
       this.peak = Math.max(pk, this.peak - 0.6);          // Spitzenwert fällt langsam ab
       this.rms = rms;
+      // Grundrauschen (Lüfter, Fernseher …) mitlernen: sinkt schnell, steigt langsam
+      this.noise = rms < this.noise ? this.noise + (rms - this.noise) * 0.05 : Math.min(-30, this.noise + (rms - this.noise) * 0.0003);
       $("lvl").textContent = rms.toFixed(1);
       $("pk").textContent = this.peak.toFixed(1);
       $("meter-fill").style.width = `${Math.min(100, Math.max(0, (rms + 70) / 60 * 100))}%`;

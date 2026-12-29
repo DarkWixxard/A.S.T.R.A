@@ -102,3 +102,17 @@ def test_transcriber_fast_settings_and_preload(config):
     t.preload()                                   # Modell da -> nichts zu tun, kein Fehler
     assert t.transcribe(b"abc") == ""
     assert seen["beam_size"] == 1 and seen["condition_on_previous_text"] is False
+
+
+def test_whisper_phantoms_are_filtered():
+    from astra.voice.transcriber import clean_segments
+
+    def seg(text, no_speech=0.1, logprob=-0.3, ratio=1.5):
+        return SimpleNamespace(text=text, no_speech_prob=no_speech, avg_logprob=logprob, compression_ratio=ratio)
+    assert clean_segments([seg(" Sorry for that.")]) == ""                         # typischer Phantomsatz
+    assert clean_segments([seg("Musik", no_speech=0.9, logprob=-1.0)]) == ""       # keine Sprache
+    loop = " ".join(["Es ist cool."] * 9)
+    assert clean_segments([seg("Such mir Wanderwege."), seg(loop, ratio=3.1)]) == "Such mir Wanderwege."
+    assert clean_segments([seg("Ich denke, AI ist cool. Es ist cool. Es ist cool. Es ist cool.")]) \
+        == "Ich denke, AI ist cool. Es ist cool."
+    assert clean_segments([seg("Astra, zeig mir Nummer 3.")]) == "Astra, zeig mir Nummer 3."
