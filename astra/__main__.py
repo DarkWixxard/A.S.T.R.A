@@ -8,7 +8,7 @@ import sys
 
 from .brain import AstraBrain, create_brain, provider_of
 from .config import load_config
-from .log import capture_console, log_start, setup_logging
+from .log import capture_console, current_log_file, log_start, setup_logging
 from .storage import open_storage
 from .memory import Memory
 from .notify import Notifier, console_channel
@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     mode_name = next((m for m in ("voice", "web", "tray", "models", "spotify_login") if getattr(args, m)), "konsole")
     log_start(mode_name)
     if mode_name in ("web", "tray", "voice", "konsole"):
-        print(f"  Logdatei: {log_folder / 'astra.log'}")
+        print(f"  Logdatei von heute: {current_log_file() or log_folder}")
     for note in enforce_local_only(config):
         print(f"  [nur lokal] {note}")
     if args.spotify_login:
