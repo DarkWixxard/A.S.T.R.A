@@ -218,6 +218,7 @@ Zum Beenden des Gesprächs: *„Stopp“*. Programm beenden: `Strg+C`.
 - „Was sind die neuesten Nachrichten zu SpaceX?“ → Websuche
 - „Such mir Restaurants in der Nähe“ → 3D-Karte, dann „Zeig mir Nummer 3“ und „Zeig mir eine Route dorthin“
 - „Öffne mir den Kölner Dom auf der Karte“ / „Zeig mir Kemnath auf der Karte“ → einzelner Ort, Adresse oder Sehenswürdigkeit auf der 3D-Karte
+- „Zeige mir Sehenswürdigkeiten in der Umgebung“ → Burgen, Museen, Aussichtspunkte … rund um den Ort auf der Karte
 - „Schreib mir eine Einkaufsliste in die Datei einkauf.txt“ → mit Rückfrage
 - „Wie viel Speicher belegt mein Download-Ordner?“ → Terminal, mit Rückfrage
 

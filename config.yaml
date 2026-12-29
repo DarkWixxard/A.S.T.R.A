@@ -182,6 +182,7 @@ orte:
   # Pro angesehenem Lokal genau ein Abruf; danach Schluss für heute (Kostenschutz).
   google_bewertungen: true
   google_tageslimit: 25      # ≈ 750 im Monat, unter der kostenlosen Menge von Google
+  sehenswert_radius_km: 10   # Suchradius für „Sehenswürdigkeiten in der Umgebung“
   # Wanderwege („such mir Wanderwege in Kemnath“)
   wander_radius_km: 5        # Suchradius
   wander_max_treffer: 12     # so viele Wege zeigt die Karte höchstens

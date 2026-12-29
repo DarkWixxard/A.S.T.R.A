@@ -36,6 +36,7 @@ import urllib.request
 from datetime import datetime
 from typing import Any, Callable
 
+from . import sights
 from . import trails as wege
 from .config import Config
 
@@ -58,6 +59,8 @@ KATEGORIEN: dict[str, tuple[str, str, str]] = {
     "supermarkt": ("shop", "supermarket", "SUPERMÄRKTE"),
     "apotheke": ("amenity", "pharmacy", "APOTHEKEN"),
     "tankstelle": ("amenity", "fuel", "TANKSTELLEN"),
+    # eigene Abfrage über mehrere OSM-Schlüssel, siehe sights.py
+    sights.KATEGORIE: ("tourism", "", "SEHENSWÜRDIGKEITEN"),
 }
 
 # Deutsche Begriffe -> OSM-cuisine-Werte
@@ -96,6 +99,9 @@ _DAY_DE = {"Mo": "Mo", "Tu": "Di", "We": "Mi", "Th": "Do", "Fr": "Fr", "Sa": "Sa
 _COORD_RE = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
 _NAEHE_RE = re.compile(r"^(?:|hier|in der nähe|in meiner nähe|nähe|um mich herum|bei mir|zuhause|zu hause|daheim)$",
                        re.IGNORECASE)
+# „in der Umgebung“: rund um den Ort, der gerade auf der Karte zu sehen ist
+_UMGEBUNG_RE = re.compile(r"^(?:in der |in dieser |die |der )?(?:umgebung|gegend)(?: davon)?$|^(?:dort|da|rundherum|drumherum)$",
+                          re.IGNORECASE)
 
 
 class PlacesError(RuntimeError):
@@ -362,6 +368,8 @@ def rank_places(places: list[dict[str, Any]], limit: int, nur_offen: bool = Fals
 
 def overpass_query(lat: float, lon: float, radius_m: int, kategorie: str, kueche: str = "",
                    diaet: str = "", name: str = "") -> str:
+    if kategorie == sights.KATEGORIE:
+        return sights.sights_query(lat, lon, radius_m, _ql(re.escape(name)))
     key, values, _ = KATEGORIEN.get(kategorie, KATEGORIEN["restaurant"])
     filters = f'["{key}"~"^({values})$"]'
     if kueche:
@@ -448,26 +456,34 @@ class PlacesManager:
                name: str = "", jetzt_offen: bool = False, radius_km: float | None = None,
                now: datetime | None = None) -> dict[str, Any]:
         kategorie = kategorie if kategorie in KATEGORIEN else "restaurant"
-        radius_km = float(radius_km or self.settings.get("radius_km", 3) or 3)
+        sehenswert = kategorie == sights.KATEGORIE
+        art = "sehenswert" if sehenswert else "orte"
+        standard = self.settings.get("sehenswert_radius_km", 10) if sehenswert else self.settings.get("radius_km", 3)
+        radius_km = float(radius_km or standard or 3)
         radius_m = int(min(max(radius_km, 0.3), 25) * 1000)
         rid = datetime.now().strftime("%Y%m%d-%H%M%S")
         titel = KATEGORIEN[kategorie][2]
-        if kueche:
+        if kueche and not sehenswert:
             titel = f"{kueche.upper()} // {titel}"
         where, heimat, ort_name = self._locate(ort)
-        self.emit({"type": "orte_start", "id": rid, "titel": titel, "ort": ort_name, "art": "orte",
+        self.emit({"type": "orte_start", "id": rid, "titel": titel, "ort": ort_name, "art": art,
                    "radius_m": radius_m, "zentrum": {"lat": where["lat"], "lon": where["lon"]}})
         try:
             query = overpass_query(where["lat"], where["lon"], radius_m, kategorie, kueche, diaet, name)
             data = self._overpass(query)
             center = (where["lat"], where["lon"])
-            places = [p for p in (normalize_element(el, center, now) for el in data.get("elements", [])) if p]
-            places = rank_places(places, int(self.settings.get("max_treffer", 20) or 20), jetzt_offen)
+            limit = int(self.settings.get("max_treffer", 20) or 20)
+            pairs = [(p, el["tags"]) for el in data.get("elements", []) if (p := normalize_element(el, center, now))]
+            if sehenswert:
+                places = sights.rank_sights([s for p, tags in pairs if (s := sights.extend(p, tags))],
+                                            limit, radius_m, jetzt_offen)
+            else:
+                places = rank_places([p for p, _ in pairs], limit, jetzt_offen)
         except PlacesError as exc:
             self.emit({"type": "orte_fehler", "id": rid, "text": str(exc)})
             raise
         result = {
-            "id": rid, "titel": titel, "ort": ort_name, "art": "orte",
+            "id": rid, "titel": titel, "ort": ort_name, "art": art,
             "zentrum": {"lat": where["lat"], "lon": where["lon"]},
             "radius_m": radius_m,
             "heimat": {"lat": heimat["lat"], "lon": heimat["lon"]} if heimat else None,
@@ -478,13 +494,17 @@ class PlacesManager:
 
     def _locate(self, ort: str) -> tuple[dict[str, Any], dict[str, Any] | None, str]:
         """(Suchmittelpunkt, Startpunkt für Routen oder None, Anzeigename)"""
-        naehe = bool(_NAEHE_RE.match(ort.strip().lower()))
+        ort = ort.strip()
+        gezeigt = self.current if self.open and _UMGEBUNG_RE.match(ort) else None
+        naehe = not gezeigt and bool(_NAEHE_RE.match(ort) or _UMGEBUNG_RE.match(ort))
         try:
             heimat = self.home() if naehe or self.settings.get("route_von_zuhause", True) else None
         except PlacesError:
             if naehe:
                 raise
             heimat = None
+        if gezeigt:
+            return {**gezeigt["zentrum"], "name": gezeigt["ort"]}, heimat, gezeigt["ort"]
         where = heimat if naehe and heimat else self.geocode(ort)
         return where, heimat, "IN DER NÄHE" if naehe else where["name"].upper()
 
@@ -748,6 +768,15 @@ def _http_json(url: str, data: bytes | None = None, timeout: float = 15) -> Any:
 # ---------------------------------------------------------------- Texte für das Modell
 def summary_for_model(result: dict[str, Any], top: int = 5) -> dict[str, Any]:
     orte = result["orte"]
+    if result.get("art") == "sehenswert" and orte:
+        return {
+            "anzahl": len(orte), "ort": result["ort"],
+            "treffer": [{"nr": p["nr"], "name": p["name"], "art": p["art"],
+                         "entfernung": _dist_text(p["entfernung_m"])} for p in orte[:top + 3]],
+            "hinweis": ("Die Karte mit allen Sehenswürdigkeiten ist im HUD zu sehen. Sag in 1–2 Sätzen, wie viele "
+                        "du gefunden hast, und nenne 2–3 davon mit Nummer. Der Benutzer kann „zeig mir Nummer 3“ "
+                        "oder „Route dorthin“ sagen."),
+        }
     return {
         "anzahl": len(orte),
         "ort": result["ort"],

@@ -733,20 +733,21 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
 
     @registry.tool(
         "find_places",
-        "Sucht Restaurants, Cafés, Bars, Imbisse und andere Orte (OpenStreetMap) und zeigt sie im HUD "
+        "Sucht Restaurants, Cafés, Bars, Imbisse, Sehenswürdigkeiten und andere Orte (OpenStreetMap) und zeigt sie im HUD "
         "auf einer 3D-Karte: der Globus zoomt auf den Ort, die Treffer erscheinen als Marker mit Liste. "
         "Benutze das bei „such mir Restaurants in der Nähe“, „wo gibt es Sushi in Erlangen“, „ein Café, "
-        "das jetzt offen hat“. Die Liste hat keine Bewertungen – erfinde keine.",
+        "das jetzt offen hat“, „zeige mir Sehenswürdigkeiten in der Umgebung“ (kategorie sehenswuerdigkeit). Die Liste hat keine Bewertungen – erfinde keine.",
         properties={
             "kategorie": {"type": "string", "enum": list(KATEGORIEN),
                           "description": "Art des Ortes; Standard restaurant"},
-            "ort": {"type": "string", "description": "Stadt, Stadtteil oder Adresse. Leer = in der Nähe des Benutzers"},
+            "ort": {"type": "string", "description": "Stadt, Stadtteil oder Adresse. \"umgebung\" = rund um den Ort, "
+                    "der gerade auf der Karte ist (für „in der Umgebung“, „dort“). Leer = in der Nähe des Benutzers"},
             "kueche": {"type": "string", "description": "Küche, z. B. italienisch, sushi, döner, indisch, burger (optional)"},
             "diaet": {"type": "string", "enum": ["", "vegan", "vegetarisch", "glutenfrei"],
                       "description": "nur Orte mit diesem Angebot (optional)"},
             "name": {"type": "string", "description": "Teil des Namens, wenn ein bestimmtes Lokal gesucht ist (optional)"},
             "jetzt_offen": {"type": "boolean", "description": "nur Orte, die gerade geöffnet haben"},
-            "radius_km": {"type": "number", "description": "Suchradius in km (Standard 3)"},
+            "radius_km": {"type": "number", "description": "Suchradius in km, nur wenn genannt (Standard 3, Sehenswürdigkeiten 10)"},
         },
         status="sucht Orte",
     )
@@ -765,7 +766,8 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
         "Höhenmeter und Gehzeit. Benutze das bei „such mir Wanderwege in Kemnath raus“, „eine Rundwanderung "
         "in der Nähe, höchstens 2 Stunden“. Einzelnen Weg genauer zeigen: show_place.",
         properties={
-            "ort": {"type": "string", "description": "Stadt, Ortsteil oder Gegend. Leer = in der Nähe des Benutzers"},
+            "ort": {"type": "string", "description": "Stadt, Ortsteil oder Gegend. \"umgebung\" = rund um den Ort, "
+                    "der gerade auf der Karte ist. Leer = in der Nähe des Benutzers"},
             "nur_rundwege": {"type": "boolean", "description": "nur Rundwege, wenn der Benutzer das möchte"},
             "min_km": {"type": "number", "description": "Mindestlänge in km (optional)"},
             "max_km": {"type": "number", "description": "Höchstlänge in km (optional)"},
@@ -832,6 +834,11 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
                "merkmale": p["merkmale"],
                "hinweis": "Beschreib den Ort in 1–2 Sätzen. Bewertung nur nennen, wenn sie hier steht "
                           "(dann „laut Google“), sonst keine erfinden."}
+        if p.get("typ") == "sehenswuerdigkeit":
+            out.pop("kueche")
+            out.update({k: p[k] for k in ("beschreibung", "wikipedia") if p.get(k)})
+            out["hinweis"] = ("Erzähl in 2–3 Sätzen, was das ist. Sag nur, was hier steht oder was du sicher weißt. Will "
+                              "der Benutzer mehr wissen, lies den Wikipedia-Artikel mit fetch_url (falls angegeben).")
         if p.get("google"):
             g = p["google"]
             out["google_bewertung"] = f"{g['bewertung']} von 5 Sternen ({g['anzahl']} Bewertungen)"
