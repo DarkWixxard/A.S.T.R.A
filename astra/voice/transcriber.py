@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+import re
 import threading
 import time
 from typing import Any
@@ -19,6 +20,44 @@ from ..config import Config
 log = logging.getLogger("astra.stt")
 
 MAX_AUDIO_BYTES = 10_000_000
+
+
+# Sätze, die Whisper bei Rauschen oder Stille gern „erfindet“ (aus Untertiteln gelernt)
+PHANTOM_PHRASES = {
+    "sorry for that", "so basically", "thank you", "thanks for watching", "thank you for watching",
+    "untertitel im auftrag des zdf", "untertitel der amara.org-community", "untertitelung des zdf",
+    "vielen dank fürs zuschauen", "vielen dank für ihre aufmerksamkeit", "bis zum nächsten mal",
+    "tschüss", "danke", "copyright wdr", "swr 2020", "musik",
+}
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^\wäöüß ]+", "", text.lower()).strip()
+
+
+def clean_segments(segments: Any) -> str:
+    """Nur Abschnitte behalten, die wirklich nach Sprache klingen: Whisper liefert bei
+    Rauschen, Musik oder Fernsehen im Hintergrund sonst erfundene oder endlos wiederholte Sätze."""
+    parts: list[str] = []
+    for seg in segments:
+        text = str(getattr(seg, "text", "")).strip()
+        if not text:
+            continue
+        no_speech = float(getattr(seg, "no_speech_prob", 0) or 0)
+        logprob = float(getattr(seg, "avg_logprob", 0) or 0)
+        ratio = float(getattr(seg, "compression_ratio", 0) or 0)
+        if no_speech > 0.6 and logprob < -0.8:        # vermutlich gar keine Sprache
+            continue
+        if ratio > 2.4 or logprob < -1.2:              # Wiederholungsschleife / sehr unsicher
+            continue
+        parts.append(text)
+    # Wiederholte Sätze („Es ist cool. Es ist cool. …“) nur einmal
+    sentences: list[str] = []
+    for sentence in re.split(r"(?<=[.!?])\s+", " ".join(parts)):
+        if sentence and (not sentences or _norm(sentence) not in {_norm(x) for x in sentences[-3:]}):
+            sentences.append(sentence)
+    text = " ".join(sentences).strip()
+    return "" if _norm(text) in PHANTOM_PHRASES else text
 
 
 class TranscriberUnavailable(RuntimeError):
@@ -93,7 +132,7 @@ class Transcriber:
             # für kurze Sprachbefehle praktisch gleich gut
             segments, info = model.transcribe(io.BytesIO(audio), language=self.language, vad_filter=True,
                                               beam_size=1, condition_on_previous_text=False)
-            text = " ".join(s.text.strip() for s in segments).strip()
+            text = clean_segments(segments)
             log.info("Sprache erkannt in %.1f s (%.1f s Aufnahme, %d KB): %s",
                      time.monotonic() - started, float(getattr(info, "duration", 0) or 0),
                      len(audio) // 1024, text or "(nichts verstanden)")
