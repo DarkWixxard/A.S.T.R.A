@@ -151,7 +151,10 @@ function speakOne(clean, onEnd) {
   u.onend = () => {
     if (!speechSynthesis.speaking && !speechSynthesis.pending) {
       setOrb("idle");
-      state.followUpUntil = Date.now() + 8000;
+      // Antworten ohne „Astra“ nur, wenn ASTRA eine FRAGE gestellt hat. Früher öffnete jede
+      // Antwort 8 s lang das Mikrofon – dann rutschten Fernseher/Videos im Hintergrund als
+      // Nachricht durch, ASTRA antwortete, das Fenster ging wieder auf … (Kettenreaktion)
+      if (/\?\s*["“”»]?\s*$/.test(clean)) state.followUpUntil = Date.now() + 8000;
     }
     onEnd?.();
   };
@@ -812,7 +815,7 @@ function wakeCommand(text, m) {
   return before.length ? tidy(before[before.length - 1]) : "";
 }
 
-function handleUtterance(text, startedAt = Date.now()) {
+function handleUtterance(text, startedAt = Date.now(), durationMs = 0) {
   if (Confirm.pending) {
     if (Confirm.deaf(startedAt)) return;
     // „Hey ASTRA, ja“ ist auch eine Antwort
@@ -821,7 +824,9 @@ function handleUtterance(text, startedAt = Date.now()) {
   }
   // Rückfrage ohne Aktivierungswort nur, wenn die Aufnahme im Rückfrage-Fenster BEGANN –
   // sonst rutschte z. B. Fernsehton aus einer langen Aufnahme als Nachricht durch
-  if ($("opt-wake").checked && Math.min(startedAt, Date.now()) > state.followUpUntil) {
+  // Rückfrage-Antworten sind kurz: eine lange Aufnahme ohne „Astra“ ist Hintergrundton
+  const followUp = Math.min(startedAt, Date.now()) <= state.followUpUntil && durationMs <= 15000;
+  if ($("opt-wake").checked && !followUp) {
     const m = text.match(wakeRegex());
     if (!m) return;
     const cmd = wakeCommand(text, m);
@@ -868,6 +873,7 @@ function setupServerRecognition() {
       let spoke = false, lastVoice = Date.now();
       const started = Date.now();
       recorder.onstop = async () => {
+        const stoppedAt = Date.now();
         clearInterval(watch);
         if (!spoke || stopRequested) {
           if (!spoke && !stopRequested && !$("opt-wake").checked) {
@@ -885,7 +891,7 @@ function setupServerRecognition() {
           if (!res.ok) { toast(data.detail || "Spracherkennung fehlgeschlagen."); stopRequested = true; }
           else if (data.text) {
             $("transcript").textContent = data.text;
-            handleUtterance(data.text, started);
+            handleUtterance(data.text, started, stoppedAt - started);
           } else if (!$("opt-wake").checked) toast("Nicht verstanden – bitte noch einmal.");
         } catch { toast("Spracherkennung nicht erreichbar."); }
         if (orb.dataset.state === "thinking" && !state.busy) setOrb("idle");
