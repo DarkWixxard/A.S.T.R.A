@@ -30,7 +30,7 @@ REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X
        GET /api/research          Verlauf der Recherchen
        GET /api/research/current  laufende Recherche (falls vorhanden)
        GET /api/research/{id}     eine gespeicherte Recherche
-       GET /api/orte/current      letzte Ortssuche (Karte)
+       GET /api/orte/current      letzte Orts- oder Wanderweg-Suche (Karte)
        POST /api/orte/close       Karte schließen / POST /api/orte/reopen wieder zeigen (X-Astra-Token)
 """
 

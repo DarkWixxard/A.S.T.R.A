@@ -33,6 +33,31 @@ Läuft die Karte im HUD, öffnet ASTRA auch keine Karten-Webseite (Google Maps, 
 zusätzlich im Browser. Willst du ein Lokal doch bei Google Maps sehen, klick auf der Detailkarte
 auf „Quelle Google Maps“.
 
+## Wanderwege
+
+„Astra, such mir Wanderwege in Kemnath raus.“ öffnet dieselbe Karte. Jeder Weg ist als Linie
+eingezeichnet, in der Liste stehen Länge, Gehzeit und ob es ein Rundweg ist.
+
+| Du sagst | Was passiert |
+|---|---|
+| „Such mir Wanderwege in Kemnath raus“ / „…in der Nähe“ | bis zu 12 markierte Wege im Umkreis von 5 km |
+| „Nur Rundwege, höchstens 2 Stunden“ / „zwischen 5 und 10 km“ | Filter nach Art, Gehzeit oder Länge |
+| „Zeig mir Nummer 2 genauer“ | der Weg leuchtet, Detailkarte mit Länge, Gehzeit, Höhenmetern und Markierung; ASTRA sagt, wie lange die Tour dauert |
+| „Zeig mir die Route dorthin“ | Anfahrt von zu Hause zum Einstieg |
+
+**So entsteht die Gehzeit:** Die Länge kommt aus dem eingezeichneten Verlauf, die Höhenmeter aus
+einem freien Höhenmodell. Gerechnet wird nach DIN 33466: 4 km/h in der Ebene, 300 Höhenmeter pro
+Stunde bergauf und 500 bergab. Pausen sind nicht enthalten. Gehst du schneller oder langsamer,
+ändere `orte.wander_tempo_kmh`. Die Höhenmeter sind Näherungswerte. Sind keine Höhendaten
+erreichbar, steht auf der Karte „Gehzeit ohne Steigungen“.
+
+**Einstieg:** Bei Rundwegen ist das der Punkt, der am nächsten an der Ortsmitte liegt, sonst das
+nähere Ende des Weges. Ein Parkplatz ist dort nicht unbedingt.
+
+Gezeigt werden nur Wege, die in OpenStreetMap als Wanderweg eingetragen sind. Ob ein Weg gerade
+gesperrt oder zugewachsen ist, weiß ASTRA nicht. Fernwege über 30 km fehlen in der Liste, außer du
+nennst selbst eine größere Länge.
+
 ## Einrichten
 
 Nichts zu installieren und kein Schlüssel nötig. Trag in `config.yaml` deinen Startpunkt ein:
@@ -50,6 +75,8 @@ Ist `heimat` leer, nimmt ASTRA `tools.default_location` (die Stadtmitte).
 |---|---|
 | Restaurants, Küche, Öffnungszeiten, Adresse, Website | [OpenStreetMap](https://www.openstreetmap.org) über die Overpass API |
 | Ort/Adresse → Koordinaten | Nominatim (OpenStreetMap) |
+| Wanderwege mit Verlauf und Markierung | OpenStreetMap über die Overpass API |
+| Höhenmeter der Wanderwege | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (AWS Open Data, ohne Schlüssel) |
 | Route und Dauer (Auto, Rad, zu Fuß) | OSRM auf routing.openstreetmap.de |
 | Satellitenbild | Esri World Imagery |
 | 3D-Globus | [CesiumJS](https://cesium.com/platform/cesiumjs/) (Open Source, wird beim ersten Öffnen der Karte geladen) |
@@ -136,6 +163,11 @@ bei `heimat` grobe Koordinaten ein (z. B. die Straßenecke). Dann wird nichts ge
 | `heimat` | leer | Startpunkt für „in der Nähe“ und Routen |
 | `radius_km` | `3` | Suchradius, wenn du keinen nennst („im Umkreis von 10 km“ geht auch) |
 | `max_treffer` | `20` | so viele Marker höchstens |
+| `wander_radius_km` | `5` | Suchradius für Wanderwege |
+| `wander_max_treffer` | `12` | so viele Wanderwege höchstens |
+| `wander_max_km` | `30` | längere Wege weglassen, wenn du keine Länge nennst |
+| `wander_tempo_kmh` | `4` | dein Gehtempo in der Ebene |
+| `hoehen_url` | Terrain Tiles (AWS) | Höhenkacheln im Terrarium-Format; leer = Gehzeit ohne Steigungen |
 | `google_bewertungen` | `true` | Google-Bewertungen nutzen, wenn `GOOGLE_MAPS_API_KEY` gesetzt ist |
 | `google_tageslimit` | `25` | höchstens so viele Google-Abrufe pro Tag (`0` = nie) |
 | `aktiv` | `true` | Orte-Suche ganz abschalten |
