@@ -193,18 +193,15 @@ orte:
 
 # ------------------------------------------------------------
 #  Nextcloud (nur lesen: Kalender, Aufgaben, Notizen, Deck, Dateien)
-#  Leer lassen = aus. Eigener Benutzer "astra" mit App-Passwort empfohlen;
+#  Ohne NEXTCLOUD_URL = aus. Eigener Benutzer "astra" mit App-Passwort empfohlen;
 #  das App-Passwort gehört NUR in die .env:  NEXTCLOUD_APP_PASSWORD=...
 #  Details: docs/NEXTCLOUD.md
 # ------------------------------------------------------------
 nextcloud:
-  # Adresse und Benutzer stehen besser in der .env (NEXTCLOUD_URL, NEXTCLOUD_USER) –
-  # dort gesetzte Werte gelten vor diesen hier.
-  url: ""                    # z. B. https://cloud.example.de (nur HTTPS)
-  user: ""
+  # Adresse, Benutzer und Ordner stehen in der .env (Vorlage: .env.example):
+  # NEXTCLOUD_URL (nur HTTPS), NEXTCLOUD_USER, NEXTCLOUD_FOLDERS=/ASTRA,/Dokumente
   ca_file: ""                # eigene CA im Heimnetz (PEM); die Zertifikatsprüfung bleibt immer an
   calendars: []              # leer = alle freigegebenen Kalender, sonst Namen
-  folders: []               # Dateizugriff nur in diesen Ordnern, z. B. ["/ASTRA", "/Dokumente"] – oder .env: NEXTCLOUD_FOLDERS=/ASTRA,/Dokumente
   timezone: "Europe/Berlin"
   refresh_minutes: 10
   reminder_minutes: 15       # Hinweis vor Terminbeginn (0 = aus)
@@ -223,13 +220,12 @@ nextcloud:
 mail:
   imap_host: ""              # z. B. imap.example.de (IMAPS, Port 993)
   imap_port: 993
-  # Postfach-Adresse lieber in die .env: MAIL_USER=astra@example.de
-  user: ""                   # z. B. astra@example.de
+  # Postfach-Adresse steht in der .env: MAIL_USER=astra@example.de
   folders: ["INBOX"]         # nur diese Ordner darf ASTRA lesen
   ca_file: ""                # eigene CA (PEM); Zertifikatsprüfung bleibt immer an
   allow_cloud: false         # true = Mails dürfen auch an Gemini gehen (nicht empfohlen)
   # Entwürfe und Senden – jede Mail nur nach Bestätigung mit vollständiger Vorschau
-  address: ""                # Absender (leer = user)
+  address: ""                # Absender (leer = MAIL_USER)
   drafts_folder: "Drafts"    # Entwurfsordner, z. B. "Entwürfe" je nach Anbieter
   smtp_host: "smtp.gmail.com"              # z. B. smtp.example.de
   smtp_port: 465             # 465 = TLS; 587 mit smtp_starttls: true
