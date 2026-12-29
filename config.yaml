@@ -90,8 +90,9 @@ gemini:
     - "gemini-3.1-flash-lite"
     - "gemini-2.5-flash-lite"
   max_output_tokens: 8192
-  # Kommt so viele Sekunden nichts von Gemini, bricht ASTRA ab, statt endlos zu warten
-  timeout_sekunden: 180
+  # Kommt so viele Sekunden nichts von Gemini, bricht ASTRA ab, statt endlos zu warten.
+  # Danach wird EINMAL automatisch mit dem nächsten Reservemodell neu gefragt.
+  timeout_sekunden: 120
   # Websuche über Google (aktuelle Nachrichten, Preise, …)
   web_search: true
 
@@ -184,6 +185,7 @@ orte:
   google_tageslimit: 25      # ≈ 750 im Monat, unter der kostenlosen Menge von Google
   sehenswert_radius_km: 10   # Suchradius für „Sehenswürdigkeiten in der Umgebung“
   # Wanderwege („such mir Wanderwege in Kemnath“)
+  # Wanderwege
   wander_radius_km: 5        # Suchradius
   wander_max_treffer: 12     # so viele Wege zeigt die Karte höchstens
   wander_max_km: 30          # längere (Fern-)Wege weglassen, wenn du nichts anderes sagst

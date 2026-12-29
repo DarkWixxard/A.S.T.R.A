@@ -898,7 +898,7 @@ def test_research_has_its_own_longer_timeout(gemini_config, monkeypatch, tmp_pat
     assert research.timeout == 600
     assert research.client._api_client._http_options.timeout == 600_000
     gemini_config.data["research"]["timeout_sekunden"] = 60   # nie kürzer als das Chat-Limit
-    assert ResearchManager(gemini_config).timeout == 180
+    assert ResearchManager(gemini_config).timeout == 120
     text = _friendly(_deadline(), 600)
     assert text.startswith("Recherche fehlgeschlagen: Gemini hat zu lange gebraucht (über 10 Minuten)")
 
@@ -1089,3 +1089,41 @@ def test_block_keeps_full_text_for_zoom():
     assert len(block["text"]) <= 700
     assert block["volltext"].endswith("Zweiter Absatz.") and "\n" in block["volltext"]
     assert "volltext" not in normalize_block({"art": "text", "titel": "x", "text": "kurz"})
+
+
+def test_gemini_chat_retries_once_after_network_hang(gemini_config, registry, memory):
+    from astra import gemini_models
+    gemini_models.reset()
+    gemini_config.data["gemini"]["model"] = "haupt"
+    gemini_config.data["gemini"]["reserve_modelle"] = ["reserve", "dritte"]
+
+    class ReadTimeout(Exception):
+        pass
+
+    class HangModels(FakeModels):
+        def generate_content_stream(self, *, model, contents, config):
+            self.calls.append({"model": model})
+            if model in self.hanging:
+                def boom():
+                    raise ReadTimeout("The read operation timed out")
+                    yield  # pragma: no cover
+                return boom()
+            return iter(self.turns.pop(0))
+
+    models = HangModels([[_chunk(types.Part(text="Málaga ist auf der Karte."), finish="STOP")]])
+    models.hanging = {"haupt"}
+    brain = GeminiBrain(gemini_config, registry, memory, client=SimpleNamespace(models=models))
+    status: list[str] = []
+    assert brain.ask("zeig mir Malaga", on_status=status.append) == "Málaga ist auf der Karte."
+    assert [c["model"] for c in models.calls] == ["haupt", "reserve"]
+    assert "Gemini hängt – versucht reserve" in status
+    gemini_models.reset()
+
+    # Hängt auch das zweite Modell: nur EIN neuer Versuch, dann verständliche Meldung
+    models = HangModels([])
+    models.hanging = {"haupt", "reserve", "dritte"}
+    brain = GeminiBrain(gemini_config, registry, memory, client=SimpleNamespace(models=models))
+    with pytest.raises(ReadTimeout):
+        brain.ask("zeig mir Malaga")
+    assert len(models.calls) == 2
+    gemini_models.reset()
