@@ -269,7 +269,7 @@ def test_console_output_lands_in_logfile(config):
         astra_log.log_start("web")
         for h in logging.getLogger("astra").handlers:
             h.flush()
-        text = (folder / "astra.log").read_text(encoding="utf-8")
+        text = astra_log.current_log_file().read_text(encoding="utf-8")
         assert "astra.konsole: [Recherche] gemini-x fehlgeschlagen: kaputt" in text
         assert "astra.konsole: halbe Zeile" in text
         assert "WARNING astra.konsole: Traceback" in text
@@ -296,6 +296,35 @@ def test_hud_errors_are_logged(config, tmp_path):
         assert r.json() == {"ok": True}
         for h in logging.getLogger("astra").handlers:
             h.flush()
-        assert "ERROR   astra.hud: JS-Fehler: kaputt" in (folder / "astra.log").read_text(encoding="utf-8")
+        assert "ERROR   astra.hud: JS-Fehler: kaputt" in astra_log.current_log_file().read_text(encoding="utf-8")
     finally:
         astra_log.reset_for_tests()
+
+
+def test_one_logfile_per_day_and_old_days_removed(tmp_path):
+    import logging
+    from datetime import date
+    days = [date(2026, 12, 29)]
+    old = tmp_path / "astra-2026-10-01.log"
+    old.write_text("alt", encoding="utf-8")
+    keep = tmp_path / "astra-2026-12-20.log"
+    keep.write_text("neu genug", encoding="utf-8")
+    other = tmp_path / "notizen.log"
+    other.write_text("fremd", encoding="utf-8")
+    handler = astra_log.DailyFileHandler(tmp_path, keep_days=30, today=lambda: days[0])
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    try:
+        assert not old.exists() and keep.exists() and other.exists()   # nur alte Tages-Logs weg
+        log = logging.getLogger("astra.test.daily")
+        log.propagate = False
+        log.addHandler(handler)
+        log.warning("am 29.")
+        days[0] = date(2026, 12, 30)              # Mitternacht
+        log.warning("am 30.")
+        handler.flush()
+        assert (tmp_path / "astra-2026-12-29.log").read_text(encoding="utf-8").strip() == "am 29."
+        assert (tmp_path / "astra-2026-12-30.log").read_text(encoding="utf-8").strip() == "am 30."
+        assert handler.current_path.name == "astra-2026-12-30.log"
+    finally:
+        logging.getLogger("astra.test.daily").removeHandler(handler)
+        handler.close()

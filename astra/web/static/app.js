@@ -187,7 +187,7 @@ async function refreshToken() {
   } catch { /* Server noch nicht erreichbar */ }
 }
 
-/* Fehler und wichtige Ereignisse aus dem HUD in die Logdatei (data/logs/astra.log) */
+/* Fehler und wichtige Ereignisse aus dem HUD in die Logdatei des Tages (data/logs/astra-JJJJ-MM-TT.log) */
 function hudLog(level, text) {
   try {
     fetch("/api/log", { method: "POST", keepalive: true,

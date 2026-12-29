@@ -1,6 +1,7 @@
 """Zentrales Logging und Audit-Log.
 
-- ``setup_logging(config)`` richtet eine rotierende Logdatei unter ``data/logs/astra.log`` ein.
+- ``setup_logging(config)`` schreibt pro Tag eine eigene Logdatei, z. B.
+  ``data/logs/astra-2026-12-29.log`` (alte Tage werden nach ``logging.tage`` gelöscht).
 - ``capture_console()`` schreibt zusätzlich alles, was im Konsolenfenster erscheint
   (auch Fehlermeldungen mit Traceback), mit Uhrzeit in dieselbe Logdatei.
 - ``audit(...)`` hängt pro Werkzeugaufruf eine Zeile an ``data/logs/audit.jsonl`` an:
@@ -17,7 +18,7 @@ import logging
 import re
 import threading
 from datetime import datetime
-from logging.handlers import RotatingFileHandler
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -80,7 +81,11 @@ def setup_logging(config: Any, level: str | None = None) -> Path:
         if getattr(handler, "_astra", False):
             root.removeHandler(handler)
             handler.close()
-    handler = RotatingFileHandler(folder / "astra.log", maxBytes=2_000_000, backupCount=5, encoding="utf-8")
+    try:
+        keep = max(1, int(cfg.get("tage", 30) or 30))
+    except (TypeError, ValueError):
+        keep = 30
+    handler = DailyFileHandler(folder, keep_days=keep)
     handler.setFormatter(_MaskingFormatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
     handler._astra = True  # type: ignore[attr-defined]
     root.addHandler(handler)
@@ -90,14 +95,84 @@ def setup_logging(config: Any, level: str | None = None) -> Path:
         for old in list(other.handlers):
             if getattr(old, "_astra", False):
                 other.removeHandler(old)
-        extra = RotatingFileHandler(folder / "astra.log", maxBytes=2_000_000, backupCount=5, encoding="utf-8")
-        extra.setFormatter(handler.formatter)
+        extra = _Forward(handler)
         extra.setLevel(logging.WARNING)
         extra._astra = True  # type: ignore[attr-defined]
         other.addHandler(extra)
 
     _audit_path = folder / "audit.jsonl" if cfg.get("audit", True) else None
     return folder
+
+
+class DailyFileHandler(logging.FileHandler):
+    """Eine Logdatei pro Tag: astra-JJJJ-MM-TT.log. Läuft ASTRA über Mitternacht,
+    geht es automatisch in der Datei des neuen Tages weiter. Dateien, die älter als
+    keep_days Tage sind, werden gelöscht."""
+
+    PREFIX = "astra-"
+
+    def __init__(self, folder: Path, keep_days: int = 30, today: Any = None) -> None:
+        self.folder = Path(folder)
+        self.keep_days = keep_days
+        self._today = today or date.today        # austauschbar für Tests
+        self.day = self._today()
+        super().__init__(self.path_for(self.day), encoding="utf-8", delay=True)
+        self.cleanup()
+
+    def path_for(self, day: date) -> Path:
+        return self.folder / f"{self.PREFIX}{day:%Y-%m-%d}.log"
+
+    @property
+    def current_path(self) -> Path:
+        return Path(self.baseFilename)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        today = self._today()
+        if today != self.day:                    # neuer Tag -> neue Datei
+            self.acquire()
+            try:
+                if today != self.day:
+                    self.day = today
+                    if self.stream:
+                        self.stream.close()
+                        self.stream = None   # type: ignore[assignment]
+                    self.baseFilename = str(self.path_for(today))
+                    self.cleanup()
+            finally:
+                self.release()
+        super().emit(record)
+
+    def cleanup(self) -> None:
+        limit = self.day - timedelta(days=self.keep_days)
+        for old in self.folder.glob(f"{self.PREFIX}????-??-??.log"):
+            try:
+                day = date.fromisoformat(old.stem[len(self.PREFIX):])
+            except ValueError:
+                continue
+            if day < limit:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+
+
+class _Forward(logging.Handler):
+    """Gibt Einträge anderer Logger (mit eigener Mindeststufe) an die Tages-Logdatei weiter."""
+
+    def __init__(self, target: logging.Handler) -> None:
+        super().__init__()
+        self.target = target
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.target.handle(record)
+
+
+def current_log_file() -> Path | None:
+    """Pfad der heutigen Logdatei (oder None, wenn Logging nicht eingerichtet ist)."""
+    for handler in logging.getLogger("astra").handlers:
+        if isinstance(handler, DailyFileHandler):
+            return handler.current_path
+    return None
 
 
 class _ConsoleTee:
