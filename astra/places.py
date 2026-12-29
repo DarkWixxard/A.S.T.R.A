@@ -129,6 +129,21 @@ def is_map_url(url: str) -> bool:
     return False
 
 
+ART_NAMEN = {
+    "administrative": "Gemeinde", "city": "Stadt", "town": "Stadt", "village": "Dorf", "hamlet": "Weiler",
+    "suburb": "Stadtteil", "county": "Landkreis", "state": "Bundesland", "country": "Land",
+    "house": "Adresse", "building": "Gebäude", "attraction": "Sehenswürdigkeit", "museum": "Museum",
+    "castle": "Burg", "church": "Kirche", "cathedral": "Dom", "park": "Park", "peak": "Berg",
+    "lake": "See", "station": "Bahnhof", "school": "Schule", "university": "Universität",
+    "hospital": "Krankenhaus", "stadium": "Stadion", "zoo": "Zoo", "viewpoint": "Aussichtspunkt",
+    "place_of_worship": "Kirche", "volcano": "Berg", "ruins": "Ruine", "monument": "Denkmal",
+    "memorial": "Gedenkstätte", "theatre": "Theater", "townhall": "Rathaus", "square": "Platz",
+    "residential": "Straße", "primary": "Straße", "secondary": "Straße", "tertiary": "Straße",
+    "water": "Gewässer", "river": "Fluss", "forest": "Wald", "wood": "Wald", "airport": "Flughafen",
+    "aerodrome": "Flugplatz", "swimming_pool": "Schwimmbad", "playground": "Spielplatz",
+}
+
+
 def town_center(hits: list[dict[str, Any]]) -> dict[str, Any]:
     """Bester Nominatim-Treffer. Ist das ein Gemeindegebiet, nehmen wir den gleichnamigen Ort darin:
     Die Mitte des Gebiets liegt oft Kilometer neben der Stadt (z. B. bei Kemnath)."""
@@ -544,6 +559,61 @@ class PlacesManager:
                           "Versuch es gleich noch einmal.") from last
 
     # ---------------------------------------------------------- Auswahl
+    def show_location(self, ort: str) -> dict[str, Any]:
+        """Einen beliebigen Ort, eine Adresse oder Sehenswürdigkeit auf der Karte zeigen
+        („öffne mir den Kölner Dom auf der Karte“). Ergebnis ist eine Liste mit einem Eintrag,
+        damit Route, Detailkarte und „Karte schließen“ wie bei der Ortssuche funktionieren."""
+        ort = ort.strip()
+        if not ort:
+            raise PlacesError("Welchen Ort soll ich dir auf der Karte zeigen?")
+        rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+        m = _COORD_RE.match(ort)
+        if m:
+            hits = [{"lat": m.group(1), "lon": m.group(2), "name": ort, "display_name": ort}]
+        else:
+            wait = 1.1 - (time.monotonic() - self._last_nominatim)   # Nominatim: max. 1 Anfrage/s
+            if wait > 0:
+                time.sleep(wait)
+            self._last_nominatim = time.monotonic()
+            url = self._url("nominatim_url") + "/search?" + urllib.parse.urlencode(
+                {"q": ort, "format": "jsonv2", "limit": 8, "accept-language": "de", "addressdetails": 1})
+            hits = self._http(url) or []
+        if not hits:
+            raise PlacesError(f"Ich habe „{ort}“ nicht gefunden.")
+        hit = town_center(hits)
+        lat, lon = float(hit["lat"]), float(hit["lon"])
+        display = str(hit.get("display_name") or ort)
+        name = (hit.get("name") or display.split(",")[0]).strip()[:80] or ort
+        kind = str(hit.get("type") or "")
+        area = hit.get("category") in ("boundary", "place") and kind in (
+            "administrative", "city", "town", "village", "hamlet", "suburb", "county", "state", "country")
+        art = ART_NAMEN.get(kind, kind.replace("_", " ").title() if kind and kind != "yes" else "Ort")
+        try:
+            heimat = self.home() if self.settings.get("route_von_zuhause", True) else None
+        except PlacesError:
+            heimat = None
+        adresse = ", ".join(x.strip() for x in display.split(",")[1:4] if x.strip())
+        place = {
+            "nr": 1, "typ": "ort", "osm": f"{hit.get('osm_type', 'node')}/{hit.get('osm_id', '')}", "name": name,
+            "lat": round(lat, 6), "lon": round(lon, 6), "art": art, "kueche": [], "adresse": adresse,
+            "oeffnungszeiten": "", "offen": None, "status": "", "website": "", "merkmale": [],
+            "entfernung_m": round(distance_m(heimat["lat"], heimat["lon"], lat, lon)) if heimat else 0,
+        }
+        radius_m = 4000 if area else 600
+        self.emit({"type": "orte_start", "id": rid, "titel": "ORT", "ort": name.upper(), "art": "orte",
+                   "radius_m": radius_m, "zentrum": {"lat": lat, "lon": lon}})
+        result = {
+            "id": rid, "titel": "ORT", "ort": name.upper(), "art": "orte",
+            "zentrum": {"lat": lat, "lon": lon}, "radius_m": radius_m,
+            "heimat": {"lat": heimat["lat"], "lon": heimat["lon"]} if heimat else None,
+            "orte": [place], "fokus": None if area else 1, "route": None,
+            "filter": {"kategorie": "ort"},
+        }
+        self._publish(result)
+        if not area:                                      # Gebäude/Adresse: Kamera schräg heran
+            self.emit({"type": "orte_fokus", "id": rid, "nr": 1})
+        return {**place, "ganzer_name": display, "gebiet": area}
+
     def pick(self, nr: int | None = None, name: str = "") -> dict[str, Any]:
         cur = self.current
         if not cur or not cur["orte"]:

@@ -217,6 +217,7 @@ Zum Beenden des Gesprächs: *„Stopp“*. Programm beenden: `Strg+C`.
 - „Was weißt du über mich?“
 - „Was sind die neuesten Nachrichten zu SpaceX?“ → Websuche
 - „Such mir Restaurants in der Nähe“ → 3D-Karte, dann „Zeig mir Nummer 3“ und „Zeig mir eine Route dorthin“
+- „Öffne mir den Kölner Dom auf der Karte“ / „Zeig mir Kemnath auf der Karte“ → einzelner Ort, Adresse oder Sehenswürdigkeit auf der 3D-Karte
 - „Schreib mir eine Einkaufsliste in die Datei einkauf.txt“ → mit Rückfrage
 - „Wie viel Speicher belegt mein Download-Ordner?“ → Terminal, mit Rückfrage
 
@@ -244,7 +245,7 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `remember` / `recall` / `forget` | Langzeitgedächtnis | – |
 | `web_search` | Websuche über Google | – |
 | `start_research` / `stop_research` | Recherche-Agent mit Live-Dashboard im HUD (siehe unten) | – |
-| `find_places` / `find_trails` / `show_place` / `place_route` / `close_map` | Restaurants & Co. und Wanderwege auf einer 3D-Karte finden, zeigen, Route mit Dauer → [docs/ORTE.md](docs/ORTE.md) | – |
+| `find_places` / `find_trails` / `show_on_map` / `show_place` / `place_route` / `close_map` | Restaurants & Co., Wanderwege oder einen bestimmten Ort auf einer 3D-Karte finden, zeigen, Route mit Dauer → [docs/ORTE.md](docs/ORTE.md) | – |
 | `desk_sensor` | Schreibtischsensor (ESP32 + BME280): messen, starten, stoppen, Status | – |
 
 ### Schreibtischsensor (ESP32 + BME280)

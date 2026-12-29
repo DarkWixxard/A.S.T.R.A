@@ -472,3 +472,4 @@ body.minimal.sleeping .orb { filter: brightness(.7); }
 /* Lichtstreifen-Effekt nicht in der vergrößerten Karte: Er bleibt nach dem Ablaufen
    unterhalb der Karte stehen und erzeugte dort Leerraum zum Scrollen */
 .tile.zoomed::before { display: none; }
+.gc-ring[hidden], .gc-status[hidden] { display: none; }

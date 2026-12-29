@@ -308,3 +308,32 @@ def test_overpass_error_remark_tries_next_server(tmp_path):
     with pytest.raises(PlacesError):
         mgr.search(ort="Erlangen", now=NOW)
     assert events[-1]["type"] == "orte_fehler"
+
+
+# ---------------------------------------------------------------- einzelner Ort auf der Karte
+def test_show_location_city_and_building(tmp_path):
+    mgr, events, http = _manager(tmp_path)
+    p = mgr.show_location("Erlangen")
+    assert p["name"] == "Erlangen" and p["nr"] == 1 and p["entfernung_m"] > 0
+    assert [e["type"] for e in events][:2] == ["orte_start", "orte_ergebnisse"]
+    assert mgr.current["orte"][0]["name"] == "Erlangen" and mgr.open
+    assert "addressdetails=1" in http.calls[-1][0]
+
+    events.clear()
+
+    def dom(url, data=None, timeout=15):
+        return [{"lat": "50.9413", "lon": "6.9583", "name": "Kölner Dom", "category": "amenity",
+                 "type": "cathedral", "display_name": "Kölner Dom, Domkloster, Altstadt-Nord, Köln, NRW"}]
+    mgr._http = dom
+    mgr._last_nominatim = 0
+    p = mgr.show_location("Kölner Dom")
+    assert p["art"] == "Dom" and p["adresse"].startswith("Domkloster") and not p["gebiet"]
+    assert events[-1] == {"type": "orte_fokus", "id": mgr.current["id"], "nr": 1}   # Kamera fliegt hin
+
+
+def test_show_location_unknown_and_empty(tmp_path):
+    mgr, _, _ = _manager(tmp_path)
+    with pytest.raises(PlacesError):
+        mgr.show_location("Nirgendwo")
+    with pytest.raises(PlacesError):
+        mgr.show_location("  ")
