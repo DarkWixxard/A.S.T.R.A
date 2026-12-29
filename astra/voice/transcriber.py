@@ -116,9 +116,32 @@ class Transcriber:
         """Modell schon beim Start laden, damit die erste Frage nicht darauf warten muss."""
         try:
             with self._lock:
-                self._load()
+                model = self._load()
         except Exception as exc:  # noqa: BLE001 – Vorladen ist nur ein Bonus
             log.warning("Whisper-Modell konnte nicht vorgeladen werden: %s", exc)
+            return
+        self.warm_up(model)
+
+    def warm_up(self, model: Any) -> None:
+        """Einmal eine stille Probe erkennen: Beim allerersten Durchlauf richtet Whisper
+        Rechenspeicher und die Stille-Erkennung (VAD) ein – das soll nicht deine erste
+        Frage ausbremsen."""
+        try:
+            import numpy as np
+        except ImportError:
+            return
+        started = time.monotonic()
+        try:
+            silence = np.zeros(16000, dtype=np.float32)            # 1 s Stille, 16 kHz
+            with self._lock:
+                for vad in (False, True):                         # Modell und VAD je einmal
+                    segments, _info = model.transcribe(silence, language=self.language, vad_filter=vad,
+                                                       beam_size=1, condition_on_previous_text=False)
+                    list(segments)                                # erst das Abholen rechnet wirklich
+        except Exception as exc:  # noqa: BLE001
+            log.info("Whisper-Aufwärmen übersprungen: %s", exc)
+            return
+        log.info("Spracherkennung startklar (aufgewärmt in %.1f s)", time.monotonic() - started)
 
     def transcribe(self, audio: bytes) -> str:
         if not audio:

@@ -116,3 +116,14 @@ def test_whisper_phantoms_are_filtered():
     assert clean_segments([seg("Ich denke, AI ist cool. Es ist cool. Es ist cool. Es ist cool.")]) \
         == "Ich denke, AI ist cool. Es ist cool."
     assert clean_segments([seg("Astra, zeig mir Nummer 3.")]) == "Astra, zeig mir Nummer 3."
+
+
+def test_preload_warms_up_model(config):
+    calls = []
+
+    def transcribe(audio, **kw):
+        calls.append((len(audio), kw["vad_filter"]))
+        return iter([]), SimpleNamespace(duration=1.0)
+    t = Transcriber(config, model=SimpleNamespace(transcribe=transcribe))
+    t.preload()
+    assert calls == [(16000, False), (16000, True)]
