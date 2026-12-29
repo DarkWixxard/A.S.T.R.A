@@ -4,6 +4,8 @@
    „Such mir Restaurants in Erlangen“ -> Globus zoomt aus dem All auf die Stadt, die Treffer
    erscheinen als leuchtende Marker, rechts die Liste. „Zeig mir Nummer 3“ -> schräger Anflug
    mit Detailkarte. „Zeig mir eine Route dorthin“ -> leuchtende Route mit Dauer.
+   „Such mir Wanderwege in Kemnath“ -> dieselbe Karte, Treffer zusätzlich mit Wegverlauf
+   (typ "wanderung": linien, marker, laenge_m, auf_m, dauer_s – siehe astra/trails.py).
 
    Karte: CesiumJS (3D-Globus, Open Source) mit Esri-Satellitenbildern – frei, ohne Schlüssel.
    Optional CESIUM_ION_TOKEN in der .env (kostenloses Konto, keine Zahlungsmethode): echtes
@@ -21,6 +23,8 @@ const Geo = {
   data: null,          // letzte Suche (wie /api/orte/current)
   id: null,
   entities: [],
+  trails: [],          // Wegverläufe: { nr, ent }
+  entry: null,         // Einstieg des gezeigten Wanderwegs
   routeEntity: null,
   homeEntity: null,
   orbit: null,
@@ -78,7 +82,7 @@ const Geo = {
     const imagery = new C.UrlTemplateImageryProvider({
       url: this.cfg.satellit_url || "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       maximumLevel: 19,
-      credit: new C.Credit("Satellitenbild: Esri, Maxar, Earthstar Geographics · Daten: © OpenStreetMap-Mitwirkende"),
+      credit: new C.Credit("Satellitenbild: Esri, Maxar, Earthstar Geographics · Daten: © OpenStreetMap-Mitwirkende · Höhen: Terrain Tiles (AWS Open Data)"),
     });
     const layer = new C.ImageryLayer(imagery);
     const viewer = new C.Viewer(this.$("geo-map"), {
@@ -179,13 +183,13 @@ const Geo = {
     this.$("geo-title").textContent = msg.titel;
     this.$("geo-place").textContent = msg.ort;
     this.$("geo-status").textContent = "SCANNE";
-    this.$("geo-sub").textContent = "Suche Orte in OpenStreetMap …";
+    this.$("geo-sub").textContent = `Suche ${msg.art === "wandern" ? "Wanderwege" : "Orte"} in OpenStreetMap …`;
     this.$("geo-count").textContent = "--";
     this.$("geo-coords").textContent = this.coordText(msg.zentrum);
     document.body.classList.add("geo-busy");
     document.body.dataset.geoPhase = "globe";
     if (!(await this.ensureViewer())) return;
-    this.fly(msg.zentrum, true);
+    this.fly(msg, true);
   },
 
   async results(msg, instant = false) {
@@ -194,13 +198,14 @@ const Geo = {
     const same = this.id === msg.id && this.data === null;
     this.data = msg;
     this.id = msg.id;
+    this.focusNr = msg.fokus || null;    // Auswahl der vorigen Suche gilt nicht mehr
     this.open();
     document.body.classList.remove("geo-busy");
     this.$("geo-title").textContent = msg.titel;
     this.$("geo-place").textContent = msg.ort;
     this.$("geo-status").textContent = "ERGEBNISSE";
     this.$("geo-sub").textContent = msg.orte.length
-      ? `${msg.orte.length} Treffer im Umkreis von ${(msg.radius_m / 1000).toLocaleString("de-DE")} km`
+      ? `${msg.orte.length} ${msg.art === "wandern" ? "Wege" : "Treffer"} im Umkreis von ${(msg.radius_m / 1000).toLocaleString("de-DE")} km`
       : "Keine Treffer – größerer Umkreis?";
     this.$("geo-count").textContent = String(msg.orte.length).padStart(2, "0");
     this.$("geo-coords").textContent = this.coordText(msg.zentrum);
@@ -209,17 +214,20 @@ const Geo = {
     this.$("geo-route").hidden = true;
     if (!(await this.ensureViewer())) return;
     this.clear();
-    if (!same) { this.ready = false; this.fly(msg.zentrum, !instant, instant); }
+    if (!same) { this.ready = false; this.fly(msg, !instant, instant); }
     // Marker erst, wenn die Kamera angekommen ist (arrived() holt das nach)
     if (instant || this.ready) this.addMarkers(instant);
   },
 
   /* ---------------------------------------------------------------- Kamera */
-  fly(center, fromSpace, instant = false) {
+  fly(search, fromSpace, instant = false) {
+    const center = search.zentrum;
+    // Wanderwege brauchen mehr Überblick: Höhe wächst mit dem Suchradius
+    const wide = search.art === "wandern" ? Math.max(1, search.radius_m / 2500) : 1;
     const C = window.Cesium;
     const cam = this.viewer.camera;
     this.stopOrbit();
-    const target = C.Cartesian3.fromDegrees(center.lon, center.lat - 0.055, 6200);
+    const target = C.Cartesian3.fromDegrees(center.lon, center.lat - (search.art === "wandern" ? 0.047 : 0.055) * wide, 6200 * wide);
     const orientation = { heading: 0, pitch: C.Math.toRadians(-52), roll: 0 };
     if (instant) {
       cam.setView({ destination: target, orientation });
@@ -292,8 +300,10 @@ const Geo = {
     this.data.orte.forEach((p, i) => {
       const show = () => {
         if (!this.data || !this.data.orte.includes(p)) return;
+        if (p.linien) this.addTrail(p);
+        const at = p.marker || p;
         const ent = this.viewer.entities.add({
-          position: C.Cartesian3.fromDegrees(p.lon, p.lat, 0),
+          position: C.Cartesian3.fromDegrees(at.lon, at.lat, 0),
           billboard: {
             image: this.markerImage(p.nr, p.nr === this.focusNr),
             verticalOrigin: C.VerticalOrigin.BOTTOM,
@@ -314,7 +324,7 @@ const Geo = {
         position: C.Cartesian3.fromDegrees(this.data.heimat.lon, this.data.heimat.lat, 0),
         point: { pixelSize: 11, color: C.Color.WHITE, outlineColor: this.color(1), outlineWidth: 3,
                  heightReference: height, disableDepthTestDistance: Number.POSITIVE_INFINITY },
-        label: { text: "START", font: "600 13px Orbitron, sans-serif", fillColor: C.Color.WHITE,
+        label: { text: this.data.art === "wandern" ? "ZUHAUSE" : "START", font: "600 13px Orbitron, sans-serif", fillColor: C.Color.WHITE,
                  pixelOffset: new C.Cartesian2(0, -18), showBackground: true,
                  backgroundColor: C.Color.fromCssColorString("rgba(5,8,12,.7)"),
                  heightReference: height, disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -325,7 +335,52 @@ const Geo = {
     else if (this.data.fokus) this.focus(this.data.fokus, true);
   },
 
+  /* Wegverlauf eines Wanderwegs, anklickbar wie der Marker */
+  addTrail(p) {
+    p.linien.filter((l) => l.length > 1).forEach((l) => {
+      const ent = this.viewer.entities.add({ polyline: {
+        positions: window.Cesium.Cartesian3.fromDegreesArray(l.flat()), clampToGround: !!this.terrain } });
+      ent.astraNr = p.nr;
+      this.trails.push({ nr: p.nr, ent });
+      this.styleTrail(p.nr, ent);
+    });
+  },
+
+  // Ausgewählter Weg leuchtet, die anderen treten zurück
+  styleTrail(nr, ent) {
+    const C = window.Cesium;
+    const active = nr === this.focusNr;
+    const alpha = active ? 1 : this.focusNr ? 0.3 : 0.9;
+    ent.polyline.width = active ? 8 : 4.5;
+    ent.polyline.zIndex = active ? 1 : 0;
+    ent.polyline.material = new C.PolylineOutlineMaterialProperty({
+      color: active ? C.Color.fromCssColorString(this.css("--accent")) : this.color(alpha),
+      outlineColor: active ? this.color(1) : C.Color.BLACK.withAlpha(alpha * 0.7), outlineWidth: active ? 2.5 : 1.5 });
+  },
+
+  // Der Marker sitzt irgendwo auf dem Weg; hier beginnt die Tour (und endet „Route dorthin“)
+  markEntry() {
+    if (this.entry) this.viewer?.entities.remove(this.entry);
+    this.entry = null;
+    const p = this.data?.orte.find((o) => o.nr === this.focusNr);
+    if (!this.viewer || !p?.linien) return;
+    const C = window.Cesium;
+    const height = this.terrain ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE;
+    this.entry = this.viewer.entities.add({
+      position: C.Cartesian3.fromDegrees(p.lon, p.lat, 0),
+      point: { pixelSize: 13, color: this.color(1), outlineColor: C.Color.WHITE, outlineWidth: 3,
+               heightReference: height, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+      label: { text: "EINSTIEG", font: "600 13px Orbitron, sans-serif", fillColor: C.Color.WHITE,
+               pixelOffset: new C.Cartesian2(0, 22), showBackground: true,
+               backgroundColor: C.Color.fromCssColorString("rgba(5,8,12,.7)"),
+               heightReference: height, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+    });
+    this.entry.astraNr = p.nr;
+  },
+
   refreshMarkers() {
+    this.trails.forEach((t) => this.styleTrail(t.nr, t.ent));
+    this.markEntry();
     this.entities.forEach((e) => { e.billboard.image = this.markerImage(e.astraNr, e.astraNr === this.focusNr); });
     document.querySelectorAll(".geo-item").forEach((li) => li.classList.toggle("active", Number(li.dataset.nr) === this.focusNr));
   },
@@ -335,6 +390,10 @@ const Geo = {
     this.stopOrbit();
     this.entities.forEach((e) => this.viewer.entities.remove(e));
     this.entities = [];
+    this.trails.forEach((t) => this.viewer.entities.remove(t.ent));
+    this.trails = [];
+    if (this.entry) this.viewer.entities.remove(this.entry);
+    this.entry = null;
     if (this.homeEntity) this.viewer.entities.remove(this.homeEntity);
     if (this.routeEntity) this.routeEntity.forEach((e) => this.viewer.entities.remove(e));
     this.homeEntity = null;
@@ -347,17 +406,19 @@ const Geo = {
     const box = this.$("geo-list");
     box.innerHTML = "";
     this.data.orte.forEach((p) => {
-      const li = this.el("li", "geo-item");
+      const li = this.el("li", "geo-item" + (p.typ === "wanderung" ? " trail" : ""));
       li.id = `geo-item-${p.nr}`;
       li.dataset.nr = p.nr;
       li.append(this.el("span", "nr", String(p.nr).padStart(2, "0")));
       const mid = this.el("span", "info");
       mid.append(this.el("b", null, p.name));
-      mid.append(this.el("small", null, [p.kueche.join(", ") || p.art, this.dist(p.entfernung_m)].join(" · ")));
+      mid.append(this.el("small", null, (p.typ === "wanderung"
+        ? [this.dist(p.laenge_m), `${this.hours(p.dauer_s)} h`, p.art]
+        : [p.kueche.join(", ") || p.art, this.dist(p.entfernung_m)]).join(" · ")));
       li.append(mid);
-      li.append(this.el("i", "dot " + (p.offen === true ? "on" : p.offen === false ? "off" : "unk"),
+      if (p.typ !== "wanderung") li.append(this.el("i", "dot " + (p.offen === true ? "on" : p.offen === false ? "off" : "unk"),
                         null));
-      li.title = p.status || "Öffnungszeiten unbekannt";
+      li.title = p.typ === "wanderung" ? p.name : p.status || "Öffnungszeiten unbekannt";
       li.onclick = () => this.requestFocus(p.nr);
       box.append(li);
     });
@@ -369,6 +430,8 @@ const Geo = {
     if (animate) { box.classList.remove("show"); void box.offsetWidth; box.classList.add("show"); }
     this.$("gc-nr").textContent = `#${String(p.nr).padStart(2, "0")} // ${p.art.toUpperCase()}`;
     this.$("gc-name").textContent = p.name;
+    this.cardLinks(p);
+    if (p.typ === "wanderung") { this.trailCard(p); return; }
     // Entfernung von zu Hause (sonst vom Suchmittelpunkt), Fußweg grob geschätzt
     const h = this.data.heimat;
     const meters = h ? this.haversine(h.lat, h.lon, p.lat, p.lon) : p.entfernung_m;
@@ -397,6 +460,9 @@ const Geo = {
     this.$("gc-status").className = "gc-status " + (p.offen === true ? "on" : p.offen === false ? "off" : "");
     this.$("gc-addr").textContent = p.adresse || "Adresse nicht hinterlegt";
     this.$("gc-hours").textContent = p.oeffnungszeiten || "";
+  },
+
+  cardLinks(p) {
     const tags = this.$("gc-tags");
     tags.innerHTML = "";
     p.merkmale.forEach((m) => tags.append(this.el("span", null, m)));
@@ -404,6 +470,20 @@ const Geo = {
     web.hidden = !p.website;
     web.href = p.website || "#";
     web.textContent = (p.website || "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 40);
+  },
+
+  /* Detailkarte eines Wanderwegs: Länge, Gehzeit, Höhenmeter */
+  trailCard(p) {
+    const km = p.laenge_m / 1000;
+    this.ring("gc-r1", Math.min(1, km / 20), km.toFixed(1).replace(".", ","), "KM");
+    this.ring("gc-r2", Math.min(1, p.dauer_s / 21600), this.hours(p.dauer_s), "STUNDEN");
+    this.ring("gc-r3", Math.min(1, (p.auf_m || 0) / 800), p.auf_m == null ? "?" : String(p.auf_m), "HM AUF");
+    this.$("gc-kind").textContent = p.von && p.nach ? `${p.von} → ${p.nach}` : p.art;
+    this.$("gc-status").textContent = p.auf_m == null ? "GEHZEIT OHNE STEIGUNGEN" : "GEHZEIT OHNE PAUSEN";
+    this.$("gc-status").className = "gc-status";
+    this.$("gc-addr").textContent = p.beschreibung || "";
+    this.$("gc-hours").textContent = p.markierung ? `Markierung: ${p.markierung}` : "";
+    this.$("gc-google").hidden = true;
   },
 
   ring(id, frac, value, label, warn = false) {
@@ -440,10 +520,16 @@ const Geo = {
     const C = window.Cesium;
     this.stopOrbit();
     document.body.dataset.geoPhase = "focus";
-    const pos = C.Cartesian3.fromDegrees(p.lon, p.lat, 0);
+    let pos = C.Cartesian3.fromDegrees(p.lon, p.lat, 0);
     const heading = C.Math.toRadians(25);
-    const pitch = C.Math.toRadians(-32);
-    const range = 520;
+    let pitch = C.Math.toRadians(-32);
+    let range = 520;
+    if (p.linien) {   // Wanderweg: die ganze Tour im Bild, etwas steiler von oben
+      const sphere = C.BoundingSphere.fromPoints(C.Cartesian3.fromDegreesArray(p.linien.flat(2)));
+      pos = sphere.center;
+      pitch = C.Math.toRadians(-52);
+      range = Math.max(900, sphere.radius * 2.8);
+    }
     if (quiet) {
       this.viewer.camera.lookAt(pos, new C.HeadingPitchRange(heading, pitch, range));
       this.viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
@@ -588,6 +674,7 @@ const Geo = {
       Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin((lon2 - lon1) * rad / 2) ** 2;
     return 2 * r * Math.asin(Math.sqrt(a));
   },
+  hours(s) { const m = Math.round(s / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; },
   dist(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`; },
   coordText(c) {
     if (!c) return "";
@@ -601,7 +688,7 @@ const Geo = {
 function mapCommand(text) {
   const t = text.toLowerCase().replace(/[.,!?;:„“"']/g, " ").replace(/\s+/g, " ").trim();
   if (!t || t.length > 60) return null;
-  const obj = "(die |den |das )?(karte|landkarte|map|globus|kartenansicht|route|suche)";
+  const obj = "(die |den |das )?(karte|wanderkarte|landkarte|map|globus|kartenansicht|route|suche)";
   const tail = "( bitte| wieder| jetzt)*";
   const close = [
     new RegExp(`^(bitte )?(schließ|schliess|schließe|schliesse|beende|versteck|verstecke) ${obj}${tail}$`),

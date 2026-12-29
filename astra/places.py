@@ -10,10 +10,11 @@ Ablauf:
   „Such mir Restaurants in Erlangen“  -> find_places  -> Globus zoomt auf Erlangen, Marker erscheinen
   „Zeig mir Nummer 3“                 -> show_place   -> Kamera fliegt schräg auf das Lokal
   „Zeig mir eine Route dorthin“       -> place_route  -> Route auf der Karte + Dauer
+  „Such mir Wanderwege in Kemnath“    -> find_trails  -> dieselbe Karte mit Wegverläufen (astra/trails.py)
   „Schließ die Karte“                 -> close_map    -> Kern wieder allein in der Mitte
 
 Ereignisse an das HUD (JSON-fähige dicts, gesendet über emit):
-  {"type": "orte_start",      "id", "titel", "ort", "zentrum": {lat, lon}}
+  {"type": "orte_start",      "id", "titel", "ort", "zentrum": {lat, lon}, "radius_m", "art"}
   {"type": "orte_ergebnisse", "id", "titel", "ort", "zentrum", "radius_m", "heimat", "orte": [...]}
   {"type": "orte_fokus",      "id", "nr"}
   {"type": "orte_route",      "id", "nr", "modus", "dauer_s", "distanz_m", "linie": [[lon, lat], ...], "start"}
@@ -35,6 +36,7 @@ import urllib.request
 from datetime import datetime
 from typing import Any, Callable
 
+from . import trails as wege
 from .config import Config
 
 log = logging.getLogger("astra.places")
@@ -125,6 +127,21 @@ def is_map_url(url: str) -> bool:
     if host.endswith("bing.com") and path.startswith("/maps"):
         return True
     return False
+
+
+def town_center(hits: list[dict[str, Any]]) -> dict[str, Any]:
+    """Bester Nominatim-Treffer. Ist das ein Gemeindegebiet, nehmen wir den gleichnamigen Ort darin:
+    Die Mitte des Gebiets liegt oft Kilometer neben der Stadt (z. B. bei Kemnath)."""
+    first = hits[0]
+    if first.get("category") != "boundary" or len(first.get("boundingbox") or []) != 4:
+        return first
+    south, north, west, east = (float(x) for x in first["boundingbox"])
+    for hit in hits[1:]:
+        if (hit.get("category") == "place" and hit.get("type") in ("city", "town", "village", "hamlet")
+                and hit.get("name") == first.get("name")
+                and south <= float(hit["lat"]) <= north and west <= float(hit["lon"]) <= east):
+            return hit
+    return first
 
 
 def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -352,7 +369,8 @@ class PlacesManager:
     """Gemeinsam für alle HUD-Fenster: merkt sich die letzte Suche (für „Nummer 3“ und Route)."""
 
     def __init__(self, config: Config, emit: Emit | None = None,
-                 http: Callable[..., Any] | None = None, google: Any | None = None) -> None:
+                 http: Callable[..., Any] | None = None, google: Any | None = None,
+                 tiles: Callable[[str], bytes] | None = None) -> None:
         from .google_places import GoogleRatings
 
         self.config = config
@@ -360,6 +378,7 @@ class PlacesManager:
         self.google = google if google is not None else GoogleRatings(config)
         self.emit = emit or (lambda payload: None)
         self._http = http or _http_json
+        self._elevation = wege.Elevation(str(self.settings.get("hoehen_url") or ""), tiles)
         self._lock = threading.Lock()
         self._geo_cache: dict[str, dict[str, Any]] = {}
         self._last_nominatim = 0.0
@@ -390,11 +409,11 @@ class PlacesManager:
             time.sleep(wait)
         self._last_nominatim = time.monotonic()
         url = self._url("nominatim_url") + "/search?" + urllib.parse.urlencode(
-            {"q": text, "format": "jsonv2", "limit": 1, "accept-language": "de"})
+            {"q": text, "format": "jsonv2", "limit": 8, "accept-language": "de"})
         data = self._http(url)
         if not data:
             raise PlacesError(f"Ich habe den Ort „{text}“ nicht gefunden.")
-        hit = data[0]
+        hit = town_center(data)
         name = hit.get("name") or str(hit.get("display_name", text)).split(",")[0]
         result = {"lat": float(hit["lat"]), "lon": float(hit["lon"]), "name": name}
         self._geo_cache[key] = result
@@ -414,23 +433,15 @@ class PlacesManager:
                name: str = "", jetzt_offen: bool = False, radius_km: float | None = None,
                now: datetime | None = None) -> dict[str, Any]:
         kategorie = kategorie if kategorie in KATEGORIEN else "restaurant"
-        naehe = bool(_NAEHE_RE.match(ort.strip().lower()))
         radius_km = float(radius_km or self.settings.get("radius_km", 3) or 3)
         radius_m = int(min(max(radius_km, 0.3), 25) * 1000)
         rid = datetime.now().strftime("%Y%m%d-%H%M%S")
         titel = KATEGORIEN[kategorie][2]
         if kueche:
             titel = f"{kueche.upper()} // {titel}"
-        try:
-            heimat = self.home() if naehe or self.settings.get("route_von_zuhause", True) else None
-        except PlacesError:
-            if naehe:
-                raise
-            heimat = None
-        where = heimat if naehe and heimat else self.geocode(ort)
-        ort_name = "IN DER NÄHE" if naehe else where["name"].upper()
-        self.emit({"type": "orte_start", "id": rid, "titel": titel, "ort": ort_name,
-                   "zentrum": {"lat": where["lat"], "lon": where["lon"]}})
+        where, heimat, ort_name = self._locate(ort)
+        self.emit({"type": "orte_start", "id": rid, "titel": titel, "ort": ort_name, "art": "orte",
+                   "radius_m": radius_m, "zentrum": {"lat": where["lat"], "lon": where["lon"]}})
         try:
             query = overpass_query(where["lat"], where["lon"], radius_m, kategorie, kueche, diaet, name)
             data = self._overpass(query)
@@ -441,19 +452,77 @@ class PlacesManager:
             self.emit({"type": "orte_fehler", "id": rid, "text": str(exc)})
             raise
         result = {
-            "id": rid, "titel": titel, "ort": ort_name,
+            "id": rid, "titel": titel, "ort": ort_name, "art": "orte",
             "zentrum": {"lat": where["lat"], "lon": where["lon"]},
             "radius_m": radius_m,
             "heimat": {"lat": heimat["lat"], "lon": heimat["lon"]} if heimat else None,
             "orte": places, "fokus": None, "route": None,
             "filter": {"kategorie": kategorie, "kueche": kueche, "diaet": diaet, "jetzt_offen": jetzt_offen},
         }
+        return self._publish(result)
+
+    def _locate(self, ort: str) -> tuple[dict[str, Any], dict[str, Any] | None, str]:
+        """(Suchmittelpunkt, Startpunkt für Routen oder None, Anzeigename)"""
+        naehe = bool(_NAEHE_RE.match(ort.strip().lower()))
+        try:
+            heimat = self.home() if naehe or self.settings.get("route_von_zuhause", True) else None
+        except PlacesError:
+            if naehe:
+                raise
+            heimat = None
+        where = heimat if naehe and heimat else self.geocode(ort)
+        return where, heimat, "IN DER NÄHE" if naehe else where["name"].upper()
+
+    def _publish(self, result: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             self.current = result
             self.open = True
         self.emit({"type": "orte_ergebnisse", **result})
         self._save()
         return result
+
+    def search_trails(self, ort: str = "", radius_km: float | None = None, min_km: float | None = None,
+                      max_km: float | None = None, max_stunden: float | None = None,
+                      nur_rundwege: bool = False, name: str = "") -> dict[str, Any]:
+        """Wanderwege suchen. Das Ergebnis hat dieselbe Form wie bei search(), jeder Eintrag
+        zusätzlich Verlauf, Länge, Höhenmeter und Gehzeit (siehe trails.py)."""
+        radius_km = float(radius_km or self.settings.get("wander_radius_km", 5) or 5)
+        radius_m = int(min(max(radius_km, 1), 25) * 1000)
+        max_m = min(float(max_km or self.settings.get("wander_max_km", 30) or 30), 100) * 1000
+        min_m = float(min_km or 0) * 1000
+        limit = int(self.settings.get("wander_max_treffer", 12) or 12)
+        rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+        titel = "RUNDWEGE" if nur_rundwege else "WANDERWEGE"
+        where, heimat, ort_name = self._locate(ort)
+        center = (where["lat"], where["lon"])
+        self.emit({"type": "orte_start", "id": rid, "titel": titel, "ort": ort_name, "art": "wandern",
+                   "radius_m": radius_m, "zentrum": {"lat": where["lat"], "lon": where["lon"]}})
+        try:
+            query = wege.trail_query(*center, radius_m, max_m, _ql(re.escape(name.strip())))
+            found = [t for t in (wege.normalize_trail(el, center)
+                                 for el in self._overpass(query).get("elements", [])) if t]
+        except PlacesError as exc:
+            self.emit({"type": "orte_fehler", "id": rid, "text": str(exc)})
+            raise
+        found = [t for t in found if min_m <= t["laenge_m"] <= max_m and (t["rundweg"] or not nur_rundwege)]
+        found = wege.rank_trails(found, "" if ort_name == "IN DER NÄHE" else where["name"])
+        # Mit Zeitlimit zuerst mehr Wege berechnen, weil danach noch welche wegfallen
+        found = found[:limit * 3 if max_stunden else limit]
+        self._elevation.add_to(found)
+        tempo = float(self.settings.get("wander_tempo_kmh", 4) or 4)
+        for t in found:
+            t["dauer_s"] = wege.walking_time(t["laenge_m"], t["auf_m"], t["ab_m"], tempo)
+        if max_stunden:
+            found = [t for t in found if t["dauer_s"] <= float(max_stunden) * 3600]
+        return self._publish({
+            "id": rid, "titel": titel, "ort": ort_name, "art": "wandern",
+            "zentrum": {"lat": where["lat"], "lon": where["lon"]},
+            "radius_m": radius_m,
+            "heimat": {"lat": heimat["lat"], "lon": heimat["lon"]} if heimat else None,
+            "orte": wege.finish_trails(found[:limit]), "fokus": None, "route": None,
+            "filter": {"min_km": min_km, "max_km": max_km, "max_stunden": max_stunden,
+                       "nur_rundwege": nur_rundwege, "name": name},
+        })
 
     def _overpass(self, query: str) -> dict[str, Any]:
         urls = self.settings.get("overpass_urls") or []
@@ -506,6 +575,8 @@ class PlacesManager:
 
     def enrich(self, place: dict[str, Any]) -> None:
         """Google-Bewertung für genau diesen Ort holen (falls eingerichtet) und ans HUD schicken."""
+        if place.get("typ") == "wanderung":
+            return   # Wanderwege haben keine Google-Bewertung: keinen bezahlten Abruf verbrauchen
         if "google" in place or not getattr(self.google, "enabled", False):
             return
         info = self.google.lookup(place)
@@ -632,7 +703,8 @@ def duration_text(seconds: float) -> str:
     if minutes < 60:
         return f"{minutes} Minute" + ("" if minutes == 1 else "n")
     h, m = divmod(minutes, 60)
-    return f"{h} Stunde" + ("" if h == 1 else "n") + (f" {m} Minuten" if m else "")
+    rest = f" {m} Minute" + ("" if m == 1 else "n") if m else ""
+    return f"{h} Stunde" + ("" if h == 1 else "n") + rest
 
 
 def text_emitter(notify: Callable[[str], None]) -> Emit:

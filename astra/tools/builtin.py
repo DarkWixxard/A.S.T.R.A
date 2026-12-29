@@ -760,9 +760,38 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
         return summary_for_model(result)
 
     @registry.tool(
+        "find_trails",
+        "Sucht markierte Wanderwege (OpenStreetMap) und zeigt sie im HUD auf der 3D-Karte: Verlauf, Länge, "
+        "Höhenmeter und Gehzeit. Benutze das bei „such mir Wanderwege in Kemnath raus“, „eine Rundwanderung "
+        "in der Nähe, höchstens 2 Stunden“. Einzelnen Weg genauer zeigen: show_place.",
+        properties={
+            "ort": {"type": "string", "description": "Stadt, Ortsteil oder Gegend. Leer = in der Nähe des Benutzers"},
+            "nur_rundwege": {"type": "boolean", "description": "nur Rundwege, wenn der Benutzer das möchte"},
+            "min_km": {"type": "number", "description": "Mindestlänge in km (optional)"},
+            "max_km": {"type": "number", "description": "Höchstlänge in km (optional)"},
+            "max_stunden": {"type": "number", "description": "höchste Gehzeit in Stunden (optional)"},
+            "name": {"type": "string", "description": "Teil des Namens, wenn ein bestimmter Weg gesucht ist (optional)"},
+            "radius_km": {"type": "number", "description": "Suchradius in km (Standard 5)"},
+        },
+        status="sucht Wanderwege",
+    )
+    def find_trails(ort: str = "", nur_rundwege: bool = False, min_km: float = 0, max_km: float = 0,
+                    max_stunden: float = 0, name: str = "", radius_km: float = 0) -> dict:
+        from ..trails import trails_for_model
+
+        try:
+            result = places.search_trails(ort=ort, radius_km=radius_km or None, min_km=min_km or None,
+                                          max_km=max_km or None, max_stunden=max_stunden or None,
+                                          nur_rundwege=nur_rundwege, name=name)
+        except PlacesError as exc:
+            return {"fehler": str(exc)}
+        return trails_for_model(result)
+
+    @registry.tool(
         "show_place",
-        "Zeigt einen Treffer der letzten Ortssuche groß auf der Karte (Kamera fliegt schräg darauf zu, "
-        "Detailkarte erscheint). Für „zeig mir Nummer 3“ oder „zeig mir den Italiener“.",
+        "Zeigt einen Treffer der letzten Orts- oder Wanderweg-Suche groß auf der Karte (Kamera fliegt schräg darauf zu, "
+        "Detailkarte erscheint). Für „zeig mir Nummer 3“, „zeig mir den Italiener“ oder "
+        "„zeig mir Nummer 2 genauer“. Bei Wanderwegen kommen Gehzeit, Länge und Höhenmeter zurück.",
         properties={
             "nr": {"type": "integer", "description": "Nummer aus der Liste"},
             "name": {"type": "string", "description": "Name (oder Teil davon), falls keine Nummer genannt wurde"},
@@ -774,6 +803,10 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
             p = places.focus(nr or None, name)
         except PlacesError as exc:
             return {"fehler": str(exc)}
+        if p.get("typ") == "wanderung":
+            from ..trails import trail_detail
+
+            return trail_detail(p)
         out = {"nr": p["nr"], "name": p["name"], "art": p["art"], "kueche": ", ".join(p["kueche"]),
                "adresse": p["adresse"], "status": p["status"] or "Öffnungszeiten unbekannt",
                "merkmale": p["merkmale"],
@@ -790,7 +823,8 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
         "place_route",
         "Berechnet die Route von zu Hause zu einem Treffer der letzten Ortssuche, zeichnet sie auf "
         "der Karte ein und liefert die Dauer. Für „zeig mir eine Route dorthin“, „wie lange brauche "
-        "ich zu Nummer 2“, „und zu Fuß?“. Ohne Nummer: der zuletzt gezeigte Ort.",
+        "ich zu Nummer 2“, „und zu Fuß?“. Ohne Nummer: der zuletzt gezeigte Ort. Bei Wanderwegen ist das "
+        "die Anfahrt zum Einstieg – wie lange die Tour selbst dauert, sagt show_place.",
         properties={
             "nr": {"type": "integer", "description": "Nummer aus der Liste (optional)"},
             "name": {"type": "string", "description": "Name des Ortes (optional)"},

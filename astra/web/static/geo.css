@@ -56,6 +56,8 @@ body.geo-nomap .geo-item { opacity: 1; transform: none; }
 .geo-item .nr { font-family: var(--font-title); font-size: 11px; color: var(--primary); font-weight: 700; }
 .geo-item .info { min-width: 0; display: flex; flex-direction: column; }
 .geo-item b { font-size: 15px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.geo-item.trail { grid-template-columns: 26px 1fr; }
+.geo-item.trail b { white-space: normal; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .geo-item small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .geo-item .dot { width: 8px; height: 8px; border-radius: 50%; }
 .dot.on { background: #4dff9a; box-shadow: 0 0 8px #4dff9a; }
