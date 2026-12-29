@@ -127,3 +127,6 @@ def test_preload_warms_up_model(config):
     t = Transcriber(config, model=SimpleNamespace(transcribe=transcribe))
     t.preload()
     assert calls == [(16000, False), (16000, True)]
+    t.preload()                                   # nur einmal pro Start, nie mittendrin
+    t.transcribe(b"abc")
+    assert len(calls) == 3 and calls[-1][0] == 3

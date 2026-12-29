@@ -96,6 +96,7 @@ class Transcriber:
         self.language = str(config.assistant.get("language", "de"))[:2]
         self._model = model
         self._lock = threading.Lock()
+        self._warmed = False                 # Aufwärmen nur einmal pro Start
 
     def _load(self) -> Any:
         if self._model is None:
@@ -126,6 +127,9 @@ class Transcriber:
         """Einmal eine stille Probe erkennen: Beim allerersten Durchlauf richtet Whisper
         Rechenspeicher und die Stille-Erkennung (VAD) ein – das soll nicht deine erste
         Frage ausbremsen."""
+        if self._warmed:
+            return
+        self._warmed = True
         try:
             import numpy as np
         except ImportError:
