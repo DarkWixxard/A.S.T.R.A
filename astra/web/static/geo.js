@@ -205,7 +205,8 @@ const Geo = {
     this.$("geo-place").textContent = msg.ort;
     this.$("geo-status").textContent = "ERGEBNISSE";
     this.$("geo-sub").textContent = msg.orte.length
-      ? `${msg.orte.length} ${msg.art === "wandern" ? "Wege" : "Treffer"} im Umkreis von ${(msg.radius_m / 1000).toLocaleString("de-DE")} km`
+      ? msg.filter?.kategorie === "ort" ? (msg.orte[0].adresse || msg.orte[0].art)
+      : `${msg.orte.length} ${msg.art === "wandern" ? "Wege" : "Treffer"} im Umkreis von ${(msg.radius_m / 1000).toLocaleString("de-DE")} km`
       : "Keine Treffer – größerer Umkreis?";
     this.$("geo-count").textContent = String(msg.orte.length).padStart(2, "0");
     this.$("geo-coords").textContent = this.coordText(msg.zentrum);
@@ -439,6 +440,22 @@ const Geo = {
     const walk = Math.max(1, Math.round(meters * 1.3 / 80));
     const distText = km < 1 ? `${Math.round(meters)} m` : `${km.toFixed(1).replace(".", ",")} km`;
     const g = p.google;
+    const single = p.typ === "ort";                 // einzelner Ort („zeig mir X auf der Karte“)
+    this.$("gc-r3").hidden = single;
+    this.$("gc-status").hidden = single;
+    if (single) {
+      // weit weg: Fahrzeit mit dem Auto grob geschätzt statt stundenlangem Fußweg
+      const car = Math.max(1, Math.round(km * 1.3 / 70 * 60));
+      this.ring("gc-r1", Math.min(1, km / 50), km < 1 ? String(Math.round(meters)) : km.toFixed(km < 100 ? 1 : 0).replace(".", ","),
+                (km < 1 ? "METER" : "KM") + (h ? " ENTFERNT" : ""));
+      if (km < 3) this.ring("gc-r2", Math.min(1, walk / 60), String(walk), "MIN ZU FUSS");
+      else this.ring("gc-r2", Math.min(1, car / 120), car >= 120 ? `${Math.round(car / 60)}h` : String(car),
+                     car >= 120 ? "CA. MIT AUTO" : "MIN CA. AUTO");
+      this.$("gc-kind").textContent = p.art;
+      this.$("gc-addr").textContent = p.adresse || "";
+      this.$("gc-hours").textContent = "";
+      return;
+    }
     if (g) {
       // mit Google-Bewertung: Sterne, Anzahl, Status – wie im Film
       this.ring("gc-r1", g.bewertung / 5, g.bewertung.toFixed(1).replace(".", ","), "★ GOOGLE");

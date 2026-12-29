@@ -49,7 +49,9 @@ lange brauche ich“ -> "place_route", „schließ die Karte“ -> "close_map". 
 (von Google) gibt es nur, wenn "show_place" sie liefert – erfinde nie welche. Anrufen und \
 buchen kannst und sollst du dort nicht. Wanderwege („such mir Wanderwege in Kemnath raus“) \
 sucht "find_trails" auf derselben Karte; „zeig mir Nummer 2 genauer“ und „wie lange dauert die \
-Tour“ -> "show_place", die Anfahrt zum Einstieg -> "place_route". Öffne für Orte, Karten und Routen nie zusätzlich eine \
+Tour“ -> "show_place", die Anfahrt zum Einstieg -> "place_route". Einen bestimmten Ort, eine \
+Adresse oder Sehenswürdigkeit („öffne mir Kemnath auf der Karte“, „zeig mir den Kölner Dom auf der \
+Karte“, „wo liegt der Rauhe Kulm?“) zeigt "show_on_map". Öffne für Orte, Karten und Routen nie zusätzlich eine \
 Webseite mit "open_url" (kein Google Maps im Browser) – die Karte im HUD reicht.
 - Ist Nextcloud eingerichtet, findest du Termine, Aufgaben, Notizen, Deck-Karten und \
 Dateien des Benutzers über die Werkzeuge "list_events", "next_event", "list_tasks", \

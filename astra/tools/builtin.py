@@ -788,6 +788,26 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
         return trails_for_model(result)
 
     @registry.tool(
+        "show_on_map",
+        "Zeigt einen bestimmten Ort auf der 3D-Karte im HUD: Stadt, Adresse, Gebäude, Sehenswürdigkeit, Berg, "
+        "See … Benutze das bei „öffne mir Kemnath auf der Karte“, „zeig mir den Kölner Dom auf der Karte“, "
+        "„wo liegt der Rauhe Kulm?“, „zeig mir die Hauptstraße 5 in Weiden“. Zum Suchen MEHRERER Orte "
+        "(Restaurants, Cafés …) find_places, für Wanderwege find_trails. Danach geht auch place_route.",
+        properties={"ort": {"type": "string", "description": "Ort, Adresse oder Sehenswürdigkeit, möglichst mit Stadt"}},
+        status="zeigt Ort auf der Karte",
+    )
+    def show_on_map(ort: str) -> dict:
+        try:
+            p = places.show_location(ort)
+        except PlacesError as exc:
+            return {"fehler": str(exc)}
+        out = {"name": p["name"], "art": p["art"], "liegt_in": p["ganzer_name"][:200],
+               "hinweis": "Sag in einem kurzen Satz, dass der Ort jetzt auf der Karte zu sehen ist und wo er liegt."}
+        if p["entfernung_m"]:
+            out["entfernung_von_zuhause"] = f"{p['entfernung_m'] / 1000:.1f} km Luftlinie".replace(".", ",")
+        return out
+
+    @registry.tool(
         "show_place",
         "Zeigt einen Treffer der letzten Orts- oder Wanderweg-Suche groß auf der Karte (Kamera fliegt schräg darauf zu, "
         "Detailkarte erscheint). Für „zeig mir Nummer 3“, „zeig mir den Italiener“ oder "
