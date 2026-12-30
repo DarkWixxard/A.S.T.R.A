@@ -7,7 +7,7 @@ import os
 import sys
 
 from .brain import AstraBrain, create_brain, provider_of
-from .config import load_config
+from .config import DEFAULT_CONFIG_PATH, load_config
 from .log import capture_console, current_log_file, log_start, setup_logging
 from .storage import open_storage
 from .memory import Memory
@@ -77,6 +77,14 @@ def main(argv: list[str] | None = None) -> int:
         capture_console()   # alles aus dem Konsolenfenster landet auch in der Logdatei
     mode_name = next((m for m in ("voice", "web", "tray", "models", "spotify_login") if getattr(args, m)), "konsole")
     log_start(mode_name)
+    if mode_name in ("web", "tray", "voice"):
+        # Steht im Log, damit man sieht, worauf ASTRA gerade hört (und aus welcher Datei)
+        import logging as _logging
+
+        voice = config.voice
+        _logging.getLogger("astra").info(
+            "Aktivierungswort: „%s“ (Verhörer: %s) – Einstellungen aus %s", voice.get("wake_word", "astra"),
+            ", ".join(voice.get("wake_word_variants") or []) or "keine", args.config or DEFAULT_CONFIG_PATH)
     if mode_name in ("web", "tray", "voice", "konsole"):
         print(f"  Logdatei von heute: {current_log_file() or log_folder}")
     for note in enforce_local_only(config):

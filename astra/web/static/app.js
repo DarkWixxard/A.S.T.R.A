@@ -15,7 +15,7 @@ const state = {
   ws: null,
   name: "ASTRA",
   lang: "de-DE",
-  wakeWord: "hey astra",
+  wakeWord: "astra",
   wakePattern: "",
   busy: 0,
   localOnly: false,
@@ -1714,7 +1714,7 @@ async function init() {
     const cfg = await (await fetch("/api/config")).json();
     state.name = cfg.name || "ASTRA";
     state.lang = cfg.language === "en" ? "en-US" : "de-DE";
-    state.wakeWord = (cfg.wake_word || "hey astra").toLowerCase();
+    state.wakeWord = (cfg.wake_word || "astra").toLowerCase();
     state.wakePattern = cfg.wake_pattern || "";
     state.localOnly = !!cfg.local_only;
     state.webStt = cfg.web_stt || "browser";

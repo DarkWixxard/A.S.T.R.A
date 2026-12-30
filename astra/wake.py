@@ -4,7 +4,7 @@ Die Spracherkennung verhört sich gern ("hey aster", "hei astra"). Statt fester
 Ersatzwörter im Code werden die Varianten aus der Konfiguration abgeleitet:
 
     voice:
-      wake_word: "hey astra"
+      wake_word: "astra"   (oder "hey astra")
       wake_word_variants: ["aster", "astro", "estra", "austra"]
 
 Das letzte Wort ist der Name, alles davor der Anruf ("hey"). Die Varianten gelten
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-DEFAULT_WAKE_WORD = "hey astra"
+DEFAULT_WAKE_WORD = "astra"
 DEFAULT_VARIANTS = ["aster", "astro", "estra", "austra"]
 
 # Typische Verhörer für den Anruf vor dem Namen

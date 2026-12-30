@@ -117,7 +117,7 @@ def run_voice_chat(brain: AstraBrain, config: Config, speaker=None) -> None:
     from ..voice.tts import Speaker
 
     name = config.assistant.get("name", "ASTRA")
-    wake_word = config.voice.get("wake_word", "hey astra").lower()
+    wake_word = config.voice.get("wake_word", "astra").lower()
     wake_variants = config.voice.get("wake_word_variants")
     follow_up = float(config.voice.get("follow_up_seconds", 8))
 
