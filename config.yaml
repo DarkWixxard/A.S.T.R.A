@@ -29,6 +29,12 @@ provider: "gemini"
 # direkt aus, ohne KI-Modell – klappt also auch, wenn das Gemini-Limit aufgebraucht ist.
 quick_commands: true
 
+# Übersetzer: „Übersetze Wo ist der Bahnhof ins Spanische“, „Was heißt danke auf Italienisch?“
+# Dolmetscher: „Dolmetsche ab jetzt auf Spanisch“ übersetzt jeden Satz bis „Dolmetscher aus“.
+uebersetzer:
+  modell: ""                 # leer = dasselbe Modell wie im Gespräch
+  aus_nach_minuten: 10       # Dolmetscher geht nach so viel Pause von selbst aus (0 = nie)
+
 # WhatsApp: „Schreibe eine WhatsApp an Anna: …“ öffnet WhatsApp Desktop mit fertigem Text,
 # abschicken musst du selbst (Enter). Läuft ohne KI-Modell: Gemini/Claude sehen weder Text noch
 # Kontakte. Die Nummern stehen in data/whatsapp_kontakte.yaml. Siehe docs/WHATSAPP.md
@@ -122,6 +128,8 @@ voice:
   # Piper-Stimme (Datei .onnx, daneben die .onnx.json), siehe docs/LOKAL.md
   piper_model: "data/piper/de_DE-thorsten-medium.onnx"
   piper_speed: 1.0
+  # Piper-Stimmen für Übersetzungen (nur mit tts_engine "piper"), Sprachkürzel: Datei
+  piper_stimmen: {}               # z. B. {es: "data/piper/es_ES-davefx-medium.onnx"}
   edge_voice: "de-DE-SeraphinaMultilingualNeural"   # Alternativen: de-DE-KatjaNeural, de-DE-ConradNeural, de-DE-FlorianMultilingualNeural
   edge_rate: "+5%"
   # Wie viele Sekunden Stille, bis dein Satz als fertig gilt (HUD + Sprachmodus).

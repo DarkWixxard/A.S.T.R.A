@@ -17,6 +17,9 @@ WebSocket-Protokoll (/ws), alles JSON:
                      {"type": "history", "items": [{"role", "text"}]}  fortgesetztes Gespräch
                      {"type": "notify_backlog", "items": [{"text", "source", "created"}]}
                                                             verpasste Benachrichtigungen
+                     {"type": "translation", "original", "text", "language", "lang", "active", "seconds"}
+                                                            Übersetzung (siehe astra/translate.py)
+                     {"type": "translate_mode", ...}   Dolmetscher an/aus bzw. Hinweis dazu
                      {"type": "research_*", ...}       Recherche-Dashboard (siehe astra/research.py)
                      {"type": "orte_*", ...}           Orte-Suche mit 3D-Karte (siehe astra/places.py)
 
@@ -451,11 +454,31 @@ def create_app(
             await ws.send_json({"type": "done", "text": "", "fast": True})
             return True
 
+        async def translate(text: str) -> bool:
+            async with busy:  # der Reihe nach, damit die Sätze nicht durcheinandergeraten
+                try:
+                    outcome = await asyncio.to_thread(
+                        brain.translate, text, lambda s: send({"type": "status", "text": s}))
+                except Exception as exc:  # noqa: BLE001
+                    log.exception("Übersetzung fehlgeschlagen")
+                    await ws.send_json({"type": "error", "text": friendly_error(exc)})
+                    return True
+                if outcome is None:  # Dolmetscher ging gerade aus
+                    return False
+                if outcome.kind != "cancelled":
+                    await ws.send_json(outcome.payload())
+                await ws.send_json({"type": "done", "text": ""})
+            return True
+
         async def handle_message(text: str) -> None:
             # WhatsApp: weder ins Log noch über fast_path in den Gesprächsverlauf der KI
             is_private = getattr(brain, "is_private", None)
             private = bool(is_private and is_private(text))
             log.info("Nachricht: %s", "(WhatsApp)" if private else text[:200].replace("\n", " "))
+            # Übersetzer zuerst: Läuft der Dolmetscher, ist auch „Was steht heute an?“ nur ein Satz
+            wants_translation = getattr(brain, "wants_translation", None)
+            if not private and wants_translation and wants_translation(text) and await translate(text):
+                return
             if not private and await fast_path(text):
                 return
             async with busy:

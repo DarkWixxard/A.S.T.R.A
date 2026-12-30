@@ -49,6 +49,7 @@ DEFAULTS: dict[str, Any] = {
     "vision": {"engine": "auto", "model": "", "upload_path": "data/uploads"},
     "search": {"searxng_url": ""},
     "privacy": {"local_only": False},
+    "uebersetzer": {"modell": "", "aus_nach_minuten": 10},
     "voice": {
         "stt_engine": "google",
         "whisper_model": "small",
@@ -57,6 +58,7 @@ DEFAULTS: dict[str, Any] = {
         "edge_voice": "de-DE-SeraphinaMultilingualNeural",
         "edge_rate": "+5%",
         "piper_model": "",
+        "piper_stimmen": {},
         "web_stt": "browser",
         "piper_speed": 1.0,
         "wake_word": "hey astra",

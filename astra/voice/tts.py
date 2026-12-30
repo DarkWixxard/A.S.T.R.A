@@ -19,6 +19,7 @@ import threading
 import wave
 
 from ..config import Config
+from ..translate import by_code
 
 _MARKDOWN = re.compile(r"[*_#`>\[\]]")
 _URL = re.compile(r"https?://\S+")
@@ -31,6 +32,16 @@ def clean_for_speech(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def voice_matches(voice: object, lang: str) -> bool:
+    """Spricht diese System-Stimme die Sprache? (Windows: TTS_MS_ES-ES_…, macOS/Linux: es_ES, es)"""
+    langs = [x.decode("ascii", "ignore") if isinstance(x, bytes) else str(x)
+             for x in (getattr(voice, "languages", None) or [])]
+    # Nur der letzte Teil der Kennung: Windows-Kennungen sind ganze Registry-Pfade
+    ident = re.split(r"[\\/]", str(getattr(voice, "id", "") or ""))[-1]
+    pattern = re.compile(rf"(?<![a-z]){re.escape(lang[:2].lower())}(?:[-_][a-z]{{2}})?(?![a-z])")
+    return any(pattern.search(x.lower()) for x in [ident, *langs])
+
+
 class Speaker:
     def __init__(self, config: Config) -> None:
         voice = config.voice
@@ -40,39 +51,47 @@ class Speaker:
         self.piper_model = voice.get("piper_model", "")
         self.piper_speed = float(voice.get("piper_speed", 1.0))
         self._config = config
-        self._piper = None
+        self.piper_voices = {str(k).lower()[:2]: str(v) for k, v in (voice.get("piper_stimmen") or {}).items()}
+        self.home_lang = str(config.assistant.get("language", "de"))[:2]
+        self._piper: dict[str, object] = {}
         self._pyttsx = None
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ Public
-    def say(self, text: str) -> None:
+    def say(self, text: str, lang: str | None = None) -> bool:
+        """Liest vor. lang (z. B. "es-ES"): mit einer Stimme dieser Sprache statt der eigenen.
+        False = dafür gibt es keine Stimme, es wurde nichts gesprochen."""
         text = clean_for_speech(text)
         if not text:
-            return
+            return True
+        if lang and lang[:2] == self.home_lang:
+            lang = None
         with self._lock:
             if self.engine == "edge":
                 try:
-                    self._say_edge(text)
-                    return
+                    self._say_edge(text, lang)
+                    return True
                 except Exception as exc:  # Netzwerkfehler etc.
                     print(f"[TTS] edge-tts fehlgeschlagen ({exc}) – nutze Offline-Stimme.")
-            elif self.engine == "piper":
+            elif self.engine == "piper" and (not lang or lang[:2] in self.piper_voices):
                 try:
-                    self._say_piper(text)
-                    return
+                    self._say_piper(text, lang)
+                    return True
                 except Exception as exc:  # Paket oder Stimmen-Datei fehlt
                     print(f"[TTS] Piper fehlgeschlagen ({exc}) – nutze Offline-Stimme.")
-            self._say_pyttsx(text)
+            return self._say_pyttsx(text, lang)
 
     # ------------------------------------------------------------------ Engines
-    def _say_edge(self, text: str) -> None:
+    def _say_edge(self, text: str, lang: str | None = None) -> None:
         import edge_tts
         import pygame
 
         fd, path = tempfile.mkstemp(suffix=".mp3")
         os.close(fd)
         try:
-            communicate = edge_tts.Communicate(text, self.edge_voice, rate=self.edge_rate)
+            language = by_code(lang) if lang else None
+            voice = language.edge_voice if language else self.edge_voice
+            communicate = edge_tts.Communicate(text, voice, rate=self.edge_rate)
             asyncio.run(communicate.save(path))
             if not pygame.mixer.get_init():
                 pygame.mixer.init()
@@ -88,30 +107,31 @@ class Speaker:
             except OSError:
                 pass
 
-    def synthesize_piper(self, text: str, path: str) -> None:
+    def synthesize_piper(self, text: str, path: str, lang: str | None = None) -> None:
         """Schreibt die Piper-Ausgabe als WAV-Datei (auch für Tests ohne Lautsprecher)."""
-        if self._piper is None:
+        file = self.piper_voices[lang[:2]] if lang else self.piper_model
+        if file not in self._piper:
             from piper import PiperVoice
 
-            model = self._config.resolve_path(self.piper_model) if self.piper_model else None
+            model = self._config.resolve_path(file) if file else None
             if model is None or not model.exists():
                 raise FileNotFoundError(f"Piper-Stimme nicht gefunden: {model} (voice.piper_model)")
-            self._piper = PiperVoice.load(str(model))
+            self._piper[file] = PiperVoice.load(str(model))
         syn_config = None
         if self.piper_speed != 1.0:
             from piper import SynthesisConfig
 
             syn_config = SynthesisConfig(length_scale=1.0 / max(self.piper_speed, 0.1))
         with wave.open(path, "wb") as wav:
-            self._piper.synthesize_wav(text, wav, syn_config=syn_config)
+            self._piper[file].synthesize_wav(text, wav, syn_config=syn_config)
 
-    def _say_piper(self, text: str) -> None:
+    def _say_piper(self, text: str, lang: str | None = None) -> None:
         import pygame
 
         fd, path = tempfile.mkstemp(suffix=".wav")
         os.close(fd)
         try:
-            self.synthesize_piper(text, path)
+            self.synthesize_piper(text, path, lang)
             if not pygame.mixer.get_init():
                 pygame.mixer.init()
             sound = pygame.mixer.Sound(path)
@@ -125,10 +145,10 @@ class Speaker:
             except OSError:
                 pass
 
-    def _say_pyttsx(self, text: str) -> None:
-        import pyttsx3
-
+    def _say_pyttsx(self, text: str, lang: str | None = None) -> bool:
         if self._pyttsx is None:
+            import pyttsx3
+
             self._pyttsx = pyttsx3.init()
             # Deutsche Stimme suchen, falls vorhanden
             for v in self._pyttsx.getProperty("voices"):
@@ -137,5 +157,14 @@ class Speaker:
                     self._pyttsx.setProperty("voice", v.id)
                     break
             self._pyttsx.setProperty("rate", 175)
+        home = self._pyttsx.getProperty("voice")
+        if lang:
+            voice = next((v for v in self._pyttsx.getProperty("voices") if voice_matches(v, lang)), None)
+            if voice is None:
+                return False
+            self._pyttsx.setProperty("voice", voice.id)
         self._pyttsx.say(text)
         self._pyttsx.runAndWait()
+        if lang:
+            self._pyttsx.setProperty("voice", home)
+        return True

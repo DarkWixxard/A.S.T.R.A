@@ -139,10 +139,23 @@ def run_voice_chat(brain: AstraBrain, config: Config, speaker=None) -> None:
     speaker.say(greeting)
     console.print(f"[dim]Sag „{wake_word.title()}, …“ um mich zu aktivieren. Strg+C beendet.[/dim]\n")
 
+    def say_translation(outcome) -> None:
+        if outcome.kind != "translation":
+            console.print(outcome.text + "\n")
+            speaker.say(outcome.text)
+            return
+        console.print(f"[dim]{outcome.language.name}:[/dim] ", end="")
+        console.print(outcome.text + "\n", markup=False, highlight=False)
+        if not speaker.say(outcome.text, lang=outcome.language.code):
+            speaker.say(f"Für {outcome.language.name} fehlt mir eine Stimme. Die Übersetzung steht auf dem Bildschirm.")
+
+    translator = getattr(brain, "translator", None)
     awake_until = 0.0
     try:
         while True:
-            awake = time.time() < awake_until
+            # Läuft der Dolmetscher, braucht kein Satz das Aktivierungswort
+            interpreting = translator is not None and translator.active
+            awake = interpreting or time.time() < awake_until
             console.print("[dim]🎙 hört zu …[/dim]" if awake else "[dim]… wartet auf Aktivierungswort[/dim]")
             heard = listener.listen(timeout=None if not awake else follow_up)
             if not heard:
@@ -160,13 +173,18 @@ def run_voice_chat(brain: AstraBrain, config: Config, speaker=None) -> None:
                 speaker.say("Ja?")
                 awake_until = time.time() + follow_up
                 continue
-            if command.lower().strip(" .!") in ("stopp", "stop", "danke das wars", "ende", "beenden"):
+            if not interpreting and command.lower().strip(" .!") in ("stopp", "stop", "danke das wars", "ende", "beenden"):
                 speaker.say("Alles klar.")
                 awake_until = 0
                 continue
 
             console.print(f"[bold cyan]{name} ›[/bold cyan] ", end="")
             try:
+                outcome = brain.translate(command) if translator is not None else None
+                if outcome is not None:
+                    say_translation(outcome)
+                    awake_until = time.time() + follow_up
+                    continue
                 reply = brain.ask(
                     command,
                     on_text=lambda t: console.print(t, end="", markup=False, highlight=False),
