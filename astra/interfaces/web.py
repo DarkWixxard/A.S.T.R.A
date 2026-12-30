@@ -196,7 +196,7 @@ def create_app(
             "user_name": config.assistant.get("user_name", ""),
             "theme": config.web.get("theme", "violett"),
             "language": config.assistant.get("language", "de"),
-            "wake_word": config.voice.get("wake_word", "hey astra"),
+            "wake_word": config.voice.get("wake_word", "astra"),
             "wake_pattern": pattern_from_config(config.voice),
             "web_voice": config.voice.get("web_voice", ""),
             "web_rate": config.voice.get("web_rate", 1.05),

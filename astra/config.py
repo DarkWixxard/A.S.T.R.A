@@ -59,8 +59,8 @@ DEFAULTS: dict[str, Any] = {
         "piper_model": "",
         "web_stt": "browser",
         "piper_speed": 1.0,
-        "wake_word": "hey astra",
-        "wake_word_variants": ["aster", "astro", "estra", "austra"],
+        "wake_word": "astra",
+        "wake_word_variants": ["aster", "astro", "estra", "austra", "astral"],
         "follow_up_seconds": 8,
     },
     "tools": {

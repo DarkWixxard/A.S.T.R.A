@@ -140,7 +140,7 @@ voice:
   # Aktivierungswort – ASTRA reagiert nur, wenn der Satz dieses Wort enthält
   wake_word: "astra"
   # Typische Verhörer für den Namen (gelten nur zusammen mit "hey", z. B. "hey aster")
-  wake_word_variants: ["aster", "astro", "estra", "austra"]
+  wake_word_variants: ["aster", "astro", "estra", "austra", "astral"]
   # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
   follow_up_seconds: 8
 
