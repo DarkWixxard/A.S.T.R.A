@@ -141,6 +141,7 @@ def create_app(
     transcriber: Any | None = None,
     tasks: Any | None = None,
     brain_view: Any | None = None,
+    preload_stt: bool = False,
     places: Any | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
@@ -220,7 +221,10 @@ def create_app(
         })
 
     transcriber_box: dict[str, Any] = {}
-    if web_stt_mode(config) == "server" and transcriber is None and config.voice.get("whisper_vorladen", True):
+    # Nur beim echten Start (run_web) vorladen – nicht in Tests: Dort lief sonst das echte
+    # Whisper-Modell in einem Hintergrund-Thread an und Python stürzte beim Beenden ab
+    if (preload_stt and web_stt_mode(config) == "server" and transcriber is None
+            and config.voice.get("whisper_vorladen", True)):
         # Whisper gleich im Hintergrund laden – sonst wartet die erste Spracheingabe darauf
         from ..voice.transcriber import Transcriber
 
@@ -530,7 +534,7 @@ def run_web(
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
-    app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks, places=places)
+    app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks, places=places, preload_stt=True)
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     if not background:
         from ..desktop import hud_url, port_in_use

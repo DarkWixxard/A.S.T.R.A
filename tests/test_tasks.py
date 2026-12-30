@@ -127,7 +127,8 @@ def test_chat_stays_usable_while_task_runs(storage, config):
     mgr.start()
     try:
         out, err = registry.execute("start_background_task", {"kind": "steps", "goal": "Hintergrund"})
-        assert not err and json.loads(out)["status"] == "wartet"
+        # Der Hintergrund-Thread kann den Auftrag schon übernommen haben, bevor wir nachsehen
+        assert not err and json.loads(out)["status"] in ("wartet", "läuft")
         t0 = time.monotonic()
         out, err = registry.execute("get_datetime", {})  # Chat-Werkzeug antwortet sofort
         assert not err and time.monotonic() - t0 < 0.3

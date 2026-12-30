@@ -130,3 +130,19 @@ def test_preload_warms_up_model(config):
     t.preload()                                   # nur einmal pro Start, nie mittendrin
     t.transcribe(b"abc")
     assert len(calls) == 3 and calls[-1][0] == "aufnahme"
+
+
+def test_whisper_preload_only_on_real_start(config, monkeypatch):
+    from astra.voice import transcriber as tr
+    started = []
+    monkeypatch.setattr(tr.Transcriber, "preload", lambda self: started.append(self))
+    config.data["voice"]["web_stt"] = "server"
+    create_app(config, lambda: None, Hub())                       # z. B. in Tests: nicht vorladen
+    assert started == []
+    create_app(config, lambda: None, Hub(), preload_stt=True)     # echter Start (run_web)
+    import time
+    for _ in range(50):
+        if started:
+            break
+        time.sleep(0.01)
+    assert len(started) == 1
