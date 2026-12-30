@@ -58,6 +58,7 @@
         <button class="chip">Was gibt es Neues in der Technik-Welt?</button>
         <button class="chip">Recherchiere den aktuellen Stand von VR-Brillen</button>
         <button class="chip">Such mir Restaurants in der Nähe</button>
+        <button class="chip">Was heißt „Wo ist der Bahnhof?“ auf Spanisch?</button>
       </div>
     </section>
 
@@ -92,6 +93,20 @@
     <div class="rc-counts"><span><b id="rc-blocks">0</b> BLÖCKE</span><span><b id="rc-sources">0</b> QUELLEN</span></div>
     <div class="rc-foot"><span id="rc-added">GERADE HINZUGEFÜGT</span><span class="hex" id="rc-hex">0x0000</span></div>
   </div>
+
+  <!-- Übersetzer: Original und Übersetzung groß zum Zeigen -->
+  <section class="translate" id="translate" aria-live="polite" hidden>
+    <div class="tr-top"><span><span id="tr-mode" hidden>DOLMETSCHER // </span><b id="tr-lang">–</b></span>
+      <button class="tr-close" id="tr-close" title="Schließen (Escape)" aria-label="Schließen">✕</button></div>
+    <div class="tr-original" id="tr-original"></div>
+    <div class="tr-text" id="tr-text" dir="auto"></div>
+    <div class="tr-note" id="tr-note"></div>
+    <div class="tr-actions">
+      <button class="tb" id="tr-again" title="Übersetzung noch einmal vorlesen">Nochmal</button>
+      <button class="tb" id="tr-slow" title="Übersetzung langsam vorlesen">Langsamer</button>
+      <button class="tb" id="tr-end" title="Oder sag „Dolmetscher aus“" hidden>Dolmetscher aus</button>
+    </div>
+  </section>
 
   <!-- Orte-Suche: 3D-Globus mit Treffern, Detailkarte und Route (static/geo.js) -->
   <section class="geo" id="geo" hidden>

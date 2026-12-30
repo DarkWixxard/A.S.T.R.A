@@ -114,8 +114,10 @@ function pickVoice() {
   }
 }
 
-function speak(text, onEnd) {
-  if (!$("opt-speak").checked || !("speechSynthesis" in window)) { onEnd?.(); return; }
+// opts (Übersetzer): { lang, voice, rate, force } – andere Sprache/Stimme als sonst,
+// force = auch bei ausgeschaltetem „Antworten vorlesen“ (Knopf „Nochmal“)
+function speak(text, onEnd, opts = {}) {
+  if (!(opts.force || $("opt-speak").checked) || !("speechSynthesis" in window)) { onEnd?.(); return; }
   const clean = text.replace(/https?:\/\/\S+/g, "Link").replace(/[*_#`>]/g, "").trim();
   if (!clean) { onEnd?.(); return; }
   // Lange Texte (Briefing, Recherche-Fazit) satzweise vorlesen: Chrome/Edge brechen
@@ -123,17 +125,17 @@ function speak(text, onEnd) {
   if (clean.length > 220) {
     const parts = chunkSpeech(clean);
     if (parts.length > 1) {
-      parts.forEach((p, i) => speakOne(p, i === parts.length - 1 ? onEnd : null));
+      parts.forEach((p, i) => speakOne(p, i === parts.length - 1 ? onEnd : null, opts));
       return;
     }
   }
-  speakOne(clean, onEnd);
+  speakOne(clean, onEnd, opts);
 }
 
 function chunkSpeech(text) {
   const out = [];
   let cur = "";
-  for (const s of text.match(/[^.!?…\n]+[.!?…]*\s*|\n+/g) || [text]) {
+  for (const s of text.match(/[^.!?…。！？\n]+[.!?…。！？]*\s*|\n+/g) || [text]) {
     if (cur && (cur + s).length > 200) { out.push(cur.trim()); cur = ""; }
     cur += s;
   }
@@ -141,20 +143,22 @@ function chunkSpeech(text) {
   return out.filter(Boolean);
 }
 
-function speakOne(clean, onEnd) {
+function speakOne(clean, onEnd, opts = {}) {
   const u = new SpeechSynthesisUtterance(clean);
-  u.lang = state.lang;
-  if (state.voice) u.voice = state.voice;
-  u.rate = state.rate;
+  u.lang = opts.lang || state.lang;
+  const voice = opts.voice || state.voice;
+  if (voice) u.voice = voice;
+  u.rate = opts.rate || state.rate;
   u.pitch = state.pitch;
-  u.onstart = () => setOrb("speaking");
+  u.onstart = () => { setOrb("speaking"); Translate.ownVoice(); };
   u.onend = () => {
     if (!speechSynthesis.speaking && !speechSynthesis.pending) {
       setOrb("idle");
       // Antworten ohne „Astra“ nur, wenn ASTRA eine FRAGE gestellt hat. Früher öffnete jede
       // Antwort 8 s lang das Mikrofon – dann rutschten Fernseher/Videos im Hintergrund als
       // Nachricht durch, ASTRA antwortete, das Fenster ging wieder auf … (Kettenreaktion)
-      if (/\?\s*["“”»]?\s*$/.test(clean)) state.followUpUntil = Date.now() + 8000;
+      // Eine übersetzte Frage richtet sich an jemand anderen, nicht an dich.
+      if (!opts.lang && /\?\s*["“”»]?\s*$/.test(clean)) state.followUpUntil = Date.now() + 8000;
     }
     onEnd?.();
   };
@@ -210,6 +214,7 @@ function connect() {
   state.ws = ws;
   ws.onopen = () => { opened = true; $("sys-status").textContent = "Online"; setOrb("idle"); };
   ws.onclose = async (ev) => {
+    Translate.setMode(false);        // der Server merkt sich den Dolmetscher nur pro Verbindung
     if (opened) hudLog("warn", `Verbindung zum Server getrennt (Code ${ev?.code ?? "?"})`);
     setBusy(0);
     $("sys-status").textContent = "Getrennt";
@@ -254,6 +259,12 @@ function handle(msg) {
       break;
     case "confirm_request":
       askConfirm(msg);
+      break;
+    case "translation":
+      Translate.show(msg);
+      break;
+    case "translate_mode":
+      Translate.mode(msg);
       break;
     case "notify_backlog": {
       // Benachrichtigungen, die ankamen, während das HUD geschlossen war
@@ -341,8 +352,10 @@ function send(text) {
     if (text) Confirm.answer(text);
     return;
   }
+  // Läuft der Dolmetscher, ist auch „schließ die Karte“ nur ein Satz zum Übersetzen
+  const own = !Attach.items.length && !Translate.active;
   // „schließ die Karte“ / „zeig die Karte wieder“ – ohne KI, also sofort
-  const mc = Attach.items.length ? null : mapCommand(text);
+  const mc = !own ? null : mapCommand(text);
   if (mc && Geo.command(mc)) {
     input.value = "";
     $("transcript").textContent = "";
@@ -350,7 +363,7 @@ function send(text) {
     return;
   }
   // „schließ die Recherche“ / „zeig die Recherche wieder“ – ebenfalls ohne KI
-  const rc = Attach.items.length ? null : researchCommand(text);
+  const rc = !own ? null : researchCommand(text);
   if (rc && Research.command(rc)) {
     input.value = "";
     $("transcript").textContent = "";
@@ -358,7 +371,7 @@ function send(text) {
     return;
   }
   // „zeig das HUD“ / „versteck das HUD“ erledigt das HUD selbst – ohne KI, also sofort
-  const hud = Attach.items.length ? null : hudCommand(text);
+  const hud = !own ? null : hudCommand(text);
   if (hud) {
     input.value = "";
     $("transcript").textContent = "";
@@ -367,7 +380,7 @@ function send(text) {
     return;
   }
   // „geh schlafen“ – sofort, ohne auf Gemini zu warten
-  if (!Attach.items.length && sleepCommand(text)) {
+  if (own && sleepCommand(text)) {
     input.value = "";
     $("transcript").textContent = "";
     speechSynthesis.cancel();
@@ -388,12 +401,93 @@ function send(text) {
   if (!text || !state.ws || state.ws.readyState !== 1) return;
   speechSynthesis.cancel();
   state.speakBuffer = "";
+  if (!Translate.active) Translate.hide();
   addMsg("user", text);
   Sub.user(text);
   state.ws.send(JSON.stringify({ type: "message", text }));
   setOrb("thinking");
   setBusy(state.busy + 1);
 }
+
+/* ------------------------------------------------------------ Übersetzer & Dolmetscher */
+// Karte mit Original und Übersetzung, vorgelesen mit einer Stimme der Zielsprache.
+// Erkannt und übersetzt wird auf dem Server (astra/translate.py).
+const Translate = {
+  active: false,          // Dolmetscher an: jeder Satz wird übersetzt
+  language: "",
+  last: null,             // letzte Übersetzung für „Nochmal“ / „Langsamer“
+  _timer: null,
+
+  voiceFor(lang) {
+    const norm = (s) => s.toLowerCase().replace("_", "-");
+    const short = lang.slice(0, 2).toLowerCase();
+    const bases = short === "nb" ? ["nb", "no"] : [short];
+    const all = speechSynthesis.getVoices().filter((v) => bases.includes(norm(v.lang).split("-")[0])
+      && (!state.localOnly || v.localService));
+    const score = (v) => (norm(v.lang) === norm(lang) ? 4 : 0)
+      + (/natural|google|premium|enhanced/i.test(v.name) ? 2 : 0) + (v.default ? 1 : 0);
+    return all.sort((a, b) => score(b) - score(a))[0] || null;
+  },
+
+  // rate: Faktor zum normalen Tempo; force: auf Knopfdruck immer sprechen
+  say(rate = 1, force = false) {
+    if (!this.last || !("speechSynthesis" in window)) return;
+    const { text, lang, language } = this.last;
+    const own = lang.slice(0, 2) === state.lang.slice(0, 2);
+    const voice = own ? state.voice : this.voiceFor(lang);
+    $("tr-note").textContent = voice ? "" : `Keine Stimme für ${language} in diesem Browser.`;
+    if (!voice) {
+      // Mit deutscher Stimme wäre es unverständlich – lieber sagen, dass sie fehlt
+      speak(`Für ${language} fehlt mir eine Stimme. Du siehst die Übersetzung auf dem Bildschirm.`, null, { force });
+      return;
+    }
+    speak(text, null, { lang, voice, rate: state.rate * rate, force });
+  },
+  again(rate) {
+    speechSynthesis.cancel();
+    this.say(rate, true);
+  },
+
+  show(msg) {
+    this.last = msg;
+    this.setMode(msg.active, this.language, msg.seconds);
+    addMsg("astra", `${msg.language}: ${msg.text}`);
+    $("tr-lang").textContent = msg.language;
+    $("tr-original").textContent = msg.original;
+    const out = $("tr-text");
+    out.textContent = msg.text;
+    out.lang = msg.lang;
+    $("translate").hidden = false;
+    Sub.clear();                       // steht schon groß auf der Karte
+    this.say();
+  },
+  hide() { $("translate").hidden = true; },
+
+  mode(msg) {
+    this.setMode(msg.active, msg.language, msg.seconds);
+    if (!msg.active) this.hide();
+    addMsg("astra", msg.text);
+    Sub.say(msg.text);
+    speak(msg.text);
+  },
+  setMode(active, language = "", seconds = 0) {
+    this.active = !!active;
+    this.language = active ? language : "";
+    $("tr-mode").hidden = $("tr-end").hidden = !this.active;
+    clearTimeout(this._timer);
+    // Der Server schaltet nach langer Pause ab – hier gleich mit
+    if (this.active && seconds > 0) this._timer = setTimeout(() => {
+      this.setMode(false);
+      this.hide();
+      addMsg("system", "Dolmetscher nach langer Pause ausgeschaltet.");
+    }, seconds * 1000);
+  },
+  end() { if (this.active) send("Dolmetscher aus"); },
+
+  // ASTRA fängt an zu sprechen: Beim Dolmetschen gilt jeder Satz – sie darf sich nicht
+  // selbst hören, sonst übersetzt sie ihre eigene Übersetzung.
+  ownVoice() { if (this.active) recognition?.discard?.(); },
+};
 
 /* ------------------------------------------------------------ Aufgaben-Panel */
 // Hintergrund-Aufgaben live (Ereignisse "task"), dazu Erinnerungen und letzte Meldungen.
@@ -747,8 +841,10 @@ function setupRecognition() {
     state.recognizing = true;
     resetUtterance();
     $("btn-mic").classList.add("active");
-    if (!$("opt-wake").checked || Date.now() < state.followUpUntil) setOrb("listening");
+    if (listensFreely()) setOrb("listening");
   };
+  // eben Gehörtes verwerfen (ASTRA spricht gerade selbst); onend startet danach neu
+  recognition.discard = () => { resetUtterance(); recognition.abort(); };
   recognition.onresult = (ev) => {
     if (Confirm.deaf()) { finalText = ""; interimText = ""; return; }   // eigene Frage nicht als Antwort werten
     interimText = "";
@@ -760,7 +856,7 @@ function setupRecognition() {
     const shown = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
     $("transcript").textContent = shown;
     // Untertitel live mitschreiben – im Aktivierungswort-Modus erst, wenn ASTRA gemeint ist
-    if (!$("opt-wake").checked || Date.now() < state.followUpUntil || wakeRegex().test(shown)) Sub.live(shown);
+    if (listensFreely() || wakeRegex().test(shown)) Sub.live(shown);
     if (Sleep.asleep && wakeRegex().test(shown)) { Sleep.activity(); setOrb("listening"); }
     if (!$("opt-wake").checked) input.value = shown;
     // Bei jedem neuen Wort die Pausen-Uhr neu starten
@@ -815,6 +911,11 @@ function wakeCommand(text, m) {
   return before.length ? tidy(before[before.length - 1]) : "";
 }
 
+// Gilt gerade jeder Satz ASTRA – auch ohne Aktivierungswort?
+function listensFreely() {
+  return !$("opt-wake").checked || Translate.active || Date.now() < state.followUpUntil;
+}
+
 function handleUtterance(text, startedAt = Date.now(), durationMs = 0) {
   if (Confirm.pending) {
     if (Confirm.deaf(startedAt)) return;
@@ -825,7 +926,9 @@ function handleUtterance(text, startedAt = Date.now(), durationMs = 0) {
   // Rückfrage ohne Aktivierungswort nur, wenn die Aufnahme im Rückfrage-Fenster BEGANN –
   // sonst rutschte z. B. Fernsehton aus einer langen Aufnahme als Nachricht durch
   // Rückfrage-Antworten sind kurz: eine lange Aufnahme ohne „Astra“ ist Hintergrundton
-  const followUp = Math.min(startedAt, Date.now()) <= state.followUpUntil && durationMs <= 15000;
+  // Beim Dolmetschen gilt jeder Satz, auch ein langer
+  const followUp = Translate.active
+    || (Math.min(startedAt, Date.now()) <= state.followUpUntil && durationMs <= 15000);
   if ($("opt-wake").checked && !followUp) {
     const m = text.match(wakeRegex());
     if (!m) return;
@@ -851,6 +954,7 @@ function setupServerRecognition() {
   $("sys-mic").textContent = "bereit (lokal)";
   let recorder = null;
   let stopRequested = false;
+  let discarded = false;
 
   const onEnd = () => {
     state.recognizing = false;
@@ -865,8 +969,9 @@ function setupServerRecognition() {
       if (!Meter.stream || state.recognizing) return;
       state.recognizing = true;
       stopRequested = false;
+      discarded = false;
       $("btn-mic").classList.add("active");
-      if (!$("opt-wake").checked || Date.now() < state.followUpUntil) setOrb("listening");
+      if (listensFreely()) setOrb("listening");
       const chunks = [];
       recorder = new MediaRecorder(Meter.stream);
       recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
@@ -875,8 +980,8 @@ function setupServerRecognition() {
       recorder.onstop = async () => {
         const stoppedAt = Date.now();
         clearInterval(watch);
-        if (!spoke || stopRequested) {
-          if (!spoke && !stopRequested && !$("opt-wake").checked) {
+        if (!spoke || stopRequested || discarded) {
+          if (!spoke && !stopRequested && !discarded && !$("opt-wake").checked) {
             toast("Nichts gehört – ist das richtige Mikrofon gewählt und laut genug?");
             hudLog("info", "Mikrofon: 8 s nichts gehört (Pegel unter -50 dB)");
           }
@@ -908,6 +1013,12 @@ function setupServerRecognition() {
         }
       }, 100);
       recorder.start(250);
+    },
+    // laufende Aufnahme wegwerfen (ASTRA spricht gerade selbst); danach geht es normal weiter
+    discard() {
+      if (!recorder || recorder.state === "inactive") return;
+      discarded = true;
+      recorder.stop();
     },
     stop() {
       stopRequested = true;
@@ -1553,7 +1664,7 @@ const Sleep = {
     if (orb.dataset.state === "idle") setOrb("idle");
   },
   shouldSleep() {
-    if (orb.dataset.state !== "idle" || speechSynthesis.speaking || Confirm.pending) return false;
+    if (orb.dataset.state !== "idle" || speechSynthesis.speaking || Confirm.pending || Translate.active) return false;
     // Wach bleiben, solange eine Antwort als Untertitel zu lesen ist
     if (View.minimal && $("subtitle").classList.contains("show")) return false;
     if ($("opt-wake")?.checked && Date.now() > state.followUpUntil + 1500) return true;
@@ -1778,6 +1889,8 @@ async function init() {
   orb.onclick = micClick;
   $("btn-reset").onclick = () => {
     state.ws?.send(JSON.stringify({ type: "reset" }));
+    Translate.setMode(false);
+    Translate.hide();
     log.innerHTML = "";
     addMsg("system", "Neues Gespräch gestartet.");
   };
@@ -1790,6 +1903,10 @@ async function init() {
   });
   $("opt-wake").onchange = (e) => { if (e.target.checked) startListening(); else recognition?.stop(); };
   document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => send(c.textContent)));
+  $("tr-again").onclick = () => Translate.again(1);
+  $("tr-slow").onclick = () => Translate.again(0.65);
+  $("tr-end").onclick = () => Translate.end();
+  $("tr-close").onclick = () => Translate.hide();
   $("btn-mute").onclick = () => Meter.toggleMute();
   $("tb-history").onclick = () => { $("activity").hidden = true; Research.toggleHistory(); };
   $("tb-tasks").onclick = () => Activity.toggle();
@@ -1798,7 +1915,7 @@ async function init() {
   $("tb-clear").onclick = () => Research.toggleClear();
   $("tb-minimal").onclick = () => View.set(true);
   document.addEventListener("dblclick", (e) => {
-    if (e.target.closest("#orb, .modal, .board, .rcard, .history-pop, .inputbar, .panel, .topbar, .geo")) return;
+    if (e.target.closest("#orb, .modal, .translate, .board, .rcard, .history-pop, .inputbar, .panel, .topbar, .geo")) return;
     View.toggle();
   });
   Research.restore();
@@ -1806,9 +1923,11 @@ async function init() {
 
   // Leertaste gedrückt halten = sprechen (wenn nicht im Textfeld)
   document.addEventListener("keydown", (e) => {
+    if (document.activeElement?.closest(".translate") && ["Enter", " "].includes(e.key)) return;   // Knöpfe der Karte
     if (e.code === "Space" && document.activeElement !== input && !e.repeat) { e.preventDefault(); startListening(); }
     if (e.key === "Escape" && $("tile-zoom")) { e.preventDefault(); Research.unzoom(); return; }
     if (e.key === "Escape" && state.busy) { e.preventDefault(); stopAnswer(); }
+    else if (e.key === "Escape" && !$("translate").hidden) { e.preventDefault(); Translate.hide(); }
     const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
     if (!typing && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "h") {
       e.preventDefault(); View.toggle();

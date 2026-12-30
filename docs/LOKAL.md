@@ -62,6 +62,15 @@ herunterladen, z. B. für *thorsten / medium*:
 und beide nach `data/piper/` legen (Pfad in `voice.piper_model`). Fehlt die Stimme, nimmt
 ASTRA automatisch die Windows-Stimme.
 
+**Andere Sprachen (Übersetzer):** Jede Sprache braucht eine eigene Stimme. Entweder eine weitere
+Piper-Stimme laden und eintragen, oder in Windows unter *Zeit und Sprache → Spracherkennung* eine
+Stimme der Sprache hinzufügen. Fehlt sie, zeigt ASTRA die Übersetzung nur an.
+
+```yaml
+voice:
+  piper_stimmen: {es: "data/piper/es_ES-davefx-medium.onnx"}
+```
+
 ## 4. Websuche ohne Google (optional)
 
 Am privatesten ist eine eigene [SearXNG](https://docs.searxng.org/)-Instanz, z. B. auf dem

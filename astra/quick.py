@@ -20,6 +20,7 @@ from typing import Any, Callable
 from .config import Config
 from .log import audit
 from .tools import ToolRegistry
+from .translate import Outcome, Translator
 from .whatsapp import WhatsApp
 
 # Füllwörter am Anfang/Ende, die am Befehl nichts ändern
@@ -133,6 +134,7 @@ class QuickBrain:
         self._registry = registry
         self._config = config
         self._whatsapp = WhatsApp(config)
+        self.translator = Translator(config)
 
     @property
     def inner(self) -> Any:
@@ -147,7 +149,32 @@ class QuickBrain:
 
     def reset(self) -> None:
         self._whatsapp.reset()
+        self.translator.reset()
         self._brain.reset()
+
+    def cancel(self) -> None:
+        self.translator.cancel()
+        if hasattr(self._brain, "cancel"):
+            self._brain.cancel()
+
+    def wants_translation(self, text: str) -> bool:
+        """True = Übersetzer-Befehl oder ein Satz für den laufenden Dolmetscher."""
+        return not self.is_private(text) and self.translator.wants(text)
+
+    def translate(self, text: str, on_status: Callable[[str], None] | None = None) -> Outcome | None:
+        """Übersetzer/Dolmetscher (astra/translate.py). None = kein Fall dafür. Oberflächen rufen
+        das vor ``ask`` auf, um die Übersetzung mit passender Stimme vorzulesen."""
+        if not self.wants_translation(text):
+            return None
+        if on_status:
+            on_status("übersetzt")
+        outcome = self.translator.handle(text)
+        # Einzelne Übersetzungen ins Gespräch übernehmen („und jetzt höflicher“) – die Sätze
+        # eines laufenden Dolmetschers nicht, sie würden den Verlauf nur füllen
+        if (outcome and outcome.kind == "translation" and not outcome.active
+                and hasattr(self._brain, "note_exchange")):
+            self._brain.note_exchange(text, outcome.text)
+        return outcome
 
     def try_quick(
         self,
@@ -187,6 +214,8 @@ class QuickBrain:
             if on_status:
                 on_status("bereitet WhatsApp vor")
             reply: str | None = self._whatsapp.handle(text)
+        elif (outcome := self.translate(text, on_status)) is not None:
+            reply = outcome.text or "(abgebrochen)"
         else:
             reply = self.try_quick(text, on_status, confirm)
         if reply is None:

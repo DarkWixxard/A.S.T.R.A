@@ -352,6 +352,28 @@ Zusammenfassung vor. Das läuft **ohne Gemini**, ist also sofort da und kostet n
 Was nicht eingerichtet ist (z. B. kein Postfach), fällt einfach weg. Einstellungen unter
 `briefing:` in `config.yaml` (z. B. nur bestimmte Teile mit `inhalte: [wetter, termine]`).
 
+### Übersetzer und Dolmetscher
+
+*„Astra, übersetze Wo ist der Bahnhof ins Spanische.“* oder *„Was heißt danke auf Italienisch?“* –
+ASTRA zeigt Original und Übersetzung groß an (zum Hinhalten) und spricht sie mit einer Stimme der
+Zielsprache. Mit **Nochmal** und **Langsamer** hörst du sie erneut.
+
+*„Astra, dolmetsche ab jetzt auf Spanisch.“* – Ab dann wird **jeder** Satz übersetzt, ohne
+Aktivierungswort, bis du *„Dolmetscher aus“* sagst. Nach 10 Minuten Pause geht er von selbst aus
+(`uebersetzer.aus_nach_minuten`). Im HUD muss dafür das Aktivierungswort eingeschaltet sein, sonst
+klickst du wie gewohnt vor jedem Satz aufs Mikrofon.
+
+<p align="center"><img src="docs/screenshots/dolmetscher.jpg" alt="Dolmetscher mit Original und spanischer Übersetzung" width="70%"></p>
+
+- **Sprachen:** 37, von Albanisch bis Vietnamesisch. Andere beantwortet weiter das Modell im Chat.
+- **Stimmen im HUD** kommen vom Browser; Edge hat am meisten. Fehlt eine, sagt ASTRA das und zeigt
+  nur den Text. Im Sprachmodus spricht `edge` alle Sprachen, offline geht es mit
+  `voice.piper_stimmen` oder den Stimmen von Windows (siehe [docs/LOKAL.md](docs/LOKAL.md)).
+- **Nur eine Richtung:** Die Spracherkennung hört Deutsch. Antwortet dein Gegenüber in seiner
+  Sprache, kommt Unsinn heraus – drück solange **Mute**.
+- „Übersetze das“ oder „Übersetze meine letzte Mail“ beantwortet wie bisher das Modell im Chat.
+- WhatsApp-Sätze gehen auch beim Dolmetschen nicht an die KI.
+
 ### Orte-Suche mit 3D-Karte
 
 *„Astra, such mir Restaurants in Erlangen.“* – Ein Globus erscheint, die Kamera zoomt aus dem All
@@ -387,6 +409,7 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `provider` | KI-Gehirn: `gemini` (aktiv) oder `claude` (erst einkommentieren, siehe [docs/ANBIETER.md](docs/ANBIETER.md)) |
 | `gemini.model` | Standard `gemini-flash-latest`. Günstiger: `gemini-flash-lite-latest`, klüger: `gemini-pro-latest` |
 | `gemini.web_search` | Websuche an/aus |
+| `uebersetzer.modell` / `uebersetzer.aus_nach_minuten` | Eigenes Modell für Übersetzungen (leer = wie im Gespräch) / Pause, nach der der Dolmetscher ausgeht |
 | `voice.tts_engine` | `edge` (natürliche Stimme) oder `pyttsx3` (offline) |
 | `voice.edge_voice` | Stimme, z. B. `de-DE-SeraphinaMultilingualNeural`, `de-DE-ConradNeural` |
 | `voice.stt_engine` / `voice.web_stt` | Spracherkennung im Sprachmodus / im HUD: `whisper` / `server` (auf deinem Rechner, Standard) oder `google` / `browser` (online) |
