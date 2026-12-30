@@ -114,7 +114,7 @@ gemini:
 voice:
   # Spracherkennung: "google" (online, kostenlos, einfach) oder "whisper" (lokal, offline)
   stt_engine: "whisper"
-  whisper_model: "small"          # tiny | base | small | medium | large-v3  (kleiner = schneller, z. B. "base")
+  whisper_model: "base"          # tiny | base | small | medium | large-v3  (kleiner = schneller, z. B. "base")
   whisper_vorladen: true          # Whisper schon beim Start laden (sonst wartet die erste Frage darauf)
   # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online), "piper" (natürlich, offline)
   # oder "pyttsx3" (Stimme des Betriebssystems, offline)
