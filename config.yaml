@@ -84,7 +84,7 @@ gemini:
   # "gemini-flash-latest" zeigt immer auf das aktuelle, günstige Flash-Modell.
   # Alle verfügbaren Modelle anzeigen:  python -m astra --models
   # Beispiele: "gemini-flash-lite-latest" (noch günstiger), "gemini-pro-latest" (klüger, teurer)
-  model: "gemini-3.8-flash"
+  model: "gemini-flash-lite-latest"
   # Reservemodelle: Ist das Tageslimit eines Modells aufgebraucht, nimmt ASTRA
   # automatisch das nächste. Jedes Modell hat ein EIGENES Gratis-Limit.
   # Nur Namen aus "python -m astra --models" eintragen. Leer lassen = keine Reserve.
@@ -98,7 +98,7 @@ gemini:
   max_output_tokens: 8192
   # Kommt so viele Sekunden nichts von Gemini, bricht ASTRA ab, statt endlos zu warten.
   # Danach wird EINMAL automatisch mit dem nächsten Reservemodell neu gefragt.
-  timeout_sekunden: 120
+  timeout_sekunden: 60
   # Websuche über Google (aktuelle Nachrichten, Preise, …)
   web_search: true
 
@@ -119,7 +119,7 @@ gemini:
 
 voice:
   # Spracherkennung: "google" (online, kostenlos, einfach) oder "whisper" (lokal, offline)
-  stt_engine: "whisper"
+  stt_engine: "google"
   whisper_model: "base"          # tiny | base | small | medium | large-v3  (kleiner = schneller, z. B. "base")
   whisper_vorladen: true          # Whisper schon beim Start laden (sonst wartet die erste Frage darauf)
   # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online), "piper" (natürlich, offline)
@@ -134,7 +134,7 @@ voice:
   edge_rate: "+5%"
   # Wie viele Sekunden Stille, bis dein Satz als fertig gilt (HUD + Sprachmodus).
   # Schickt ASTRA zu früh ab? Höher stellen (z. B. 2). Wartet es zu lange? Niedriger (z. B. 1).
-  pause_seconds: 3
+  pause_seconds: 0.8
   # Spracheingabe im HUD: "browser" (Chrome/Edge, Aufnahme geht an Google) oder
   # "server" (Whisper auf diesem Rechner, privat; pip install faster-whisper).
   # Im Nur-lokal-Modus immer "server".
