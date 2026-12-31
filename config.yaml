@@ -124,7 +124,7 @@ voice:
   whisper_vorladen: true          # Whisper schon beim Start laden (sonst wartet die erste Frage darauf)
   # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online), "piper" (natürlich, offline)
   # oder "pyttsx3" (Stimme des Betriebssystems, offline)
-  tts_engine: "edge"
+  tts_engine: "piper"
   # Piper-Stimme (Datei .onnx, daneben die .onnx.json), siehe docs/LOKAL.md
   piper_model: "data/piper/de_DE-thorsten-medium.onnx"
   piper_speed: 1.0
