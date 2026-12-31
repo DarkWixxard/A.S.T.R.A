@@ -285,8 +285,10 @@ Die Werkzeugleiste oben rechts:
 | **Aufräumen** | Kacheln nach Art sortieren: Videos, Bilder, Kennzahlen, Diagramme, Text |
 | **Freie Sicht** | Dashboard aus- und einblenden, der Kern kehrt in die Mitte zurück |
 
-**Anordnung der Karten:** Standardmäßig sind die Karten unterschiedlich groß und leicht
-versetzt (`web.dashboard_layout: "frei"`). Mit `"raster"` stehen sie ordentlich in Reihen.
+**Anordnung der Karten:** Standardmäßig ein **Mosaik** (`web.dashboard_layout: "mosaik"`):
+viele verschieden große Kacheln bündig aneinander wie auf einem Kontrollraum-Bildschirm – jede
+Reihe füllt die ganze Breite, Videos und Bilder groß, Kennzahlen klein. `"frei"` = leicht
+versetzte Karten, `"raster"` = alle gleich groß in Reihen.
 
 **Karte vergrößern:** Klick auf eine Karte zeigt sie groß in der Mitte – mit ganzem Text bzw.
 großem Diagramm. Schließen mit Klick daneben, ✕ oder Escape.

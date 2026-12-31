@@ -1510,6 +1510,7 @@ const Research = {
     if (!tile.offsetParent) return;
     const grid = $("board-grid");
     const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length || 1;
+    if (grid.classList.contains("mosaik")) return this.fitMosaic();
     const r = this.rand(tile);
     const art = tile.dataset.art;
     const textLen = (tile.querySelector("p")?.textContent || "").length;
@@ -1546,6 +1547,84 @@ const Research = {
     tile.style.gridRow = `span ${Math.ceil((h + top + 18) / 8)}`;
     const chart = tile.querySelector(".chart");
     if (chart) this.drawChart(chart);
+  },
+
+  /* Mosaik (web.dashboard_layout: "mosaik"): Kacheln in vielen verschiedenen Größen, bündig
+     wie ein Kontrollraum-Bildschirm. Die Kacheln werden zu Reihen gruppiert, jede Reihe füllt
+     genau die ganze Breite; alle Kacheln einer Reihe sind gleich hoch (keine Lücken).
+     Breite: Wunschanteil je nach Art und Textmenge, danach auf die Reihe hochgerechnet. */
+  fitMosaic() {
+    cancelAnimationFrame(this._mosaicFrame);
+    this._mosaicFrame = requestAnimationFrame(() => this.layoutMosaic());
+  },
+
+  mosaicShare(tile) {
+    const r = this.rand(tile);
+    const art = tile.dataset.art;
+    const textLen = (tile.querySelector("p")?.textContent || "").length;
+    const x = r();
+    if (art === "video") return x < 0.5 ? 0.42 : 0.36;
+    if (art === "bild") return x < 0.4 ? 0.3 : x < 0.75 ? 0.24 : 0.2;
+    if (art === "diagramm") return x < 0.45 ? 0.32 : 0.25;
+    if (art === "zahl") return x < 0.5 ? 0.15 : 0.19;
+    return textLen > 600 ? 0.32 : textLen > 300 ? (x < 0.5 ? 0.26 : 0.22) : (x < 0.5 ? 0.2 : 0.16);
+  },
+
+  layoutMosaic() {
+    const grid = $("board-grid");
+    if (!grid.classList.contains("mosaik") || !grid.offsetParent) return;
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length || 1;
+    const tiles = [...grid.children];
+    // 1) Reihen bilden: so viele Kacheln, bis die Wunschbreiten etwa die ganze Breite ergeben
+    const rows = [];
+    let row = [], sum = 0;
+    for (const tile of tiles) {
+      const share = this.mosaicShare(tile);
+      if (row.length && sum + share > 1.12) { rows.push(row); row = []; sum = 0; }
+      row.push({ tile, share });
+      sum += share;
+    }
+    if (row.length) rows.push(row);
+    // 2) Spalten verteilen (Summe = alle Spalten), dann Höhe der Reihe messen
+    const unit = 8, gap = 10;
+    rows.forEach((r, ri) => {
+      const total = r.reduce((a, x) => a + x.share, 0);
+      // Letzte Reihe mit wenigen Kacheln nicht auf die ganze Breite aufblasen
+      const last = ri === rows.length - 1 && total < 0.8;
+      const scale = last ? Math.max(total, 0.75) : total;
+      let used = 0;
+      r.forEach((x, i) => {
+        const c = i === r.length - 1 && !last ? cols - used : Math.max(2, Math.round(cols * x.share / scale));
+        used += c;
+        x.tile.style.gridColumn = `span ${Math.max(1, c)}`;
+        x.tile.style.marginTop = x.tile.style.translate = "";
+      });
+      let need = 0;
+      for (const { tile } of r) {
+        const art = tile.dataset.art;
+        let h;
+        if (art === "text" || art === "zahl") {
+          const p = tile.querySelector("p");
+          tile.style.height = "auto";
+          if (p) { p.style.flex = "none"; p.style.overflow = "visible"; }
+          h = tile.offsetHeight + 2;
+          if (p) { p.style.flex = ""; p.style.overflow = ""; }
+          h = Math.max(art === "zahl" ? 150 : 130, h);
+        } else {
+          const ratio = art === "video" ? 0.5625 : art === "diagramm" ? 0.62 : 0.66;
+          h = Math.min(400, Math.max(art === "diagramm" ? 230 : 180, Math.round(tile.offsetWidth * ratio)));
+          if (art === "diagramm") h += Math.max(0, (tile.querySelector("p")?.offsetHeight || 0) - 50);
+        }
+        need = Math.max(need, h);
+      }
+      const span = Math.ceil((need + gap) / unit);
+      for (const { tile } of r) {
+        tile.style.height = `${span * unit - gap}px`;   // alle gleich hoch -> bündige Kanten
+        tile.style.gridRow = `span ${span}`;
+        const chart = tile.querySelector(".chart");
+        if (chart) this.drawChart(chart);
+      }
+    });
   },
 
   refit() {
@@ -1870,6 +1949,7 @@ async function init() {
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
     state.view = cfg.view === "voll" ? "voll" : "minimal";
     $("board-grid").classList.toggle("frei", cfg.layout !== "raster");
+    $("board-grid").classList.toggle("mosaik", cfg.layout === "mosaik");
     Research.refit();
     state.wakeOnStart = cfg.wake_on_start !== false;
     state.confirmMode = cfg.confirm === "fenster" ? "fenster" : "sprache";

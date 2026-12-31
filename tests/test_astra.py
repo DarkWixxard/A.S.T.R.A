@@ -897,6 +897,7 @@ def test_research_has_its_own_longer_timeout(gemini_config, monkeypatch, tmp_pat
     research = ResearchManager(gemini_config)
     assert research.timeout == 600
     assert research.client._api_client._http_options.timeout == 600_000
+    gemini_config.data["gemini"]["timeout_sekunden"] = 120    # unabhängig von der eigenen config.yaml
     gemini_config.data["research"]["timeout_sekunden"] = 60   # nie kürzer als das Chat-Limit
     assert ResearchManager(gemini_config).timeout == 120
     text = _friendly(_deadline(), 600)
