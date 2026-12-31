@@ -60,6 +60,37 @@ def clean_segments(segments: Any) -> str:
     return "" if _norm(text) in PHANTOM_PHRASES else text
 
 
+# Wörter, die Whisper ohne Hilfe gern verhört („recherchiere“ -> „wäsche Chemie“). Nur eine Liste,
+# keine ganzen Sätze: Beispielsätze als Vorgabe erfindet Whisper bei Rauschen sonst selbst
+# („Astra, spiel Musik auf Spotify“) – das würde Befehle auslösen.
+DEFAULT_WORDS = ["recherchiere", "Kernel", "Betriebssystem", "Software", "Nextcloud", "Kalender",
+                 "Dashboard", "Spotify"]
+
+
+def vocabulary(voice: dict[str, Any]) -> list[str]:
+    """Aktivierungswort, Standardwörter und eigene Wörter (voice.whisper_woerter), ohne Doppelte."""
+    name = str(voice.get("wake_word") or "astra").split()[-1].capitalize()
+    own = voice.get("whisper_woerter") or []
+    if isinstance(own, str):
+        own = own.split(",")
+    words = [name, *DEFAULT_WORDS, *(str(w).strip() for w in own)]
+    unique: dict[str, str] = {}
+    for word in filter(None, words):
+        unique.setdefault(word.lower(), word)
+    return list(unique.values())
+
+
+def is_parroted(text: str, words: list[str]) -> bool:
+    """Hat Whisper nur die Wortliste nachgeplappert („Astra, recherchiere, Kernel, …“)?"""
+    known = {_norm(w) for w in words}
+    run = 0
+    for part in re.split(r"[,.]", text):
+        run = run + 1 if _norm(part) in known else 0
+        if run >= 3:
+            return True
+    return False
+
+
 class TranscriberUnavailable(RuntimeError):
     pass
 
@@ -94,6 +125,8 @@ class Transcriber:
         voice = config.voice
         self.model_name = voice.get("whisper_model", "small")
         self.language = str(config.assistant.get("language", "de"))[:2]
+        self.words = vocabulary(voice)
+        self.beam_size = max(1, int(voice.get("whisper_genauigkeit", 5)))
         self._model = model
         self._lock = threading.Lock()
         self._warmed = False                 # Aufwärmen nur einmal pro Start
@@ -155,11 +188,15 @@ class Transcriber:
         with self._lock:  # ein Modell, eine Erkennung zur Zeit
             model = self._load()
             started = time.monotonic()
-            # beam_size=1 + ohne Rückbezug auf vorherigen Text: deutlich schneller auf der CPU,
-            # für kurze Sprachbefehle praktisch gleich gut
-            segments, info = model.transcribe(io.BytesIO(audio), language=self.language, vad_filter=True,
-                                              beam_size=1, condition_on_previous_text=False)
+            # Ohne Rückbezug auf vorherigen Text: schneller und weniger Wiederholungen
+            options = dict(language=self.language, vad_filter=True, beam_size=self.beam_size,
+                           condition_on_previous_text=False)
+            segments, info = model.transcribe(io.BytesIO(audio), hotwords=", ".join(self.words), **options)
             text = clean_segments(segments)
+            if is_parroted(text, self.words):
+                log.info("Nur die Wortliste erkannt (%s) – noch einmal ohne sie", text)
+                segments, info = model.transcribe(io.BytesIO(audio), **options)
+                text = clean_segments(segments)
             log.info("Sprache erkannt in %.1f s (%.1f s Aufnahme, %d KB): %s",
                      time.monotonic() - started, float(getattr(info, "duration", 0) or 0),
                      len(audio) // 1024, text or "(nichts verstanden)")

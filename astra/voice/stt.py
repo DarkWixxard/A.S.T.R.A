@@ -7,8 +7,6 @@ Engines:
 
 from __future__ import annotations
 
-import io
-
 from ..config import Config
 
 
@@ -28,13 +26,13 @@ class Listener:
         self.recognizer.pause_threshold = float(voice.get("pause_seconds", 1.5))
         self.recognizer.non_speaking_duration = min(0.5, self.recognizer.pause_threshold)
         self.microphone = sr.Microphone()
-        self._whisper = None
+        self._transcriber = None
         if self.engine == "whisper":
-            from faster_whisper import WhisperModel
+            from .transcriber import Transcriber
 
-            self._whisper = WhisperModel(
-                voice.get("whisper_model", "small"), device="auto", compute_type="int8"
-            )
+            # dieselbe Erkennung wie im HUD (Wortliste, Filter für erfundene Sätze)
+            self._transcriber = Transcriber(config)
+            self._transcriber.preload()
 
     def calibrate(self, seconds: float = 1.0) -> None:
         """Misst die Umgebungslautstärke, damit Stille besser erkannt wird."""
@@ -55,11 +53,8 @@ class Listener:
 
     def transcribe(self, audio) -> str | None:
         sr = self.sr
-        if self._whisper is not None:
-            wav = io.BytesIO(audio.get_wav_data())
-            segments, _info = self._whisper.transcribe(wav, language=self.language[:2])
-            text = " ".join(s.text for s in segments).strip()
-            return text or None
+        if self._transcriber is not None:
+            return self._transcriber.transcribe(audio.get_wav_data()) or None
         try:
             return self.recognizer.recognize_google(audio, language=self.language)
         except sr.UnknownValueError:

@@ -440,6 +440,7 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `gemini.web_search` | Websuche an/aus |
 | `uebersetzer.modell` / `uebersetzer.aus_nach_minuten` | Eigenes Modell für Übersetzungen (leer = wie im Gespräch) / Pause, nach der der Dolmetscher ausgeht |
 | `voice.tts_engine` | `edge` (natürliche Stimme) oder `pyttsx3` (offline) |
+| `voice.whisper_woerter` | Eigene Wörter, die Whisper oft falsch versteht, z. B. `["Kubernetes", "Kemnath"]` |
 | `voice.web_tts` | Stimme im HUD: `browser` (Standard) oder `server` (Piper auf deinem Rechner, offline, siehe [docs/LOKAL.md](docs/LOKAL.md)) |
 | `voice.edge_voice` | Stimme, z. B. `de-DE-SeraphinaMultilingualNeural`, `de-DE-ConradNeural` |
 | `voice.stt_engine` / `voice.web_stt` | Spracherkennung im Sprachmodus / im HUD: `whisper` / `server` (auf deinem Rechner, Standard) oder `google` / `browser` (online) |

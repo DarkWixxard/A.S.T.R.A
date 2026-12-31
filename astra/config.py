@@ -56,6 +56,8 @@ DEFAULTS: dict[str, Any] = {
         "stt_engine": "google",
         "whisper_model": "small",
         "whisper_vorladen": True,
+        "whisper_genauigkeit": 5,
+        "whisper_woerter": [],
         "tts_engine": "edge",
         "edge_voice": "de-DE-SeraphinaMultilingualNeural",
         "edge_rate": "+5%",
