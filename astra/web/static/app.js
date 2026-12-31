@@ -18,6 +18,8 @@ const state = {
   wakeWord: "astra",
   wakePattern: "",
   busy: 0,
+  turn: 0,              // laufende Nummer deiner Nachrichten
+  staleTurn: 0,         // Antworten bis zu dieser Nummer sind abgebrochen und werden verworfen
   localOnly: false,
   webStt: "browser",
   current: null,        // aktuelle Antwort-Blase
@@ -240,7 +242,18 @@ function connect() {
   ws.onmessage = (ev) => handle(JSON.parse(ev.data));
 }
 
+// Nachzügler einer Antwort, der du ins Wort gefallen bist: weder zeigen noch vorlesen
+function handleStale(msg) {
+  if (msg.type === "confirm_request") {
+    state.ws?.send(JSON.stringify({ type: "confirm", id: msg.id, approved: false }));
+  } else if (msg.type === "done" || msg.type === "error") {
+    setBusy(state.busy - 1);
+    if (!state.busy && !Tts.speaking && !Tts.pending && orb.dataset.state === "thinking") setOrb("idle");
+  }
+}
+
 function handle(msg) {
+  if (msg.turn && msg.turn <= state.staleTurn) { handleStale(msg); return; }
   switch (msg.type) {
     case "status":
       if (msg.text === "bereit") break;
@@ -428,7 +441,7 @@ function send(text) {
   if (!Translate.active) Translate.hide();
   addMsg("user", text);
   Sub.user(text);
-  state.ws.send(JSON.stringify({ type: "message", text }));
+  state.ws.send(JSON.stringify({ type: "message", text, turn: ++state.turn }));
   setOrb("thinking");
   setBusy(state.busy + 1);
 }
@@ -637,6 +650,19 @@ function stopAnswer() {
   $("confirm").hidden = true;
   Confirm.cancel();
   setOrb("thinking", "bricht ab");
+}
+
+// Du bist ASTRA ins Wort gefallen (barge.js): alles Alte beenden, bevor das Neue losgeht.
+function interruptAnswer() {
+  if (state.busy && state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: "stop" }));
+  state.staleTurn = state.turn;
+  Tts.cancel();
+  state.speakBuffer = "";
+  $("confirm").hidden = true;
+  Confirm.cancel();
+  if (state.current) state.current.querySelector(".body").textContent += " …";
+  state.current = null;
+  Sub.clear();
 }
 
 /* ------------------------------------------------------------ Erst antworten, dann anzeigen
@@ -854,25 +880,52 @@ function setupRecognition() {
 
   const resetUtterance = () => { finalText = ""; interimText = ""; clearTimeout(pauseTimer); pauseTimer = null; };
 
+  // ASTRA wurde unterbrochen: Der nächste Satz geht an barge.js statt an handleUtterance
+  let onHeard = null;
+  let heardTimer = null;
+  const heard = (text) => {
+    const cb = onHeard;
+    onHeard = null;
+    clearTimeout(heardTimer);
+    cb?.(text);
+  };
+  recognition.listenNow = (cb) => {
+    onHeard = cb;
+    clearTimeout(heardTimer);
+    heardTimer = setTimeout(() => { heard(""); recognition.abort(); }, 6000);   // kein Wort erkannt
+    const start = (tries) => {
+      if (onHeard !== cb) return;
+      try { recognition.start(); }
+      catch { if (tries) setTimeout(start, 200, tries - 1); else heard(""); }   // beendet sich gerade noch
+    };
+    start(5);
+  };
+
   const finish = () => {
     clearTimeout(pauseTimer);
     pauseTimer = null;
     const text = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
     resetUtterance();
     if (!text) return;
+    if (onHeard) { heard(text); return; }
     handleUtterance(text);
   };
 
+  let started = false;     // ein verworfener Durchlauf darf den neuen nicht beenden
   recognition.onstart = () => {
+    started = !!onHeard;
     state.recognizing = true;
     resetUtterance();
     $("btn-mic").classList.add("active");
     if (listensFreely()) setOrb("listening");
   };
   // eben Gehörtes verwerfen (ASTRA spricht gerade selbst); onend startet danach neu
+  // redest du gerade? (dann nicht verwerfen)
+  Object.defineProperty(recognition, "talking", { get: () => !!(finalText || interimText) });
   recognition.discard = () => { resetUtterance(); recognition.abort(); };
   recognition.onresult = (ev) => {
-    if (Confirm.deaf()) { finalText = ""; interimText = ""; return; }   // eigene Frage nicht als Antwort werten
+    clearTimeout(heardTimer);
+    if (!onHeard && Confirm.deaf()) { finalText = ""; interimText = ""; return; }   // eigene Frage nicht als Antwort werten
     interimText = "";
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const res = ev.results[i];
@@ -900,6 +953,8 @@ function setupRecognition() {
   recognition.onend = () => {
     state.recognizing = false;
     if (finalText || interimText) finish();   // Browser hat selbst beendet – Rest nicht verlieren
+    else if (started) heard("");
+    started = false;
     $("btn-mic").classList.remove("active");
     if (orb.dataset.state === "listening") setOrb("idle");
     // Im Aktivierungswort-Modus dauerhaft weiter zuhören
@@ -994,6 +1049,7 @@ function setupServerRecognition() {
   let recorder = null;
   let stopRequested = false;
   let discarded = false;
+  let voiceAt = 0;
 
   const onEnd = () => {
     state.recognizing = false;
@@ -1003,6 +1059,8 @@ function setupServerRecognition() {
   };
 
   recognition = {
+    // redest du gerade? (dann nicht verwerfen)
+    get talking() { return recorder?.state === "recording" && Date.now() - voiceAt < 600; },
     async start() {
       await Meter.start();
       if (!Meter.stream || state.recognizing) return;
@@ -1045,7 +1103,7 @@ function setupServerRecognition() {
       };
       const watch = setInterval(() => {
         const now = Date.now();
-        if (Meter.rms > Meter.speechLevel()) { spoke = true; lastVoice = now; }
+        if (Meter.rms > Meter.speechLevel()) { spoke = true; lastVoice = voiceAt = now; }
         const silentFor = now - lastVoice;
         if ((spoke && silentFor > state.pauseMs) || now - started > 30000
             || (!spoke && !$("opt-wake").checked && now - started > 8000)
@@ -1090,12 +1148,19 @@ const Meter = {
   async start() {
     if (this.stream || !navigator.mediaDevices?.getUserMedia) return;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        // Echo-Unterdrückung: ASTRA soll sich beim Sprechen möglichst nicht selbst hören
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch { return; }
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
-    ctx.createMediaStreamSource(this.stream).connect(analyser);
+    const source = this.source = ctx.createMediaStreamSource(this.stream);
+    source.connect(analyser);
+    if (ctx.state === "suspended") {                     // manche Browser warten auf den ersten Klick
+      ["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, () => ctx.resume(), { once: true }));
+    }
+    Barge.attach(ctx, source);
     const buf = new Float32Array(analyser.fftSize);
     const loop = () => {
       analyser.getFloatTimeDomainData(buf);
@@ -1121,7 +1186,7 @@ const Meter = {
     $("btn-mute").textContent = this.muted ? "Stumm" : "Mute";
     this.stream?.getAudioTracks().forEach((t) => (t.enabled = !this.muted));
     $("sys-mic").textContent = this.muted ? "stumm" : "bereit";
-    if (this.muted) recognition?.stop();
+    if (this.muted) { Barge.abort(); recognition?.stop(); }
     else if ($("opt-wake").checked) startListening();
   },
 };
@@ -1975,6 +2040,8 @@ async function init() {
     state.localOnly = !!cfg.local_only;
     state.webStt = cfg.web_stt || "browser";
     Tts.configure(cfg);
+    Barge.configure(cfg);
+    $("opt-barge").checked = Barge.enabled;
     if (cfg.web_voice) state.voicePref = cfg.web_voice;
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
@@ -2053,6 +2120,7 @@ async function init() {
     speak("So klinge ich jetzt.");
   });
   $("opt-wake").onchange = (e) => { if (e.target.checked) startListening(); else recognition?.stop(); };
+  $("opt-barge").onchange = (e) => Barge.choose(e.target.checked);
   document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => send(c.textContent)));
   $("tr-again").onclick = () => Translate.again(1);
   $("tr-slow").onclick = () => Translate.again(0.65);

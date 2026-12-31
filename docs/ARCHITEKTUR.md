@@ -68,6 +68,10 @@ heiklen Aktionen **dich** – deshalb läuft die Schleife bewusst lokal über di
 - Bestätigungen: Server sendet `confirm_request`, wartet (max. 120 s) auf `confirm` vom Browser.
 - Sprache im Browser: Web Speech API (Erkennung) + `speechSynthesis` (Ausgabe), satzweise
   vorgelesen, während die Antwort noch läuft.
+- Ins Wort fallen: `barge.js` vergleicht während der Sprachausgabe den Mikrofon-Pegel mit dem
+  erwarteten Echo (Lautstärke der Tonspur + gelernte Kopplung), hält die Ausgabe an
+  (`Tts.hold`/`release`) und lässt den Satz erkennen. Jede Nachricht trägt eine Nummer (`turn`);
+  Nachzügler einer abgebrochenen Antwort verwirft das HUD daran.
 - Farbthemen: CSS-Variablen aus `themes.css` (erzeugt aus `scripts/generate_assets.py`).
 - HUD-Kern: `orb.svg` wird vom Generator mit CSS-Variablen statt fester Farben erzeugt und per
   `fetch` direkt ins HTML eingesetzt. Dadurch wechselt die Farbe live mit dem Thema, und die

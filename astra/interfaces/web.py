@@ -4,7 +4,9 @@ Spracheingabe und -ausgabe laufen im Browser (Web Speech API) oder auf diesem Re
 Whisper (voice.web_stt) und Piper (voice.web_tts).
 
 WebSocket-Protokoll (/ws), alles JSON:
-  Browser -> Server: {"type": "message", "text": "..."}
+  Browser -> Server: {"type": "message", "text": "...", "turn": 7}
+                                                            turn ist freiwillig und steht dann auch in
+                                                            allem, was zu dieser Nachricht zurückkommt
                      {"type": "confirm", "id": "...", "approved": true}
                      {"type": "reset"}
                      {"type": "stop"}                         laufende Antwort abbrechen
@@ -42,6 +44,8 @@ REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X
 from __future__ import annotations
 
 import asyncio
+import collections
+import functools
 import json
 import logging
 import os
@@ -102,6 +106,14 @@ def web_tts_mode(config: Config, piper: PiperVoices | None = None) -> str:
     if str(config.voice.get("web_tts", "browser")).lower() == "server":
         return "server"
     return "server" if local_only(config) and (piper or PiperVoices(config)).ready() else "browser"
+
+
+def barge_mode(config: Config) -> str:
+    """Ins Wort fallen (voice.ins_wort_fallen): 'an', 'astra' (nur mit Aktivierungswort) oder 'aus'."""
+    value = str(config.voice.get("ins_wort_fallen", True)).strip().lower()
+    if value in ("astra", "aktivierungswort"):
+        return "astra"
+    return "an" if value in ("true", "an", "ja", "on", "1") else "aus"
 
 
 def _host_name(host_header: str) -> str:
@@ -191,7 +203,7 @@ def create_app(
         html = html.replace("<head>", "<head>\n  " + meta, 1)
         # Versionsnummer an CSS/JS hängen, damit der Browser nach einem Update
         # nicht die alte Datei aus dem Cache nimmt
-        for name in ("style.css", "app.js", "tts.js", "geo.js", "geo.css", "holo.js", "holo.css"):
+        for name in ("style.css", "app.js", "tts.js", "barge.js", "geo.js", "geo.css", "holo.js", "holo.css"):
             stamp = int((STATIC_DIR / name).stat().st_mtime)
             html = html.replace(f"/static/{name}\"", f"/static/{name}?v={stamp}\"")
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
@@ -237,6 +249,7 @@ def create_app(
             "local_only": local_only(config),
             "web_stt": web_stt_mode(config),
             "web_tts": tts_mode,
+            "barge": barge_mode(config),
             "tts_langs": sorted(piper.others) if tts_mode == "server" else [],
             "orte": {
                 "cesium_url": config.section("orte").get("cesium_url", ""),
@@ -458,14 +471,39 @@ def create_app(
         pending: dict[str, asyncio.Future] = {}
         busy = asyncio.Lock()
 
-        def send(payload: dict[str, Any]) -> None:
-            asyncio.run_coroutine_threadsafe(ws.send_json(payload), loop)
+        # Postausgang: Die Reihenfolge steht schon beim Absenden fest (auch aus dem Gehirn-Thread).
+        # Sonst überholt „done“ bei sehr schnellen Antworten das letzte Textstück.
+        outbox: collections.deque[dict[str, Any]] = collections.deque()
+        sending = asyncio.Lock()
 
-        def confirm(tool: str, data: dict) -> bool:
+        async def flush() -> None:
+            async with sending:
+                while outbox:
+                    await ws.send_json(outbox.popleft())
+
+        class Turn:
+            """Eine Nachricht und alles, was zu ihr zurückgeht – mit der Nummer aus dem HUD, damit
+            es Nachzügler einer unterbrochenen Antwort erkennt."""
+
+            def __init__(self, number: Any = None) -> None:
+                self.extra = {"turn": number} if isinstance(number, int) else {}
+                self.stopped = False
+
+            async def emit(self, payload: dict[str, Any]) -> None:
+                outbox.append({**payload, **self.extra})
+                await flush()
+
+            def send(self, payload: dict[str, Any]) -> None:
+                outbox.append({**payload, **self.extra})
+                asyncio.run_coroutine_threadsafe(flush(), loop)
+
+        def confirm(turn: Turn, tool: str, data: dict) -> bool:
+            if turn.stopped:
+                return False
             req_id = uuid.uuid4().hex
             fut: asyncio.Future = loop.create_future()
             loop.call_soon_threadsafe(pending.__setitem__, req_id, fut)
-            send({"type": "confirm_request", "id": req_id, "tool": tool, "input": data})
+            turn.send({"type": "confirm_request", "id": req_id, "tool": tool, "input": data})
             try:
                 return bool(asyncio.run_coroutine_threadsafe(
                     asyncio.wait_for(fut, timeout=120), loop).result())
@@ -480,7 +518,7 @@ def create_app(
                 async with busy:
                     brain.note_exchange(user_text, reply)
 
-        async def fast_path(text: str) -> bool:
+        async def fast_path(text: str, turn: Turn) -> bool:
             """Briefing, Hologramme und Brain-Ansicht kommen ohne Gemini aus – sie warten deshalb
             auch nicht, bis eine gerade laufende Gemini-Antwort fertig ist."""
             if briefing is not None and briefing.match(text):
@@ -494,7 +532,7 @@ def create_app(
                     return False
                 status, name = "durchsucht das Brain", "Brain-Ansicht"
                 run = lambda: brain_view.show(query)  # noqa: E731
-            await ws.send_json({"type": "status", "text": status})
+            await turn.emit({"type": "status", "text": status})
             try:
                 result = await asyncio.to_thread(run)
                 job = asyncio.create_task(remember(text, result["fazit"]))
@@ -502,52 +540,66 @@ def create_app(
                 job.add_done_callback(tasks.discard)
             except Exception as exc:  # noqa: BLE001
                 log.exception("%s fehlgeschlagen", name)
-                await ws.send_json({"type": "error", "text": f"{name} fehlgeschlagen: {exc}"})
-            await ws.send_json({"type": "done", "text": "", "fast": True})
+                await turn.emit({"type": "error", "text": f"{name} fehlgeschlagen: {exc}"})
+            await turn.emit({"type": "done", "text": "", "fast": True})
             return True
 
-        async def translate(text: str) -> bool:
+        async def translate(text: str, turn: Turn) -> bool:
             async with busy:  # der Reihe nach, damit die Sätze nicht durcheinandergeraten
+                if turn.stopped:
+                    await turn.emit({"type": "done", "text": ""})
+                    return True
                 try:
                     outcome = await asyncio.to_thread(
-                        brain.translate, text, lambda s: send({"type": "status", "text": s}))
+                        brain.translate, text, lambda s: turn.send({"type": "status", "text": s}))
                 except Exception as exc:  # noqa: BLE001
                     log.exception("Übersetzung fehlgeschlagen")
-                    await ws.send_json({"type": "error", "text": friendly_error(exc)})
+                    await turn.emit({"type": "error", "text": friendly_error(exc)})
                     return True
                 if outcome is None:  # Dolmetscher ging gerade aus
                     return False
                 if outcome.kind != "cancelled":
-                    await ws.send_json(outcome.payload())
-                await ws.send_json({"type": "done", "text": ""})
+                    await turn.emit(outcome.payload())
+                await turn.emit({"type": "done", "text": ""})
             return True
 
-        async def handle_message(text: str) -> None:
+        async def handle_message(text: str, turn: Turn) -> None:
             # WhatsApp: weder ins Log noch über fast_path in den Gesprächsverlauf der KI
             is_private = getattr(brain, "is_private", None)
             private = bool(is_private and is_private(text))
             log.info("Nachricht: %s", "(WhatsApp)" if private else text[:200].replace("\n", " "))
             # Übersetzer zuerst: Läuft der Dolmetscher, ist auch „Was steht heute an?“ nur ein Satz
             wants_translation = getattr(brain, "wants_translation", None)
-            if not private and wants_translation and wants_translation(text) and await translate(text):
+            if not private and wants_translation and wants_translation(text) and await translate(text, turn):
                 return
-            if not private and await fast_path(text):
+            if not private and await fast_path(text, turn):
                 return
             async with busy:
+                if turn.stopped:  # abgebrochen, während sie noch auf die vorige Antwort wartete
+                    await turn.emit({"type": "done", "text": ""})
+                    return
+
+                def report(kind: str, piece: str) -> None:
+                    # brain.ask löscht das Abbruch-Signal am Anfang – kam es genau davor, hier nachholen
+                    if turn.stopped and hasattr(brain, "cancel"):
+                        brain.cancel()
+                    turn.send({"type": kind, "text": piece})
+
                 try:
                     reply = await asyncio.to_thread(
                         brain.ask,
                         text,
-                        lambda t: send({"type": "delta", "text": t}),
-                        lambda s: send({"type": "status", "text": s}),
-                        confirm,
+                        functools.partial(report, "delta"),
+                        functools.partial(report, "status"),
+                        functools.partial(confirm, turn),
                     )
-                    await ws.send_json({"type": "done", "text": reply})
+                    await turn.emit({"type": "done", "text": reply})
                 except Exception as exc:
                     log.exception("Antwort auf „%s“ fehlgeschlagen", "(WhatsApp)" if private else text[:80])
-                    await ws.send_json({"type": "error", "text": friendly_error(exc)})
+                    await turn.emit({"type": "error", "text": friendly_error(exc)})
 
         tasks: set[asyncio.Task] = set()
+        turns: dict[asyncio.Task, Turn] = {}
         try:
             while True:
                 raw = await ws.receive_text()
@@ -557,14 +609,19 @@ def create_app(
                     continue
                 kind = msg.get("type")
                 if kind == "message" and str(msg.get("text", "")).strip():
-                    task = asyncio.create_task(handle_message(str(msg["text"]).strip()))
+                    turn = Turn(msg.get("turn"))
+                    task = asyncio.create_task(handle_message(str(msg["text"]).strip(), turn))
                     tasks.add(task)
+                    turns[task] = turn
+                    task.add_done_callback(lambda t: turns.pop(t, None))
                     task.add_done_callback(tasks.discard)
                 elif kind == "confirm":
                     fut = pending.get(msg.get("id", ""))
                     if fut and not fut.done():
                         fut.set_result(bool(msg.get("approved")))
                 elif kind == "stop":
+                    for turn in turns.values():
+                        turn.stopped = True
                     if hasattr(brain, "cancel"):
                         brain.cancel()
                     for fut in pending.values():  # offene Rückfrage = abgelehnt
