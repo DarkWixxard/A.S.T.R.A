@@ -567,7 +567,7 @@ def build_registry(
     register_desk_sensor(registry, config)
 
     # ---------------------------------------------------------------- Nextcloud
-    _register_nextcloud(registry, config, memory, scheduler)
+    _register_nextcloud(registry, config, memory, scheduler, research)
 
     # ------------------------------------------------------------- E-Mail (lesen)
     from ..integrations.mail_imap import register_mail_tools
@@ -635,7 +635,8 @@ def build_registry(
     return registry
 
 
-def _register_nextcloud(registry: ToolRegistry, config: Config, memory: Memory, scheduler: "Scheduler") -> None:
+def _register_nextcloud(registry: ToolRegistry, config: Config, memory: Memory, scheduler: "Scheduler",
+                        research: "ResearchManager | None" = None) -> None:
     """Nextcloud-Werkzeuge nur, wenn nextcloud.url und NEXTCLOUD_APP_PASSWORD gesetzt sind."""
     from ..integrations.nextcloud import (NextcloudError, NextcloudService, NextcloudWriter,
                                           register_nextcloud_tools, register_nextcloud_write_tools)
@@ -647,7 +648,7 @@ def _register_nextcloud(registry: ToolRegistry, config: Config, memory: Memory, 
         return
     if service is None:
         return
-    register_nextcloud_tools(registry, service)
+    register_nextcloud_tools(registry, service, research)
     if config.section("nextcloud").get("write", False):
         register_nextcloud_write_tools(registry, NextcloudWriter(service))
     # Termin-Hinweise einmal pro Scheduler (das HUD baut pro Fenster eine Registry)

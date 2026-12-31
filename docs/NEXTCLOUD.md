@@ -49,7 +49,12 @@ Benötigte Pakete (in `requirements.txt` enthalten): `icalendar`, `recurring-ica
 | „Welche Aufgaben sind offen?“ | `list_tasks` |
 | „Was steht in meiner Notiz zum Urlaub?“ | `list_notes`, `read_note` |
 | „Was liegt im Board Projekte unter In Arbeit?“ | `list_deck_cards` |
+| „Such mir alles über Cheat Sheets in meiner Nextcloud.“ | `nc_search` |
 | „Welche Dateien liegen im Ordner Rechnungen?“ | `nc_list_files`, `nc_read_file` |
+
+**Suche:** `nc_search` findet Dateien und Ordner am Namen (auch PDFs und Bilder, samt Inhalt passender
+Ordner) und Notizen auch am Text. Dateiinhalte und Deck-Karten durchsucht sie nicht. Im HUD
+öffnet sich das Recherche-Dashboard mit einer Karte pro Treffer und einem Link in die Nextcloud.
 
 Zusätzlich meldet sich ASTRA `reminder_minutes` vor jedem Termin (jeder Termin nur einmal).
 
@@ -80,6 +85,13 @@ nextcloud:
 - Es werden keine Einladungen verschickt.
 - Gelöschte Dateien liegen im Nextcloud-Papierkorb, gelöschte Termine im Kalender-Papierkorb.
 - Hintergrund-Aufgaben dürfen nichts davon ohne dich ausführen.
+
+## „Nextcloud lehnt die Anmeldung ab“
+
+- Das App-Passwort gilt nur für das Konto, in dem es erstellt wurde – `NEXTCLOUD_USER` muss dazu passen.
+- Die `.env` wird nur beim Start gelesen: Nach einer Änderung `ASTRA.pyw` bzw. `start.bat` erneut
+  starten, die alte Instanz wird dann automatisch abgelöst.
+- Eine Windows-Umgebungsvariable `NEXTCLOUD_APP_PASSWORD` hat Vorrang vor der `.env`.
 
 ## Sicherheit und Offline
 

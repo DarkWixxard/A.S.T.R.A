@@ -1214,6 +1214,7 @@ const Research = {
         this.reset(msg.titel, true);
         this.enter();
         addMsg("system", msg.art === "brain" ? `🧠 Aus dem Brain: ${msg.thema}`
+          : msg.art === "nextcloud" ? `☁️ Nextcloud-Suche: ${msg.thema}`
           : msg.art === "briefing" ? `📋 ${msg.thema}` : `🔎 Recherche gestartet: ${msg.thema}`);
       } else {
         $("rc-title").textContent = msg.titel;

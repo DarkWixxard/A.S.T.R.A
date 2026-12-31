@@ -420,9 +420,13 @@ class ResearchManager:
     def view_status(self, job: dict[str, Any], text: str, progress: float) -> None:
         self._status(job, text, progress)
 
-    def view_block(self, job: dict[str, Any], raw: dict[str, Any]) -> None:
+    def view_block(self, job: dict[str, Any], raw: dict[str, Any],
+                   quellen: list[dict[str, str]] | None = None) -> None:
         block = _block_with_lines(raw)
         if block:
+            if quellen:      # Links unten auf der Karte
+                block["quellen"] = quellen
+                self._add_sources(job, quellen)
             self._add_block(job, block)
 
     def view_done(self, job: dict[str, Any], fazit: str = "") -> None:

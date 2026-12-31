@@ -19,8 +19,8 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from ...config import Config
-from . import apps, calendar
-from .dav import DavClient, NextcloudError
+from . import apps, calendar, search
+from .dav import DavClient, NextcloudAuthError, NextcloudError
 
 log = logging.getLogger("astra.nextcloud")
 
@@ -149,6 +149,35 @@ class NextcloudService:
 
     def read_file(self, path: str) -> dict[str, Any]:
         return {"hinweis": UNTRUSTED_NOTE, "daten": apps.read_file(self.client, path, self.folders())}
+
+    def search(self, query: str) -> dict[str, Any]:
+        """Sucht in Dateien, Ordnern und Notizen. Fällt ein Teil aus, kommt der Rest mit Hinweis."""
+        words = search.search_words(query)
+        if not words:
+            raise NextcloudError("Kein Suchbegriff angegeben.")
+        files: list[dict] = []
+        notes: list[dict] = []
+        hints: list[str] = []
+        errors: list[NextcloudError] = []
+        try:
+            files, incomplete = search.search_files(self.client, words, self.folders())
+            if incomplete:
+                hints.append("Es gibt sehr viele Dateien – die Liste ist nicht vollständig.")
+        except NextcloudAuthError:
+            raise
+        except NextcloudError as exc:
+            errors.append(exc)
+            hints.append(f"Dateien konnte ich nicht durchsuchen: {exc}")
+        try:
+            notes = search.search_notes(self.client, words)
+        except NextcloudAuthError:
+            raise
+        except (NextcloudError, ValueError) as exc:     # z. B. Notes-App nicht installiert
+            errors.append(NextcloudError(str(exc)))
+            hints.append(f"Notizen konnte ich nicht durchsuchen: {exc}")
+        if len(errors) == 2:
+            raise errors[0]
+        return {"dateien": files, "notizen": notes, "hinweise": hints}
 
     # --------------------------------------------------- Termin-Hinweise
     def check_upcoming(self, storage: Any, notify: Callable[[str, str], Any],

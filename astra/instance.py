@@ -7,6 +7,8 @@ Instanz geöffnet – nach einem ``git pull`` lief also weiter der alte Code.
 Jetzt gilt:
 - Jede Instanz kennt ihren Code-Stand (``STAMP``, Prüfsumme über astra/*.py) und
   meldet ihn unter ``/api/version``.
+- Auch eine geänderte ``.env`` (z. B. neues Passwort) löst die alte Instanz ab, denn die
+  wird nur beim Start gelesen (``ENV_STAMP``).
 - Sie legt ``data/astra-instance.json`` mit Prozess-ID und einem Zufallsschlüssel an.
   Nur wer diese Datei lesen kann (also du auf deinem Rechner), darf sie über
   ``/api/shutdown`` beenden.
@@ -31,7 +33,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from .config import Config
+from .config import PROJECT_ROOT, Config
 
 log = logging.getLogger("astra.instance")
 
@@ -48,7 +50,17 @@ def code_stamp(root: Path = PACKAGE) -> str:
     return digest.hexdigest()[:12]
 
 
+def env_stamp(path: Path = PROJECT_ROOT / ".env") -> str:
+    """Änderungszeit und Größe der .env – bewusst nichts aus dem Inhalt (dort stehen Passwörter)."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return ""
+    return f"{stat.st_mtime_ns}-{stat.st_size}"
+
+
 STAMP = code_stamp()
+ENV_STAMP = env_stamp()
 
 _token = ""
 _shutdown: Callable[[], None] | None = None
@@ -65,7 +77,7 @@ def register(config: Config, shutdown: Callable[[], None]) -> str:
     _shutdown = shutdown
     path = info_path(config)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"pid": os.getpid(), "stamp": STAMP, "token": _token}), encoding="utf-8")
+    path.write_text(json.dumps({"pid": os.getpid(), "stamp": STAMP, "env": ENV_STAMP, "token": _token}), encoding="utf-8")
     return _token
 
 
@@ -157,19 +169,20 @@ def replace_outdated(
     wait: float = 10.0,
 ) -> str:
     """Prüft die laufende Instanz. Ergebnis:
-    "same"     – gleicher Code läuft schon (nur Fenster öffnen)
+    "same"     – gleicher Code mit gleicher .env läuft schon (nur Fenster öffnen)
     "replaced" – alte Instanz wurde beendet, jetzt neu starten
     "stuck"    – alte Instanz ließ sich nicht beenden
     """
     stamp = running_stamp(base_url, http)
-    if stamp == STAMP:
+    try:
+        info = json.loads(info_path(config).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        info = {}
+    if stamp == STAMP and info.get("env", ENV_STAMP) == ENV_STAMP:
         return "same"
     stopped = False
     if stamp:
-        try:
-            token = json.loads(info_path(config).read_text(encoding="utf-8")).get("token", "")
-        except (OSError, ValueError):
-            token = ""
+        token = info.get("token", "")
         status, _ = http("POST", base_url + "api/shutdown", {TOKEN_HEADER: token})
         stopped = status == 200
     elif stamp == "":
