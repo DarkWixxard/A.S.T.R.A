@@ -120,7 +120,9 @@ gemini:
 voice:
   # Spracherkennung: "google" (online, kostenlos, einfach) oder "whisper" (lokal, offline)
   stt_engine: "google"
-  whisper_model: "base"          # tiny | base | small | medium | large-v3  (kleiner = schneller, z. B. "base")
+  # tiny | base | small | medium | large-v3 – kleiner = schneller, aber mehr Verhörer.
+  # "base" ist für Deutsch oft zu ungenau; mit guter Grafikkarte lohnt sich "medium".
+  whisper_model: "small"
   whisper_vorladen: true          # Whisper schon beim Start laden (sonst wartet die erste Frage darauf)
   # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online), "piper" (natürlich, offline)
   # oder "pyttsx3" (Stimme des Betriebssystems, offline)
@@ -134,7 +136,8 @@ voice:
   edge_rate: "+5%"
   # Wie viele Sekunden Stille, bis dein Satz als fertig gilt (HUD + Sprachmodus).
   # Schickt ASTRA zu früh ab? Höher stellen (z. B. 2). Wartet es zu lange? Niedriger (z. B. 1).
-  pause_seconds: 0.8
+  # Unter etwa 1.2 trennt schon eine Denkpause den Satz – ohne „Astra“ geht der Rest verloren.
+  pause_seconds: 1.5
   # Spracheingabe im HUD: "browser" (Chrome/Edge, Aufnahme geht an Google) oder
   # "server" (Whisper auf diesem Rechner, privat; pip install faster-whisper).
   # Im Nur-lokal-Modus immer "server".
@@ -143,7 +146,7 @@ voice:
   # "server" (Piper auf diesem Rechner, offline; braucht piper-tts und piper_model, docs/LOKAL.md).
   # Fehlt Piper oder die Stimme, spricht weiter der Browser. Tempo mit Piper: piper_speed.
   # Im Nur-lokal-Modus automatisch "server", sobald Piper eingerichtet ist.
-  web_tts: "browser"
+  web_tts: "server"
   # --- Stimme im Web-HUD (Browser-Stimmen) ---
   # Teil des Namens, z. B. "Katja", "Conrad", "Seraphina", "Florian". Leer = automatisch.
   # Einfacher: im HUD links unter "Optionen -> Stimme" auswählen (wird im Browser gemerkt).
@@ -153,7 +156,7 @@ voice:
   # Aktivierungswort – ASTRA reagiert nur, wenn der Satz dieses Wort enthält
   wake_word: "astra"
   # Typische Verhörer für den Namen (gelten nur zusammen mit "hey", z. B. "hey aster")
-  wake_word_variants: ["aster", "astro", "estra", "austra", "astral", "Achso", "achso"]
+  wake_word_variants: ["aster", "astro", "estra", "austra", "astral"]
   # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
   follow_up_seconds: 8
 
@@ -428,7 +431,7 @@ research:
   # Leer = dasselbe Modell wie oben bei gemini.model.
   # Jedes Modell hat ein EIGENES Gratis-Limit. Ein anderes Modell hier (z. B. ein
   # "flash-lite") schont das Limit des Chat-Modells. Liste: python -m astra --models
-  model: ""
+  model: "gemini-3.8-flash"
   # Wie viele Blickwinkel/Unterfragen der Agent recherchiert (mehr = gründlicher).
   unterthemen: 4
   # Höchstzahl an Info-Karten (Text, Zahlen, Diagramme) pro Recherche – Bilder und Videos
