@@ -296,7 +296,8 @@ loslegt – erst danach öffnet sich das Dashboard (höchstens 20 Sekunden Warte
 
 **Per Sprache schließen:** „Astra, schließ die Recherche“ (auch „Recherche zu“, „mach die
 Recherche zu“, „weg mit der Recherche“) – Dashboard und Statusleiste verschwinden, ASTRA ist
-wieder allein in der Mitte. Mit „zeig die Recherche wieder“ holst du sie zurück; ältere
+wieder allein in der Mitte. Solange die Recherche offen ist, geht „Schließe die Recherche“ auch
+ohne „Astra“ davor. Mit „zeig die Recherche wieder“ holst du sie zurück; ältere
 findest du unter **Verlauf**. Läuft eine Recherche noch, arbeitet sie im Hintergrund weiter
 und ASTRA liest das Fazit trotzdem vor.
 

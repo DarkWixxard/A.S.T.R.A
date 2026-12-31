@@ -916,6 +916,15 @@ function listensFreely() {
   return !$("opt-wake").checked || Translate.active || Date.now() < state.followUpUntil;
 }
 
+function closeCommandWithoutWake(text) {
+  if (Attach.items.length || Translate.active) return false;
+  const rc = researchCommand(text);
+  if (rc?.action === "close" && Research.isOpen() && Research.command(rc)) return true;
+  const mc = typeof mapCommand === "function" ? mapCommand(text) : null;
+  if (mc === "close" && Geo.isOpen?.() && Geo.command(mc)) return true;
+  return false;
+}
+
 function handleUtterance(text, startedAt = Date.now(), durationMs = 0) {
   if (Confirm.pending) {
     if (Confirm.deaf(startedAt)) return;
@@ -929,6 +938,9 @@ function handleUtterance(text, startedAt = Date.now(), durationMs = 0) {
   // Beim Dolmetschen gilt jeder Satz, auch ein langer
   const followUp = Translate.active
     || (Math.min(startedAt, Date.now()) <= state.followUpUntil && durationMs <= 15000);
+  // „Schließe die Recherche“ / „Schließ die Karte“ gehen auch OHNE „Astra“, solange die
+  // Ansicht offen ist – kurze, eindeutige Befehle, die sonst nichts auslösen können
+  if ($("opt-wake").checked && !followUp && durationMs <= 12000 && closeCommandWithoutWake(text)) return;
   if ($("opt-wake").checked && !followUp) {
     const m = text.match(wakeRegex());
     if (!m) return;
@@ -1123,6 +1135,7 @@ const Research = {
   /* Recherche-Ansicht schließen: Dashboard weg, ASTRA wieder in der Mitte.
      Die Recherche bleibt im Verlauf (und läuft weiter, falls sie noch nicht fertig ist). */
   close() {
+    this.unzoom();                       // vergrößerte Karte nicht offen stehen lassen
     if ($("board").hidden && !document.body.classList.contains("research")) return false;
     this.moveOrb(() => document.body.classList.remove("research", "clear"));
     $("board").hidden = true;
@@ -1766,7 +1779,14 @@ function hudCommand(text) {
 // Erkennt „schließ die Recherche“, „Recherche zu“, „zeig die Recherche wieder“ usw.
 // Gibt {action: "close"|"open", dash: true, wenn nur „Dashboard“ gesagt wurde} zurück.
 function researchCommand(text) {
-  const t = commandText(text);
+  const whole = researchCommandOf(commandText(text));
+  if (whole) return whole;
+  // „Hast du es? Schließe die Recherche.“ – dann zählt der letzte Satz
+  const parts = String(text || "").split(/(?<=[.!?])\s+/).filter((x) => x.trim());
+  return parts.length > 1 ? researchCommandOf(commandText(parts[parts.length - 1])) : null;
+}
+
+function researchCommandOf(t) {
   if (!t || t.length > 70) return null;
   const obj = "(die |das |den |der )?(letzte |aktuelle )?(recherche( hud| ansicht| fenster)?|recherche-hud|recherchehud|recherchen|ergebnisse|ergebnis|brain ansicht|brain-ansicht|brainansicht|dashboard)";
   const tail = "( bitte| wieder| jetzt)*";
