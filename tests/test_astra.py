@@ -919,6 +919,7 @@ def _research(config, tmp_path, fake, models=("a", "b", "c")):
     config.data["research"]["path"] = str(tmp_path / "research")
     config.data["research"]["modus"] = "spar"
     config.data["research"]["bilder"] = False
+    config.data["research"]["model"] = ""          # unabhängig von der echten config.yaml
     config.data["gemini"]["model"] = models[0]
     config.data["gemini"]["reserve_modelle"] = list(models[1:])
     events = []
