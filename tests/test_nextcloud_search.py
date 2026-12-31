@@ -137,7 +137,7 @@ def test_dashboard_shows_every_hit(url, tmp_path):
     assert blocks[0]["wert"] == "7" and len(blocks) == 8
     pdf = next(b for b in blocks if b["titel"] == "Python Cheatsheet.pdf")
     assert pdf["label"] == "PDF" and "05.10.2026" in pdf["text"]
-    assert pdf["quellen"] == [{"titel": "In Nextcloud öffnen", "url": f"{url}/index.php/f/2"}]
+    assert pdf["quellen"] == [{"titel": "Öffnen", "url": f"{url}/index.php/f/2"}]
     assert research.history()[0]["thema"] == "Cheat Sheets"
 
 

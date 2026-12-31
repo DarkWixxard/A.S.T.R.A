@@ -50,7 +50,7 @@ def show_search(research: Any, query: str, result: dict[str, Any]) -> None:
     cards = [_note_card(n) for n in notes] + [_file_card(f) for f in files]
     for card in cards[:MAX_CARDS]:
         url = card.pop("url")
-        links = [{"titel": "In Nextcloud öffnen", "url": url}] if url else []
+        links = [{"titel": "Öffnen", "url": url}] if url else []
         research.view_block(job, card, links)
     rest = cards[MAX_CARDS:]
     if rest:
