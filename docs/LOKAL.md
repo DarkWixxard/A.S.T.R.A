@@ -11,7 +11,7 @@ ausdrücklich willst: die **Suchbegriffe** einer Websuche.
 | Sprachausgabe (Sprachmodus) | Microsoft edge-tts | Piper oder Stimme von Windows |
 | Websuche | Gemini + Google | SearXNG (eigener Server) oder DuckDuckGo, nur Suchbegriffe |
 | HUD-Spracheingabe | Browser (geht an Google) | Whisper auf diesem Rechner (`voice.web_stt: "server"`) |
-| HUD-Stimme | Browser-Stimmen | nur lokale Browser-Stimmen |
+| HUD-Stimme | Browser-Stimmen | Piper, sonst nur lokale Browser-Stimmen |
 
 ## 1. Ollama installieren
 
@@ -53,14 +53,15 @@ pip install -r requirements-voice.txt
 pip install faster-whisper piper-tts
 ```
 
-**Piper-Stimme:** zwei Dateien von <https://huggingface.co/rhasspy/piper-voices/tree/main/de/de_DE>
-herunterladen, z. B. für *thorsten / medium*:
+**Piper-Stimme** laden (im ASTRA-Ordner ausführen, piper-tts ab 1.9):
 
-- `de_DE-thorsten-medium.onnx`
-- `de_DE-thorsten-medium.onnx.json`
+```
+python -m piper_tts.download_voices de_DE-thorsten-medium --data-dir data/piper
+```
 
-und beide nach `data/piper/` legen (Pfad in `voice.piper_model`). Fehlt die Stimme, nimmt
-ASTRA automatisch die Windows-Stimme.
+Das legt `de_DE-thorsten-medium.onnx` und `de_DE-thorsten-medium.onnx.json` nach `data/piper/`
+(Pfad in `voice.piper_model`). Andere Stimmen zum Anhören: <https://rhasspy.github.io/piper-samples>.
+Fehlt die Stimme, nimmt ASTRA im Sprachmodus automatisch die Windows-Stimme.
 
 **Andere Sprachen (Übersetzer):** Jede Sprache braucht eine eigene Stimme. Entweder eine weitere
 Piper-Stimme laden und eintragen, oder in Windows unter *Zeit und Sprache → Spracherkennung* eine
@@ -111,6 +112,22 @@ sie erkennt (`pip install faster-whisper`). Das geht auch ohne Nur-lokal-Modus m
 `voice.web_stt: "server"`. Das Aktivierungswort funktioniert weiter: aufgenommen und erkannt
 wird nur, was nach Sprache klingt. Das Whisper-Modell (`voice.whisper_model`) wird beim
 ersten Mal heruntergeladen; danach läuft alles offline.
+
+## Piper-Stimme im HUD
+
+Mit `voice.web_tts: "server"` erzeugt Piper auch im HUD die Stimme – auf diesem Rechner, ohne
+Internet und in jedem Browser gleich. Paket und Stimme wie in Abschnitt 3 einrichten, dann:
+
+```yaml
+voice:
+  web_tts: "server"
+  piper_speed: 1.0      # Tempo (web_rate und web_pitch gelten nur für Browser-Stimmen)
+```
+
+Im Nur-lokal-Modus geht das von selbst an, sobald beides da ist. Unter *Optionen → Stimme* kannst du
+jederzeit zwischen „Piper (lokal)“ und den Browser-Stimmen wechseln. Klappt Piper nicht, sagt das HUD
+einmal warum und spricht mit der Browser-Stimme weiter. Übersetzungen spricht Piper in den Sprachen aus
+`voice.piper_stimmen`, alle anderen der Browser.
 
 ## Prüfen, dass nichts hinausgeht
 

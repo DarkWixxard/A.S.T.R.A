@@ -64,7 +64,7 @@ autonomer Agent**. Alles passiert innerhalb einer einzelnen Anfrage
 | Gelesene Dateiinhalte | Google | `read_text_file` in `astra/tools/builtin.py` |
 | Stimme im Sprachmodus | Google-Spracherkennung | `astra/voice/stt.py` |
 | Stimme im HUD | Browser-Hersteller (Chrome/Edge) | `astra/web/static/app.js` |
-| Antworttexte zum Vorlesen | Microsoft (edge-tts) | `astra/voice/tts.py` |
+| Antworttexte zum Vorlesen | Microsoft (edge-tts); im HUD Browser-Hersteller oder lokal mit Piper (`voice.web_tts`) | `astra/voice/tts.py`, `astra/web/static/tts.js` |
 
 ---
 

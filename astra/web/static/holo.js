@@ -85,7 +85,7 @@ const Holo = {
     if (!msg.text) return;                         // das Modell spricht selbst
     addMsg("astra", msg.text);
     Sub.say(msg.text);
-    speak(msg.text, () => { if (!state.busy && !speechSynthesis.speaking) setOrb("idle"); });
+    speak(msg.text, () => { if (!state.busy && !Tts.speaking) setOrb("idle"); });
   },
 
   async show(id) {

@@ -283,7 +283,7 @@ def test_piper_writes_wav(config, tmp_path, monkeypatch):
         def __init__(self, length_scale):
             self.length_scale = length_scale
 
-    monkeypatch.setitem(sys.modules, "piper", types.SimpleNamespace(PiperVoice=FakeVoice,
+    monkeypatch.setitem(sys.modules, "piper_tts", types.SimpleNamespace(PiperVoice=FakeVoice,
                                                                      SynthesisConfig=FakeSynthesisConfig))
     model = tmp_path / "de.onnx"
     model.write_bytes(b"")
@@ -305,6 +305,6 @@ def test_piper_missing_model_is_reported(config, tmp_path, monkeypatch):
 
     from astra.voice.tts import Speaker
 
-    monkeypatch.setitem(sys.modules, "piper", types.SimpleNamespace(PiperVoice=None))
+    monkeypatch.setitem(sys.modules, "piper_tts", types.SimpleNamespace(PiperVoice=None))
     with pytest.raises(FileNotFoundError):
         Speaker(config).synthesize_piper("x", str(tmp_path / "o.wav"))

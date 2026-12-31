@@ -371,7 +371,8 @@ klickst du wie gewohnt vor jedem Satz aufs Mikrofon.
 <p align="center"><img src="docs/screenshots/dolmetscher.jpg" alt="Dolmetscher mit Original und spanischer Übersetzung" width="70%"></p>
 
 - **Sprachen:** 37, von Albanisch bis Vietnamesisch. Andere beantwortet weiter das Modell im Chat.
-- **Stimmen im HUD** kommen vom Browser; Edge hat am meisten. Fehlt eine, sagt ASTRA das und zeigt
+- **Stimmen im HUD** kommen vom Browser; Edge hat am meisten. Mit `voice.web_tts: "server"` spricht
+  Piper auf deinem Rechner (weitere Sprachen über `voice.piper_stimmen`). Fehlt eine, sagt ASTRA das und zeigt
   nur den Text. Im Sprachmodus spricht `edge` alle Sprachen, offline geht es mit
   `voice.piper_stimmen` oder den Stimmen von Windows (siehe [docs/LOKAL.md](docs/LOKAL.md)).
 - **Nur eine Richtung:** Die Spracherkennung hört Deutsch. Antwortet dein Gegenüber in seiner
@@ -439,6 +440,7 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `gemini.web_search` | Websuche an/aus |
 | `uebersetzer.modell` / `uebersetzer.aus_nach_minuten` | Eigenes Modell für Übersetzungen (leer = wie im Gespräch) / Pause, nach der der Dolmetscher ausgeht |
 | `voice.tts_engine` | `edge` (natürliche Stimme) oder `pyttsx3` (offline) |
+| `voice.web_tts` | Stimme im HUD: `browser` (Standard) oder `server` (Piper auf deinem Rechner, offline, siehe [docs/LOKAL.md](docs/LOKAL.md)) |
 | `voice.edge_voice` | Stimme, z. B. `de-DE-SeraphinaMultilingualNeural`, `de-DE-ConradNeural` |
 | `voice.stt_engine` / `voice.web_stt` | Spracherkennung im Sprachmodus / im HUD: `whisper` / `server` (auf deinem Rechner, Standard) oder `google` / `browser` (online) |
 | `whatsapp.enabled` | WhatsApp vorbereiten, ohne dass die KI Text oder Kontakte sieht – Anleitung in [docs/WHATSAPP.md](docs/WHATSAPP.md) |

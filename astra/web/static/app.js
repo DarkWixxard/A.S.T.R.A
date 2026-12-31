@@ -2,7 +2,7 @@
    A.S.T.R.A – Web-HUD Logik
    - WebSocket-Verbindung zum Python-Server
    - Spracheingabe (Web Speech API, am besten in Chrome/Edge)
-   - Sprachausgabe (speechSynthesis des Browsers)
+   - Sprachausgabe (Browser-Stimmen oder Piper, siehe tts.js)
    - Farbthema (aus config.yaml)
    ========================================================= */
 
@@ -85,6 +85,7 @@ function tick() {
 
 /* ------------------------------------------------------------ Sprachausgabe */
 function germanVoices() {
+  if (!Tts.synth) return [];
   // Im Nur-lokal-Modus nur Stimmen, die der Browser selbst erzeugt (keine Cloud-Stimmen)
   return speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.lang.slice(0, 2))
     && (!state.localOnly || v.localService));
@@ -94,30 +95,39 @@ function voiceLabel(v) {
   return v.name.replace(/Microsoft |Online \(Natural\) - .*/g, "").trim();
 }
 
+const PIPER_VOICE = "piper:";
+
 function pickVoice() {
   const voices = germanVoices();
   const saved = localStorage.getItem("astra.voice");
   const prefer = [saved, state.voicePref, "Seraphina", "Katja", "Google Deutsch", "Amala", "Anna", "Hedda"].filter(Boolean);
   state.voice = prefer.map((p) => voices.find((v) => v.name === p || v.name.toLowerCase().includes(p.toLowerCase()))).find(Boolean) || voices[0] || null;
-  $("sys-voice").textContent = state.voice ? voiceLabel(state.voice) : "Standard";
+  $("sys-voice").textContent = Tts.piper ? "Piper (lokal)" : state.voice ? voiceLabel(state.voice) : "Standard";
 
   // Auswahlliste im HUD füllen
   const sel = $("opt-voice");
   if (!sel) return;
   sel.innerHTML = "";
+  if (Tts.server) {
+    const o = document.createElement("option");
+    o.value = PIPER_VOICE;
+    o.textContent = "Piper (lokal)";
+    o.selected = Tts.piper;
+    sel.appendChild(o);
+  }
   for (const v of voices) {
     const o = document.createElement("option");
     o.value = v.name;
     o.textContent = voiceLabel(v) + (v.localService ? "" : " (online)");
-    if (state.voice && v.name === state.voice.name) o.selected = true;
+    if (!Tts.piper && state.voice && v.name === state.voice.name) o.selected = true;
     sel.appendChild(o);
   }
 }
 
-// opts (Übersetzer): { lang, voice, rate, force } – andere Sprache/Stimme als sonst,
+// opts (Übersetzer): { lang, voice, tempo, force } – andere Sprache/Stimme als sonst,
 // force = auch bei ausgeschaltetem „Antworten vorlesen“ (Knopf „Nochmal“)
 function speak(text, onEnd, opts = {}) {
-  if (!(opts.force || $("opt-speak").checked) || !("speechSynthesis" in window)) { onEnd?.(); return; }
+  if (!(opts.force || $("opt-speak").checked) || !Tts.available) { onEnd?.(); return; }
   const clean = text.replace(/https?:\/\/\S+/g, "Link").replace(/[*_#`>]/g, "").trim();
   if (!clean) { onEnd?.(); return; }
   // Lange Texte (Briefing, Recherche-Fazit) satzweise vorlesen: Chrome/Edge brechen
@@ -144,15 +154,20 @@ function chunkSpeech(text) {
 }
 
 function speakOne(clean, onEnd, opts = {}) {
-  const u = new SpeechSynthesisUtterance(clean);
-  u.lang = opts.lang || state.lang;
-  const voice = opts.voice || state.voice;
-  if (voice) u.voice = voice;
-  u.rate = opts.rate || state.rate;
-  u.pitch = state.pitch;
+  const tempo = opts.tempo || 1;
+  const u = {
+    text: clean,
+    lang: opts.lang || state.lang,
+    foreign: !!opts.lang && opts.lang.slice(0, 2) !== state.lang.slice(0, 2),
+    tempo,                                  // Faktor zu voice.piper_speed
+    rate: state.rate * tempo,
+    pitch: state.pitch,
+  };
+  // Fremde Sprache nie mit der deutschen Stimme (Piper kann ohne Browser-Stimme sprechen)
+  u.voice = opts.voice || (u.foreign ? null : state.voice);
   u.onstart = () => { setOrb("speaking"); Translate.ownVoice(); };
   u.onend = () => {
-    if (!speechSynthesis.speaking && !speechSynthesis.pending) {
+    if (!Tts.speaking && !Tts.pending) {
       setOrb("idle");
       // Antworten ohne „Astra“ nur, wenn ASTRA eine FRAGE gestellt hat. Früher öffnete jede
       // Antwort 8 s lang das Mikrofon – dann rutschten Fernseher/Videos im Hintergrund als
@@ -163,7 +178,7 @@ function speakOne(clean, onEnd, opts = {}) {
     onEnd?.();
   };
   u.onerror = () => onEnd?.();
-  speechSynthesis.speak(u);
+  Tts.speak(u);
 }
 
 /* Während des Streamens satzweise vorlesen → ASTRA spricht schneller los */
@@ -229,7 +244,7 @@ function handle(msg) {
   switch (msg.type) {
     case "status":
       if (msg.text === "bereit") break;
-      if (!speechSynthesis.speaking) setOrb("thinking", msg.text);
+      if (!Tts.speaking) setOrb("thinking", msg.text);
       break;
     case "task":
       Activity.update(msg);
@@ -255,7 +270,7 @@ function handle(msg) {
       speakStreaming("", true);
       state.current = null;
       Sub.done();
-      if (!speechSynthesis.speaking && !speechSynthesis.pending) setOrb("idle");
+      if (!Tts.speaking && !Tts.pending) setOrb("idle");
       break;
     case "confirm_request":
       askConfirm(msg);
@@ -392,7 +407,7 @@ function send(text) {
   if (own && sleepCommand(text)) {
     input.value = "";
     $("transcript").textContent = "";
-    speechSynthesis.cancel();
+    Tts.cancel();
     state.speakBuffer = "";
     addMsg("user", text);
     const bye = "Gute Nacht. Sag Bescheid, wenn du mich brauchst.";
@@ -408,7 +423,7 @@ function send(text) {
       files.map((f) => `[Angehängt: ${f.ref} (${f.name})]`).join("\n");
   }
   if (!text || !state.ws || state.ws.readyState !== 1) return;
-  speechSynthesis.cancel();
+  Tts.cancel();
   state.speakBuffer = "";
   if (!Translate.active) Translate.hide();
   addMsg("user", text);
@@ -431,6 +446,7 @@ const Translate = {
     const norm = (s) => s.toLowerCase().replace("_", "-");
     const short = lang.slice(0, 2).toLowerCase();
     const bases = short === "nb" ? ["nb", "no"] : [short];
+    if (!Tts.synth) return null;
     const all = speechSynthesis.getVoices().filter((v) => bases.includes(norm(v.lang).split("-")[0])
       && (!state.localOnly || v.localService));
     const score = (v) => (norm(v.lang) === norm(lang) ? 4 : 0)
@@ -440,20 +456,21 @@ const Translate = {
 
   // rate: Faktor zum normalen Tempo; force: auf Knopfdruck immer sprechen
   say(rate = 1, force = false) {
-    if (!this.last || !("speechSynthesis" in window)) return;
+    if (!this.last || !Tts.available) return;
     const { text, lang, language } = this.last;
     const own = lang.slice(0, 2) === state.lang.slice(0, 2);
     const voice = own ? state.voice : this.voiceFor(lang);
-    $("tr-note").textContent = voice ? "" : `Keine Stimme für ${language} in diesem Browser.`;
-    if (!voice) {
+    const can = voice || (own && Tts.piper) || Tts.speaks(lang);
+    $("tr-note").textContent = can ? "" : `Keine Stimme für ${language} in diesem Browser.`;
+    if (!can) {
       // Mit deutscher Stimme wäre es unverständlich – lieber sagen, dass sie fehlt
       speak(`Für ${language} fehlt mir eine Stimme. Du siehst die Übersetzung auf dem Bildschirm.`, null, { force });
       return;
     }
-    speak(text, null, { lang, voice, rate: state.rate * rate, force });
+    speak(text, null, { lang, voice, tempo: rate, force });
   },
   again(rate) {
-    speechSynthesis.cancel();
+    Tts.cancel();
     this.say(rate, true);
   },
 
@@ -615,7 +632,7 @@ function setBusy(n) {
 function stopAnswer() {
   if (!state.busy || !state.ws || state.ws.readyState !== 1) return;
   state.ws.send(JSON.stringify({ type: "stop" }));
-  speechSynthesis.cancel();
+  Tts.cancel();
   state.speakBuffer = "";
   $("confirm").hidden = true;
   Confirm.cancel();
@@ -634,7 +651,7 @@ const ResearchGate = {
   timer: null,
 
   busy() {
-    return state.busy > 0 || speechSynthesis.speaking || speechSynthesis.pending;
+    return state.busy > 0 || Tts.speaking || Tts.pending;
   },
   push(msg) {
     if (msg.id && msg.id === this.holdId) { this.held.push(msg); return; }
@@ -688,7 +705,7 @@ const Confirm = {
 
   // Hört ASTRA gerade sich selbst? Dann Erkanntes verwerfen.
   deaf(startedAt = Date.now()) {
-    return this.pending && (speechSynthesis.speaking || startedAt < this.readyAt);
+    return this.pending && (Tts.speaking || startedAt < this.readyAt);
   },
 
   question(req) {
@@ -1052,7 +1069,7 @@ function setupServerRecognition() {
 function startListening() {
   if (!recognition || state.recognizing || Meter.muted) return;
   Meter.start();
-  if (speechSynthesis.speaking) { setTimeout(startListening, 400); return; }
+  if (Tts.speaking) { setTimeout(startListening, 400); return; }
   try { recognition.start(); } catch { /* läuft schon */ }
 }
 
@@ -1783,7 +1800,7 @@ const Sleep = {
     if (orb.dataset.state === "idle") setOrb("idle");
   },
   shouldSleep() {
-    if (orb.dataset.state !== "idle" || speechSynthesis.speaking || Confirm.pending || Translate.active) return false;
+    if (orb.dataset.state !== "idle" || Tts.speaking || Confirm.pending || Translate.active) return false;
     // Wach bleiben, solange eine Antwort als Untertitel zu lesen ist
     if (View.minimal && $("subtitle").classList.contains("show")) return false;
     if ($("opt-wake")?.checked && Date.now() > state.followUpUntil + 1500) return true;
@@ -1955,6 +1972,7 @@ async function init() {
     state.wakePattern = cfg.wake_pattern || "";
     state.localOnly = !!cfg.local_only;
     state.webStt = cfg.web_stt || "browser";
+    Tts.configure(cfg);
     if (cfg.web_voice) state.voicePref = cfg.web_voice;
     if (cfg.web_rate) state.rate = Number(cfg.web_rate) || state.rate;
     if (cfg.web_pitch) state.pitch = Number(cfg.web_pitch) || state.pitch;
@@ -1980,7 +1998,8 @@ async function init() {
   }
 
   tick(); setInterval(tick, 1000);
-  if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  pickVoice();
+  if (Tts.synth) speechSynthesis.onvoiceschanged = pickVoice;
   View.set(state.view !== "voll");
   setupRecognition();
   connect();
@@ -2024,7 +2043,10 @@ async function init() {
   setInterval(() => Sleep.tick(), 1000);
   ["keydown", "pointerdown"].forEach((ev) => document.addEventListener(ev, () => Sleep.activity()));
   $("opt-voice")?.addEventListener("change", (e) => {
-    localStorage.setItem("astra.voice", e.target.value);
+    const piper = e.target.value === PIPER_VOICE;
+    Tts.cancel();
+    if (Tts.server) Tts.choose(piper);
+    if (!piper) localStorage.setItem("astra.voice", e.target.value);
     pickVoice();
     speak("So klinge ich jetzt.");
   });
