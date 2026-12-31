@@ -218,6 +218,7 @@ Zum Beenden des Gesprächs: *„Stopp“*. Programm beenden: `Strg+C`.
 - „Was sind die neuesten Nachrichten zu SpaceX?“ → Websuche
 - „Such mir Restaurants in der Nähe“ → 3D-Karte, dann „Zeig mir Nummer 3“ und „Zeig mir eine Route dorthin“
 - „Öffne mir den Kölner Dom auf der Karte“ / „Zeig mir Kemnath auf der Karte“ → einzelner Ort, Adresse oder Sehenswürdigkeit auf der 3D-Karte
+- „Zeig mir das Sonnensystem“ / „Zeig mir den Saturn als Hologramm“ → drehbares 3D-Hologramm im HUD
 - „Zeige mir Sehenswürdigkeiten in der Umgebung“ → Burgen, Museen, Aussichtspunkte … rund um den Ort auf der Karte
 - „Schreib mir eine Einkaufsliste in die Datei einkauf.txt“ → mit Rückfrage
 - „Wie viel Speicher belegt mein Download-Ordner?“ → Terminal, mit Rückfrage
@@ -247,6 +248,7 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `web_search` | Websuche über Google | – |
 | `start_research` / `stop_research` | Recherche-Agent mit Live-Dashboard im HUD (siehe unten) | – |
 | `find_places` / `find_trails` / `show_on_map` / `show_place` / `place_route` / `close_map` | Restaurants & Co., Wanderwege oder einen bestimmten Ort auf einer 3D-Karte finden, zeigen, Route mit Dauer → [docs/ORTE.md](docs/ORTE.md) | – |
+| `show_hologram` / `close_hologram` | Drehbares 3D-Hologramm im HUD: Sonnensystem, Planeten, Sonne, Mond, DNA, Atom (siehe unten) | – |
 | `desk_sensor` | Schreibtischsensor (ESP32 + BME280): messen, starten, stoppen, Status | – |
 
 ### Schreibtischsensor (ESP32 + BME280)
@@ -397,6 +399,29 @@ OSRM). Deinen Startpunkt trägst du in `config.yaml` unter `orte.heimat` ein. Op
 Detailkarte mit einem Google-Schlüssel auch die Google-Bewertung, mit Tageslimit als Kostenschutz
 → [docs/ORTE.md](docs/ORTE.md)
 
+### 3D-Hologramme
+
+*„Astra, zeig mir das Sonnensystem.“* – Die acht Planeten kreisen als Hologramm um die Sonne,
+daneben steht eine Karte mit Fakten. Das geht auch mit jedem einzelnen Planeten, der Sonne, dem
+Mond, der DNA und einem Atom (*„Zeig mir den Saturn als Hologramm“*).
+
+<p align="center">
+  <img src="docs/screenshots/hologramm-sonnensystem.jpg" alt="Sonnensystem als Hologramm" width="49%">
+  <img src="docs/screenshots/hologramm-saturn.jpg" alt="Saturn als Hologramm" width="49%">
+</p>
+
+| Was | Maus / Tasten | Sprache |
+|---|---|---|
+| Drehen | ziehen · Pfeiltasten | „Dreh es nach links“ (rechts, oben, unten) |
+| Zoom | Mausrad, zwei Finger · **+** / **−** | „Näher“ · „Weiter weg“ |
+| Planet groß zeigen | im Sonnensystem anklicken | „Zeig mir den Mars“ |
+| Bewegung an/aus | Knopf **Drehung** | „Stopp die Drehung“ · „Dreh es weiter“ |
+| Schließen | **Escape** | „Schließ das Hologramm“ |
+
+Das HUD erledigt diese Sätze selbst: kein Gemini, keine Kosten, und es klappt auch ohne Internet.
+Die Planeten stehen beim Öffnen etwa dort, wo sie heute wirklich stehen; Größen und Abstände sind
+nicht maßstäblich. Namen und Fakten stehen in `astra/web/static/holo.json`.
+
 Eigene Werkzeuge hinzufügen? → [docs/ERWEITERN.md](docs/ERWEITERN.md)
 
 ---
@@ -469,6 +494,7 @@ A.S.T.R.A/
 │   ├── config.py             # Lädt config.yaml und .env
 │   ├── memory.py             # Langzeitgedächtnis (data/memory.json)
 │   ├── places.py             # Orte-Suche: OpenStreetMap, Öffnungszeiten, Routen
+│   ├── hologram.py           # 3D-Hologramme: Satzerkennung und Ereignisse fürs HUD
 │   ├── tools/
 │   │   ├── registry.py       # Werkzeug-System (Schema, Prüfung, Ausführung)
 │   │   └── builtin.py        # Alle eingebauten Werkzeuge
@@ -478,7 +504,8 @@ A.S.T.R.A/
 │   ├── interfaces/
 │   │   ├── cli.py            # Terminal: Text- und Sprachmodus
 │   │   └── web.py            # Web-Server + WebSocket fürs HUD
-│   └── web/static/           # HUD: index.html, style.css, app.js, orb.svg, themes.css, geo.js/geo.css (3D-Karte)
+│   └── web/static/           # HUD: index.html, style.css, app.js, orb.svg, themes.css, geo.js/geo.css (3D-Karte),
+│                             #      holo.js/holo.css/holo.json (3D-Hologramme)
 ├── assets/                   # Alle Grafiken (SVG + PNG, 7 Farben)
 ├── scripts/generate_assets.py# Erzeugt alle Grafiken, Farbthemen und den HUD-Kern
 ├── tests/                    # Automatische Tests (ohne API-Kosten)

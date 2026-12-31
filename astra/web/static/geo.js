@@ -1,4 +1,4 @@
-/* global Research, wsToken, addMsg, speak, toast */
+/* global Research, Holo, wsToken, addMsg, speak, toast */
 /* A.S.T.R.A – Orte-Suche mit 3D-Karte (Gegenstück zu astra/places.py)
 
    „Such mir Restaurants in Erlangen“ -> Globus zoomt aus dem All auf die Stadt, die Treffer
@@ -642,6 +642,7 @@ const Geo = {
   open() {
     if (this.isOpen()) return;
     if (Research.isOpen()) Research.close();
+    if (Holo.isOpen()) Holo.close();
     const enter = () => document.body.classList.add("geo");
     Research.moveOrb(enter);
     this.$("geo").hidden = false;

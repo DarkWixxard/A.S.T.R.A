@@ -297,6 +297,7 @@ function handle(msg) {
     default:
       if (msg.type?.startsWith("research_")) ResearchGate.push(msg);
       else if (msg.type?.startsWith("orte_")) Geo.handle(msg);
+      else if (msg.type?.startsWith("holo_")) Holo.handle(msg);
   }
 }
 
@@ -357,6 +358,14 @@ function send(text) {
   // „schließ die Karte“ / „zeig die Karte wieder“ – ohne KI, also sofort
   const mc = !own ? null : mapCommand(text);
   if (mc && Geo.command(mc)) {
+    input.value = "";
+    $("transcript").textContent = "";
+    state.followUpUntil = Date.now() + 8000;
+    return;
+  }
+  // „schließ das Hologramm“ / „dreh es nach links“
+  const hc = !own ? null : holoCommand(text);
+  if (hc && Holo.command(hc)) {
     input.value = "";
     $("transcript").textContent = "";
     state.followUpUntil = Date.now() + 8000;
@@ -922,6 +931,7 @@ function closeCommandWithoutWake(text) {
   if (rc?.action === "close" && Research.isOpen() && Research.command(rc)) return true;
   const mc = typeof mapCommand === "function" ? mapCommand(text) : null;
   if (mc === "close" && Geo.isOpen?.() && Geo.command(mc)) return true;
+  if (Holo.isOpen() && holoCommand(text) === "close") return Holo.command("close");
   return false;
 }
 
@@ -1119,6 +1129,7 @@ const Research = {
   },
 
   enter() {
+    if (Holo.isOpen()) Holo.close();
     if (Geo.isOpen()) Geo.close();   // Karte und Recherche teilen sich den Bildschirm nicht
     if (!document.body.classList.contains("research")) this.moveOrb(() => document.body.classList.add("research"));
     document.body.classList.remove("clear");
@@ -2031,7 +2042,7 @@ async function init() {
   $("tb-clear").onclick = () => Research.toggleClear();
   $("tb-minimal").onclick = () => View.set(true);
   document.addEventListener("dblclick", (e) => {
-    if (e.target.closest("#orb, .modal, .translate, .board, .rcard, .history-pop, .inputbar, .panel, .topbar, .geo")) return;
+    if (e.target.closest("#orb, .modal, .translate, .board, .rcard, .history-pop, .inputbar, .panel, .topbar, .geo, .holo")) return;
     View.toggle();
   });
   Research.restore();
@@ -2044,12 +2055,14 @@ async function init() {
     if (e.key === "Escape" && $("tile-zoom")) { e.preventDefault(); Research.unzoom(); return; }
     if (e.key === "Escape" && state.busy) { e.preventDefault(); stopAnswer(); }
     else if (e.key === "Escape" && !$("translate").hidden) { e.preventDefault(); Translate.hide(); }
+    else if (e.key === "Escape" && Holo.key(e.key)) { e.preventDefault(); return; }
     const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
     if (!typing && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "h") {
       e.preventDefault(); View.toggle();
     }
+    if (!typing && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== "Escape" && Holo.key(e.key)) e.preventDefault();
     // In der Minimal-Ansicht: Enter blendet das HUD ein und setzt den Cursor ins Eingabefeld
-    if (View.minimal && !typing && e.key === "Enter") { e.preventDefault(); View.set(false); input.focus(); }
+    if (View.minimal && !typing && e.key === "Enter" && !document.activeElement?.closest(".holo")) { e.preventDefault(); View.set(false); input.focus(); }
   });
 }
 
