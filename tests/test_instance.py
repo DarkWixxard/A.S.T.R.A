@@ -158,3 +158,21 @@ def test_env_stamp_ohne_inhalt(tmp_path):
     before = instance.env_stamp(env)
     env.write_text("NEXTCLOUD_APP_PASSWORD=neues")
     assert instance.env_stamp(env) != before and "neues" not in instance.env_stamp(env)
+
+
+def test_geaenderte_config_startet_neu(config):
+    """Sonst öffnet sich nur das Fenster der alten Instanz, und die neue Einstellung wirkt nicht."""
+    info = {"pid": 1, "stamp": instance.STAMP, "env": instance.ENV_STAMP, "config": "vorher", "token": "t0k"}
+    instance.info_path(config).write_text(json.dumps(info))
+    server = FakeServer(instance.STAMP, token="t0k")
+    assert instance.replace_outdated(config, URL, lambda: not server.running, http=server, wait=1) == "replaced"
+
+
+def test_config_stamp_nur_bei_anderen_werten(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text("voice:\n  tts_engine: edge\n")
+    before = load_config(path).stamp
+    path.write_text("# nur ein Kommentar\nvoice:\n  tts_engine: edge\n")
+    assert load_config(path).stamp == before
+    path.write_text("voice:\n  tts_engine: piper\n")
+    assert load_config(path).stamp != before

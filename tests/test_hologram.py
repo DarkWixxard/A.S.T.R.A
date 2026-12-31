@@ -31,6 +31,12 @@ def cfg(tmp_path):
     ("Öffne ein 3D-Modell von einem Atom", "atom"),
     ("zeig mir die DNA in 3D", "dna"),
     ("Zeig mir ein Hologramm", "sonnensystem"),
+    # so kam es wirklich von der Spracherkennung
+    ("zeig mir das Sonnensystem drüber im Hat.", "sonnensystem"),
+    ("zeigt mir das Sonnensystem drüber im Hub.", "sonnensystem"),
+    ("zeigt mit der Sonnensystem im Hat.", "sonnensystem"),
+    ("zeigt mir, dass Sonnsystem drüber im Hat hat.", "sonnensystem"),
+    ("Zeig mir den Saturn da drüben im HUD", "saturn"),
 ])
 def test_match(text, expected):
     assert match(text) == expected

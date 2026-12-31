@@ -45,6 +45,9 @@ def test_einzelner_satz(text, language, phrase):
     ("Dolmetscher auf Italienisch", "Italienisch"),
     ("Dolmetscher-Modus an, Spanisch", "Spanisch"),
     ("Starte den Dolmetscher auf Türkisch", "Türkisch"),
+    ("aktiere die Dolmetschung nach Spanisch.", "Spanisch"),       # Verhörer aus dem Log
+    ("Aktiviere die Dolmetschung ins Englische", "Englisch"),
+    ("Aktiviere die Übersetzung nach Spanisch", "Spanisch"),
 ])
 def test_dolmetscher_start(text, language):
     cmd = match(text)
@@ -54,6 +57,7 @@ def test_dolmetscher_start(text, language):
 @pytest.mark.parametrize("text", [
     "Dolmetscher aus", "Hey Astra, Dolmetscher aus.", "Beende den Dolmetscher", "Schalte den Dolmetscher aus",
     "Hör auf zu übersetzen", "Hör bitte auf zu dolmetschen", "Dolmetsche nicht mehr", "Übersetzer stopp",
+    "Beende die Übersetzung", "Dolmetschung aus",
 ])
 def test_dolmetscher_stop(text):
     assert match(text).kind == "stop"
@@ -65,6 +69,7 @@ def test_dolmetscher_stop(text):
     "Übersetze meine letzte Mail ins Englische",         # braucht Werkzeuge
     "Übersetze die Datei brief.txt ins Spanische",
     "Übersetze den Text auf dem Bildschirm ins Deutsche",
+    "Die Übersetzung auf Spanisch", "Mach die Übersetzung auf Spanisch kürzer",
     "Übersetze ins Spanische",                           # kein Text
     "Übersetze Hallo ins Klingonische",                  # unbekannte Sprache
     "Was heißt eigentlich Photosynthese?",

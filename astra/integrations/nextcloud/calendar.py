@@ -41,8 +41,15 @@ def _query(component: str, start: datetime | None = None, end: datetime | None =
             f'<c:comp-filter name="{component}">{rng}</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>')
 
 
-def fetch_ics(client: DavClient, href: str, component: str, start=None, end=None) -> list[str]:
-    return [r.props.get("calendar-data", "") for r in client.report(href, _query(component, start, end))
+# Abonnierte Kalender liefert Nextcloud nur aus ihrem Zwischenspeicher, und nur, wenn man
+# ausdrücklich danach fragt (so macht es auch die Kalender-App von Nextcloud selbst).
+SUBSCRIPTION_HEADERS = {"X-NC-CalDAV-Webcal-Caching": "On"}
+
+
+def fetch_ics(client: DavClient, href: str, component: str, start=None, end=None,
+              subscribed: bool = False) -> list[str]:
+    found = client.report(href, _query(component, start, end), headers=SUBSCRIPTION_HEADERS if subscribed else None)
+    return [r.props.get("calendar-data", "") for r in found
             if r.props.get("calendar-data")]
 
 

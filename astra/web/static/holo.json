@@ -1,7 +1,7 @@
 {
   "sonnensystem": {
     "name": "Sonnensystem", "art": "Stern mit acht Planeten",
-    "worte": ["sonnensystem", "planetensystem", "planeten", "alle planeten", "unser sonnensystem"],
+    "worte": ["sonnensystem", "sonnsystem", "planetensystem", "planeten", "alle planeten", "unser sonnensystem"],
     "text": "Hier ist das Sonnensystem. Du kannst es drehen und einen Planeten anklicken.",
     "fakten": [["Planeten", "8"], ["Alter", "4,6 Mrd. Jahre"], ["Sonnenmasse", "99,8 % der Gesamtmasse"],
                ["Sonne – Neptun", "4,5 Mrd. km"], ["Zeitraffer", "1 Jahr = 24 s"]],

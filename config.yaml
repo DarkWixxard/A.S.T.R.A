@@ -83,8 +83,9 @@ search:
 gemini:
   # "gemini-flash-latest" zeigt immer auf das aktuelle, günstige Flash-Modell.
   # Alle verfügbaren Modelle anzeigen:  python -m astra --models
-  # Beispiele: "gemini-flash-lite-latest" (noch günstiger), "gemini-pro-latest" (klüger, teurer)
-  model: "gemini-flash-lite-latest"
+  # Beispiele: "gemini-3.5-flash-lite" (schnell, günstig), "gemini-pro-latest" (klüger, teurer)
+  # Kennt dein Schlüssel ein Modell nicht, steht das beim Start als Warnung im Log.
+  model: "gemini-3.5-flash-lite"
   # Reservemodelle: Ist das Tageslimit eines Modells aufgebraucht, nimmt ASTRA
   # automatisch das nächste. Jedes Modell hat ein EIGENES Gratis-Limit.
   # Nur Namen aus "python -m astra --models" eintragen. Leer lassen = keine Reserve.
@@ -92,7 +93,6 @@ gemini:
     - "gemini-3.8-flash"
     - "gemini-3.5-flash"
     - "gemini-2.5-flash"
-    - "gemini-3.5-flash-lite"
     - "gemini-3.1-flash-lite"
     - "gemini-2.5-flash-lite"
   max_output_tokens: 8192

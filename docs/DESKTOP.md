@@ -14,7 +14,7 @@ Beim ersten Start einmal `pip install -r requirements.txt` ausführen (neu: `pys
 - Unten rechts erscheint das ASTRA-Icon in der Farbe deines HUD-Themas (`web.theme`).
 - Das HUD öffnet sich als **eigenes App-Fenster** (Edge oder Chrome im App-Modus, ohne Adressleiste). Es nutzt ein eigenes Profil unter `data/browser-profile` – die Mikrofon-Freigabe bleibt also gespeichert und die Spracheingabe funktioniert wie im Browser.
 - **Fenster schließen beendet ASTRA nicht.** Erinnerungen, Timer und Hintergrund-Aufgaben laufen weiter und melden sich als Windows-Benachrichtigung am Tray-Icon. Verpasste Meldungen siehst du beim nächsten Öffnen im HUD.
-- Läuft ASTRA schon (z. B. per Autostart), öffnet ein erneuter Doppelklick nur das Fenster. Hast du inzwischen die `.env` geändert (z. B. ein neues Passwort) oder ein Update geholt, startet er ASTRA stattdessen neu.
+- Läuft ASTRA schon (z. B. per Autostart), öffnet ein erneuter Doppelklick nur das Fenster. Hast du inzwischen die `.env` oder `config.yaml` geändert (z. B. ein neues Passwort oder eine andere Stimme) oder ein Update geholt, startet er ASTRA stattdessen neu.
 
 ## Tray-Menü (Rechtsklick)
 

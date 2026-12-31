@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from ...config import Config
 from . import apps, calendar, search
-from .dav import DavClient, NextcloudAuthError, NextcloudError
+from .dav import DavClient, NextcloudAuthError, NextcloudError, NextcloudUnreachable
 
 log = logging.getLogger("astra.nextcloud")
 
@@ -37,6 +37,7 @@ class NextcloudService:
         self.cache_dir = cache_dir
         self.refresh_seconds = float(settings.get("refresh_minutes", 10)) * 60
         self._calendars: tuple[float, list[dict]] | None = None
+        self._broken: dict[str, str] = {}      # Kalender -> letzter Fehler (nur einmal ins Log)
 
     # ------------------------------------------------------------- Aufbau
     @classmethod
@@ -82,12 +83,44 @@ class NextcloudService:
         self._calendars = (time.monotonic(), cals)
         return cals
 
-    def events_between(self, start: datetime, end: datetime) -> list[dict]:
+    def _from_calendars(self, kind: str, read: Callable[[dict], list[dict]],
+                        skipped: list[str] | None = None) -> list[dict]:
+        """Liest alle Kalender (kind: "events" | "tasks") einzeln: Einer, den der Server nicht
+        herausgibt, hält die anderen nicht auf. Er steht dann mit Namen im Log und in ``skipped``.
+        Scheitern alle, oder stimmt die Anmeldung/Verbindung nicht, gibt es wie bisher einen Fehler."""
         out: list[dict] = []
+        first_error: NextcloudError | None = None
+        worked = False
         for cal in self.calendars():
-            if cal["events"]:
-                ics = calendar.fetch_ics(self.client, cal["href"], "VEVENT", start, end)
-                out += calendar.expand_events(ics, start, end, self.tz, cal["name"])
+            if not cal[kind]:
+                continue
+            try:
+                out += read(cal)
+            except (NextcloudAuthError, NextcloudUnreachable):
+                raise
+            except NextcloudError as exc:
+                first_error = first_error or exc
+                if self._broken.get(cal["href"]) != str(exc):
+                    self._broken[cal["href"]] = str(exc)
+                    log.warning("Kalender „%s“%s lässt sich nicht lesen und wird übersprungen: %s", cal["name"],
+                                " (Abonnement)" if cal.get("read_only") else "", exc)
+                if skipped is not None:
+                    skipped.append(cal["name"])
+                continue
+            worked = True
+            if self._broken.pop(cal["href"], None):
+                log.info("Kalender „%s“ ist wieder lesbar", cal["name"])
+        if first_error and not worked:
+            raise first_error
+        return out
+
+    def events_between(self, start: datetime, end: datetime, skipped: list[str] | None = None) -> list[dict]:
+        def read(cal: dict) -> list[dict]:
+            ics = calendar.fetch_ics(self.client, cal["href"], "VEVENT", start, end,
+                                     subscribed=bool(cal.get("read_only")))
+            return calendar.expand_events(ics, start, end, self.tz, cal["name"])
+
+        out = self._from_calendars("events", read, skipped)
         out.sort(key=lambda e: e["_start"])
         return out
 
@@ -97,7 +130,8 @@ class NextcloudService:
         start = today + timedelta(days=int(offset_days or 0))
         end = start + timedelta(days=days)
         key = f"events_{start:%Y%m%d}_{days}"
-        result = self._cached(key, lambda: _public(self.events_between(start, end)))
+        skipped: list[str] = []
+        result = _note_skipped(self._cached(key, lambda: _public(self.events_between(start, end, skipped))), skipped)
         result["zeitraum"] = f"{start:%d.%m.%Y} bis {(end - timedelta(days=1)):%d.%m.%Y}"
         if not result["daten"]:
             result["daten"] = "(keine Termine)"
@@ -105,28 +139,31 @@ class NextcloudService:
 
     def next_event(self) -> dict[str, Any]:
         now = datetime.now(self.tz)
+        skipped: list[str] = []
         def fetch() -> Any:
-            for ev in self.events_between(now - timedelta(hours=12), now + timedelta(days=60)):
+            for ev in self.events_between(now - timedelta(hours=12), now + timedelta(days=60), skipped):
                 start = datetime.fromisoformat(ev["_start"])
                 if not ev["ganztaegig"] and start >= now - timedelta(minutes=1):
                     return _public([ev])[0]
                 if ev["ganztaegig"] and start.date() > now.date():
                     return _public([ev])[0]
             return None
-        result = self._cached("next_event", fetch)
+        result = _note_skipped(self._cached("next_event", fetch), skipped)
         if result["daten"] is None:
             result["daten"] = "(keine Termine in den nächsten 60 Tagen)"
         return result
 
     def tasks(self, include_done: bool = False) -> dict[str, Any]:
+        skipped: list[str] = []
+
+        def read(cal: dict) -> list[dict]:
+            ics = calendar.fetch_ics(self.client, cal["href"], "VTODO", subscribed=bool(cal.get("read_only")))
+            return calendar.parse_tasks(ics, self.tz, cal["name"])
+
         def fetch() -> Any:
-            out: list[dict] = []
-            for cal in self.calendars():
-                if cal["tasks"]:
-                    out += calendar.parse_tasks(calendar.fetch_ics(self.client, cal["href"], "VTODO"),
-                                                self.tz, cal["name"])
+            out = self._from_calendars("tasks", read, skipped)
             return _public([t for t in out if include_done or not t["erledigt"]])
-        result = self._cached(f"tasks_{int(include_done)}", fetch)
+        result = _note_skipped(self._cached(f"tasks_{int(include_done)}", fetch), skipped)
         return result if result["daten"] else {**result, "daten": "(keine offenen Aufgaben)"}
 
     # ----------------------------------------------------- Notizen/Deck/Files
@@ -204,6 +241,14 @@ class NextcloudService:
             notify(f"Termin in {mins} Minuten: {ev['titel']}{where} um {start:%H:%M}.", "kalender")
             sent += 1
         return sent
+
+
+def _note_skipped(result: dict[str, Any], skipped: list[str]) -> dict[str, Any]:
+    """Unvollständige Ergebnisse kennzeichnen, damit niemand „keine Termine“ glaubt."""
+    if skipped and "hinweis" not in result:     # sonst stammt das Ergebnis aus dem Zwischenspeicher
+        names = ", ".join(f"„{n}“" for n in skipped)
+        result["hinweis"] = f"Unvollständig: {names} konnte ich nicht lesen."
+    return result
 
 
 def _public(items: list[dict]) -> list[dict]:

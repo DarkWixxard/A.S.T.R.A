@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -186,6 +188,7 @@ def _deep_merge(base: dict, override: dict) -> dict:
 @dataclass
 class Config:
     data: dict[str, Any] = field(default_factory=lambda: copy.deepcopy(DEFAULTS))
+    stamp: str = ""              # Prüfsumme der config.yaml beim Laden (siehe config_stamp)
 
     def section(self, name: str) -> dict[str, Any]:
         return self.data.get(name, {})
@@ -283,6 +286,13 @@ def missing_personal_values(data: dict[str, Any], environ: Any = None) -> list[s
     return list(dict.fromkeys(out))
 
 
+def config_stamp(user_data: dict[str, Any]) -> str:
+    """Kurze Prüfsumme über die Werte aus config.yaml (Kommentare zählen nicht). Damit erkennt
+    ein neuer Start, dass die laufende ASTRA noch mit alten Einstellungen arbeitet."""
+    text = json.dumps(user_data, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
 def load_config(path: str | Path | None = None) -> Config:
     """Liest die Konfiguration und lädt die .env-Datei (falls vorhanden)."""
     try:
@@ -301,4 +311,6 @@ def load_config(path: str | Path | None = None) -> Config:
     apply_env_overrides(data)
     for hint in missing_personal_values(data):
         print(f"[Einstellungen] {hint}", flush=True)
-    return Config(data)
+    config = Config(data)
+    config.stamp = config_stamp(user_data)
+    return config

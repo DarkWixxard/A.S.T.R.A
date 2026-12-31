@@ -88,6 +88,8 @@ def cal_data(ics: str) -> str:
 class FakeNextcloud(BaseHTTPRequestHandler):
     events = [WEEKLY, HOLIDAY]
     online = True
+    google = False                      # zusätzlich ein abonnierter Kalender, der 405 meldet
+    webcal: list[str | None] = []       # Abo-Kopfzeile je REPORT
     seen_auth: list[str] = []
 
     def log_message(self, *args):  # still
@@ -124,6 +126,9 @@ class FakeNextcloud(BaseHTTPRequestHandler):
                      "<d:displayname>Aufgaben</d:displayname><d:resourcetype><d:collection/><c:calendar/>"
                      "</d:resourcetype><c:supported-calendar-component-set><c:comp name=\"VTODO\"/>"
                      "</c:supported-calendar-component-set>"),
+                *([resp("/remote.php/dav/calendars/astra/google/",
+                        "<d:displayname>Google</d:displayname><d:resourcetype><d:collection/><cs:subscribed/>"
+                        "</d:resourcetype>")] if self.google else []),
             ), 207)
         elif self.path.startswith("/remote.php/dav/files/astra/ASTRA/"):
             self._send(multistatus(
@@ -139,7 +144,10 @@ class FakeNextcloud(BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         if not self._auth_ok():
             return
-        if self.path.endswith("/privat/"):
+        self.webcal.append(self.headers.get("X-NC-CalDAV-Webcal-Caching"))
+        if self.path.endswith("/google/"):
+            self._send(b"", 405)
+        elif self.path.endswith("/privat/"):
             self._send(multistatus(*[cal_data(e) for e in self.events]), 207)
         elif self.path.endswith("/aufgaben/"):
             self._send(multistatus(cal_data(TODO)), 207)
@@ -171,6 +179,8 @@ class FakeNextcloud(BaseHTTPRequestHandler):
 @pytest.fixture()
 def server():
     FakeNextcloud.online = True
+    FakeNextcloud.google = False
+    FakeNextcloud.webcal = []
     FakeNextcloud.events = [WEEKLY, HOLIDAY]
     FakeNextcloud.seen_auth = []
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeNextcloud)
@@ -312,3 +322,27 @@ def test_events_tool_format(service):
     assert "zeitraum" in result
     for ev in result["daten"] if isinstance(result["daten"], list) else []:
         assert not any(k.startswith("_") for k in ev)
+
+
+def test_broken_calendar_does_not_block_others(service, caplog):
+    FakeNextcloud.google = True
+    start = datetime(2026, 10, 1, tzinfo=TZ)
+    skipped: list[str] = []
+    with caplog.at_level(logging.INFO):
+        events = service.events_between(start, start + timedelta(days=30), skipped)
+        service.events_between(start, start + timedelta(days=30))
+    assert "Training" in {e["titel"] for e in events} and skipped == ["Google"]
+    # Name, Ursache und Methode stehen im Log – aber nicht bei jeder Prüfung wieder
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1 and "„Google“ (Abonnement)" in warnings[0] and "405 (bei REPORT)" in warnings[0]
+    assert "Google" in service.events(days=7)["hinweis"]
+    # Nur beim Abonnement wird nach dem Zwischenspeicher gefragt
+    assert FakeNextcloud.webcal[:2] == [None, "On"]
+
+
+def test_all_calendars_broken_is_an_error(service):
+    FakeNextcloud.google = True
+    service.settings["calendars"] = ["Google"]
+    now = datetime.now(TZ)
+    with pytest.raises(NextcloudError, match="405"):
+        service.events_between(now, now + timedelta(days=1))
