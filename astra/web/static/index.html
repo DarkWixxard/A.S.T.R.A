@@ -48,6 +48,7 @@
         <h3>Optionen</h3>
         <label class="toggle"><input type="checkbox" id="opt-speak" checked><span></span>Antworten vorlesen</label>
         <label class="toggle"><input type="checkbox" id="opt-wake"><span></span>Aktivierungswort „<em id="wake-word" style="font-style:normal">Hey Astra</em>“</label>
+        <label class="toggle" title="Redest du los, während ASTRA spricht, verstummt sie sofort und hört zu"><input type="checkbox" id="opt-barge"><span></span>Ins Wort fallen</label>
         <label class="select-row">Stimme<select id="opt-voice" title="Stimme für die Sprachausgabe"></select></label>
         <button class="btn ghost" id="btn-reset">Neues Gespräch</button>
       </div>
@@ -220,6 +221,7 @@
 
   <div class="toast" id="toast" hidden></div>
   <script src="/static/tts.js"></script>
+  <script src="/static/barge.js"></script>
   <script src="/static/geo.js"></script>
   <script src="/static/holo.js"></script>
   <script src="/static/app.js"></script>

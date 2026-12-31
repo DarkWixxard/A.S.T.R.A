@@ -165,6 +165,11 @@ voice:
   wake_word_variants: ["aster", "astro", "estra", "austra", "astral"]
   # Nach einer Antwort so viele Sekunden ohne Aktivierungswort weiterreden
   follow_up_seconds: 8
+  # Ins Wort fallen (HUD): Redest du los, während ASTRA spricht, verstummt sie sofort und hört zu.
+  #   true    = jeder Satz unterbricht
+  #   "astra" = nur Sätze mit Aktivierungswort (z. B. wenn oft der Fernseher läuft)
+  #   false   = aus.  Umschalten geht auch im HUD unter „Optionen“.
+  ins_wort_fallen: true
 
 tools:
   # Darf ASTRA Terminal-Befehle ausführen? (immer mit Rückfrage, wenn confirm_shell: true)

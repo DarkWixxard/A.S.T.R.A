@@ -476,7 +476,7 @@ Bestehende Teile werden weiterverwendet und erweitert – kein Neuschreiben.
 |---|---|---|
 | 4.1 Plugins und MCP-Client | Neue Werkzeuge ohne Kernänderung, zur Laufzeit mit Bestätigung | mittel |
 | 4.2 Integrationen als Plugins | Home Assistant, Spotify, ggf. Messenger | mittel |
-| 4.3 Lokales Wake-Word-Modell | openWakeWord, eigenes Modell für „hey astra“ (Training mit synthetischen Sprachaufnahmen); VAD; Barge-in; Streaming-Sprachausgabe im Terminal | schwer |
+| 4.3 Lokales Wake-Word-Modell | openWakeWord, eigenes Modell für „hey astra“ (Training mit synthetischen Sprachaufnahmen); VAD; Barge-in im Terminal (im HUD ✅, `barge.js`); Streaming-Sprachausgabe im Terminal | schwer |
 | 4.4 Raspberry Pi als Sprach-Satellit | Pi mit AI HAT übernimmt Wake-Word, Mikrofon, Lautsprecher, Kamera; spricht das Gehirn auf dem Windows-Rechner über das Heimnetz an | schwer |
 | 4.5 Modell-Routing und Kostenbudget | Kleines Modell für Alltägliches, großes für Planung; Cloud nur optional | mittel |
 | 4.6 Ereignis-Trigger | Dateiänderungen, Systemwerte, RSS | mittel |
@@ -501,7 +501,7 @@ Qualitative Einschätzung zum Stand des Audits, keine exakte Messung.
 | 3 | Autonomie | 10 | Nur innerhalb einer Anfrage |
 | 4 | Memory | 65 | Bedeutungs-Suche, nur passende Fakten im Prompt, Duplikate/Widersprüche, automatische Übernahme |
 | 5 | Research | 35 | Suche plus vollständige Seiten (`fetch_url`); noch kein Agent |
-| 6 | Voice | 55 | STT/TTS in drei Varianten, Nachfrage-Fenster; kein echtes Wake-Word, kein Barge-in |
+| 6 | Voice | 55 | STT/TTS in drei Varianten, Nachfrage-Fenster; Barge-in im HUD; kein echtes Wake-Word |
 | 7 | Vision | 0 | – |
 | 8 | Computer Control | 30 | Shell, Programme, URLs, Dateien; keine UI-Steuerung |
 | 9 | Werkzeug-System | 65 | Solide; seriell, ohne Plugins oder MCP |

@@ -69,6 +69,7 @@ DEFAULTS: dict[str, Any] = {
         "wake_word": "astra",
         "wake_word_variants": ["aster", "astro", "estra", "austra", "astral"],
         "follow_up_seconds": 8,
+        "ins_wort_fallen": True,
     },
     "tools": {
         "shell": True,

@@ -190,6 +190,12 @@ Mit Startskript: `start.bat` / `./start.sh` (Web), `… voice`, `… text`.
 - **Sprechen**: auf den Kern oder das Mikrofon klicken, oder **Leertaste** drücken.
 - **Aktivierungswort**: Schalter „Aktivierungswort“ an → ASTRA hört dauerhaft zu und reagiert
   auf „**Hey Astra**, …“. Nach einer Antwort kannst du ~8 Sekunden ohne Aktivierungswort weiterreden.
+- **Ins Wort fallen**: Redest du los, während ASTRA spricht, verstummt sie sofort und hört zu –
+  ohne Aktivierungswort. Ein neuer Satz bricht die alte Antwort ab, „Stopp“, „Sei still“ oder
+  „Danke, das reicht“ lässt sie einfach schweigen. War es nur Husten oder ein Geräusch, spricht sie
+  an derselben Stelle weiter. Bei einer Rückfrage („Soll ich das machen?“) zählt mittendrin nur ein
+  **Nein**; ein **Ja** gilt erst nach der ganzen Frage. Beim Dolmetschen ist es aus.
+  Schalter unter „Optionen“; läuft oft der Fernseher: `voice.ins_wort_fallen: "astra"`.
 - **Vorlesen** an/aus, **Neues Gespräch**. Das Farbthema stellst du in `config.yaml` ein.
 
 ### Sprachmodus (Terminal)
@@ -446,6 +452,7 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `voice.stt_engine` / `voice.web_stt` | Spracherkennung im Sprachmodus / im HUD: `whisper` / `server` (auf deinem Rechner, Standard) oder `google` / `browser` (online) |
 | `whatsapp.enabled` | WhatsApp vorbereiten, ohne dass die KI Text oder Kontakte sieht – Anleitung in [docs/WHATSAPP.md](docs/WHATSAPP.md) |
 | `voice.wake_word` | Aktivierungswort (Standard `hey astra`); Verhörer in `voice.wake_word_variants` |
+| `voice.ins_wort_fallen` | Im HUD dazwischenreden: `true` (jeder Satz), `"astra"` (nur mit Aktivierungswort) oder `false` |
 | `orte.heimat` | Startpunkt für „Restaurants in der Nähe“ und für Routen (Adresse oder „Breite, Länge“) |
 | `tools.blocked_paths` | Weitere gesperrte Ordner/Dateimuster (Schlüssel, `.env`, Browser-Profile sind immer gesperrt) |
 | `provider: "ollama"` + `privacy.local_only` | Lokaler Modus ohne Cloud – Anleitung in [docs/LOKAL.md](docs/LOKAL.md) |
