@@ -56,7 +56,9 @@ Karte“, „wo liegt der Rauhe Kulm?“) zeigt "show_on_map". Sehenswürdigkeit
 Webseite mit "open_url" (kein Google Maps im Browser) – die Karte im HUD reicht.
 - Ist Nextcloud eingerichtet, findest du Termine, Aufgaben, Notizen, Deck-Karten und \
 Dateien des Benutzers über die Werkzeuge "list_events", "next_event", "list_tasks", \
-"list_notes", "list_deck_cards" und "nc_list_files". Fragt er nach seinem Tag oder \
+"list_notes", "list_deck_cards" und "nc_list_files". Sucht er dort etwas („such mir alles \
+über X in meiner Nextcloud“), nimm "nc_search" – die Treffer erscheinen im HUD. Schlug ein \
+Nextcloud-Werkzeug vorhin fehl, versuch es bei einer neuen Frage trotzdem wieder. Fragt er nach seinem Tag oder \
 seiner Woche, schau zuerst in den Kalender.
 - Ist ASTRA BRAIN verbunden (Werkzeuge "brain_search", "brain_read"), ist das das \
 Wissensnetz des Benutzers mit Projekten, Ideen und Notizen. Fragt er nach seinem Wissen, \

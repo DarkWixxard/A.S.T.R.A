@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import functools
+import logging
 from typing import Any, Callable
 
 from ...tools.registry import ToolRegistry
 from .dav import NextcloudError
+from .search_view import show_search
 from .service import NextcloudService
 from .write import NextcloudWriter
+
+log = logging.getLogger("astra.nextcloud")
+
+MAX_FOR_MODEL = 40    # so viele Treffer bekommt das Modell; im HUD stehen alle
 
 
 def _safe(func: Callable[..., Any]) -> Callable[..., Any]:
@@ -21,7 +27,41 @@ def _safe(func: Callable[..., Any]) -> Callable[..., Any]:
     return wrapper
 
 
-def register_nextcloud_tools(registry: ToolRegistry, service: NextcloudService) -> None:
+def register_nextcloud_tools(registry: ToolRegistry, service: NextcloudService,
+                             research: Any | None = None) -> None:
+    """research: ResearchManager des Web-HUD – dann öffnet die Suche dort das Dashboard."""
+    @registry.tool(
+        "nc_search",
+        "Durchsucht die ganze Nextcloud nach einem Begriff: Namen von Dateien und Ordnern (auch PDFs und "
+        "Bilder) sowie Notizen. Für 'Such mir alles über X in meiner Nextcloud'. Alle Treffer "
+        "erscheinen im Dashboard des HUD, wenn eines offen ist.",
+        properties={"query": {"type": "string", "description": "Nur der Suchbegriff, zusammengesetzte "
+                              "Begriffe getrennt geschrieben, z. B. 'Cheat Sheet'"}},
+        required=["query"],
+        status="durchsucht die Nextcloud",
+    )
+    @_safe
+    def nc_search(query: str) -> dict:
+        query = query.strip()
+        result = service.search(query)
+        shown = False
+        if research is not None:
+            try:
+                show_search(research, query, result)
+                shown = True
+            except Exception:  # noqa: BLE001 – die Antwort soll trotzdem kommen
+                log.exception("Suchtreffer konnten nicht im Dashboard gezeigt werden")
+        files, notes = result["dateien"], result["notizen"]
+        hints = list(result["hinweise"])
+        if shown:
+            hints.append("Alle Treffer stehen schon im Dashboard – nur kurz zusammenfassen, nicht aufzählen.")
+        if len(files) > MAX_FOR_MODEL or len(notes) > MAX_FOR_MODEL:
+            hints.append(f"Hier stehen höchstens {MAX_FOR_MODEL} Dateien und {MAX_FOR_MODEL} Notizen.")
+        return {"anzahl": len(files) + len(notes),
+                "dateien": [f["pfad"] + ("/" if f["ordner"] else "") for f in files[:MAX_FOR_MODEL]],
+                "notizen": [{"id": n["id"], "titel": n["titel"]} for n in notes[:MAX_FOR_MODEL]],
+                "hinweise": hints}
+
     @registry.tool(
         "list_events",
         "Termine aus dem Nextcloud-Kalender (inkl. Serien und Feiertagen) für einen Zeitraum. "

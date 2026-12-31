@@ -26,6 +26,10 @@ class NextcloudError(RuntimeError):
     """Verständlicher Fehler ohne Zugangsdaten."""
 
 
+class NextcloudAuthError(NextcloudError):
+    """Benutzer oder App-Passwort stimmen nicht (401)."""
+
+
 class NextcloudConflict(NextcloudError):
     """Der Eintrag wurde inzwischen woanders geändert (ETag passt nicht) oder existiert schon."""
 
@@ -66,8 +70,11 @@ class DavClient:
                 return resp.status, resp.read(), dict(resp.headers)
         except urllib.error.HTTPError as exc:
             if exc.code == 401:
-                raise NextcloudError("Nextcloud lehnt die Anmeldung ab – App-Passwort prüfen "
-                                     "(NEXTCLOUD_APP_PASSWORD in der .env).") from None
+                raise NextcloudAuthError(
+                    f"Nextcloud lehnt die Anmeldung als Benutzer „{self.user}“ ab – App-Passwort prüfen "
+                    "(NEXTCLOUD_APP_PASSWORD in der .env). Es muss im Konto genau dieses Benutzers erstellt "
+                    "sein (NEXTCLOUD_USER). Wurde die .env gerade geändert: ASTRA neu starten, sie wird nur "
+                    "beim Start gelesen.") from None
             if exc.code == 412:
                 raise NextcloudConflict("Der Eintrag wurde inzwischen geändert (z. B. auf dem Handy) oder "
                                         "existiert schon – bitte neu laden und erneut fragen.") from None
@@ -99,6 +106,10 @@ class DavClient:
     def report(self, path: str, body: str, depth: int = 1) -> list[DavResponse]:
         _s, data, _h = self.request("REPORT", path, body.encode(), {"Depth": str(depth),
                                                                    "Content-Type": "application/xml"})
+        return parse_multistatus(data)
+
+    def search(self, path: str, body: str) -> list[DavResponse]:
+        _s, data, _h = self.request("SEARCH", path, body.encode(), {"Content-Type": "text/xml"})
         return parse_multistatus(data)
 
 

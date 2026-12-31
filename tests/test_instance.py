@@ -135,3 +135,26 @@ def test_desktop_startet_neu_nach_update(config, monkeypatch):
 
     run_desktop(config, lambda: None, None, tray=Tray(), opener=lambda: opened.append(1))
     assert started == [1] and opened == []
+
+
+def test_geaenderte_env_startet_neu(config):
+    info = {"pid": 1, "stamp": instance.STAMP, "env": "vorher", "token": "t0k"}
+    instance.info_path(config).write_text(json.dumps(info))
+    server = FakeServer(instance.STAMP, token="t0k")
+    result = instance.replace_outdated(config, URL, lambda: not server.running, http=server, wait=1)
+    assert result == "replaced"
+
+
+def test_gleiche_env_oeffnet_nur_fenster(config):
+    instance.register(config, lambda: None)
+    server = FakeServer(instance.STAMP)
+    assert instance.replace_outdated(config, URL, lambda: False, http=server) == "same"
+
+
+def test_env_stamp_ohne_inhalt(tmp_path):
+    env = tmp_path / ".env"
+    assert instance.env_stamp(env) == ""
+    env.write_text("NEXTCLOUD_APP_PASSWORD=alt")
+    before = instance.env_stamp(env)
+    env.write_text("NEXTCLOUD_APP_PASSWORD=neues")
+    assert instance.env_stamp(env) != before and "neues" not in instance.env_stamp(env)
