@@ -1,0 +1,53 @@
+/* =========================================================
+   A.S.T.R.A – 3D-Hologramme (static/holo.js)
+   ========================================================= */
+
+.holo { position: fixed; inset: 0; z-index: 2; overflow: hidden; animation: holo-in .6s ease-out;
+  background: radial-gradient(ellipse at 50% 44%, color-mix(in srgb, var(--bg2) 80%, #000), #000 78%); }
+.holo[hidden] { display: none; }
+@keyframes holo-in { from { opacity: 0; } }
+#holo-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#holo-canvas:active { cursor: grabbing; }
+.holo-scan { position: absolute; inset: 0; pointer-events: none; opacity: .06; mix-blend-mode: screen;
+  background: repeating-linear-gradient(0deg, var(--primary) 0 1px, transparent 1px 4px); }
+
+.holo-card { position: absolute; left: 28px; top: 28px; width: 290px; padding: 16px 18px; color: var(--text);
+  background: color-mix(in srgb, var(--bg) 72%, transparent); border: 1px solid var(--line);
+  border-left: 2px solid var(--primary); border-radius: 3px;
+  box-shadow: 0 0 24px color-mix(in srgb, var(--primary) 18%, transparent); }
+.hc-tag { font-family: var(--font-title); font-size: 10px; letter-spacing: 3px; color: var(--primary); }
+.hc-name { font-family: var(--font-title); font-weight: 900; font-size: 23px; line-height: 1.2; margin-top: 8px;
+  overflow-wrap: anywhere; text-shadow: 0 0 12px var(--glow); }
+.hc-kind { font-size: 16px; color: var(--accent); }
+.hc-facts { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin: 12px 0 0; }
+.hc-facts dt, .hc-facts dd { margin: 0; padding: 4px 0; font-size: 15px; border-bottom: 1px dashed var(--line); }
+.hc-facts dt { color: var(--muted); }
+.hc-facts dd { text-align: right; font-weight: 600; }
+.hc-note { margin-top: 10px; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.hc-note:empty { display: none; }
+.hc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.hc-actions [hidden] { display: none; }
+.hc-help { margin-top: 10px; font-size: 13px; color: var(--muted); }
+
+/* HUD drumherum: wie bei der Karte (geo.css) – Kern klein unten in der Mitte */
+body.holo .topbar, body.holo .layout .side, body.holo .layout .state-label, body.holo .corner,
+body.holo .grid-bg { opacity: 0 !important; pointer-events: none; }
+body.holo .voicebar, body.holo .inputbar { position: relative; z-index: 4; }
+body.holo .layout { z-index: 5; pointer-events: none; }
+body.holo .layout .orb { pointer-events: auto; }
+body.holo .orb { --size: 110px; position: fixed; left: calc(50% - 55px); bottom: 112px; width: 110px; z-index: 6;
+  filter: drop-shadow(0 0 18px var(--glow)); }
+body.holo.minimal .orb { bottom: 26px; }
+body.holo .orb .wave { display: none; }
+body.holo .subtitle { position: fixed; left: 50%; bottom: 146px; transform: translateX(-50%); z-index: 6;
+  min-height: 0; text-shadow: 0 0 6px #000, 0 0 2px #000; }
+
+@media (max-width: 900px) {
+  .holo-card { left: 12px; right: 12px; top: 12px; width: auto; padding: 10px 14px; }
+  .hc-tag, .hc-note, .hc-help { display: none; }
+  .hc-name { font-size: 18px; margin: 0; }
+  .hc-facts { margin-top: 6px; }
+  .hc-facts dt, .hc-facts dd { padding: 1px 0; font-size: 13px; }
+  .hc-actions { margin-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .holo { animation: none; } }

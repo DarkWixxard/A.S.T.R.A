@@ -22,6 +22,7 @@ WebSocket-Protokoll (/ws), alles JSON:
                      {"type": "translate_mode", ...}   Dolmetscher an/aus bzw. Hinweis dazu
                      {"type": "research_*", ...}       Recherche-Dashboard (siehe astra/research.py)
                      {"type": "orte_*", ...}           Orte-Suche mit 3D-Karte (siehe astra/places.py)
+                     {"type": "holo_*", ...}           3D-Hologramme (siehe astra/hologram.py)
 
 Sicherheit: Das HUD bekommt bei jedem Serverstart ein zufälliges Token (als
 <meta name="astra-token"> in index.html). /ws nimmt nur Verbindungen mit
@@ -55,7 +56,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import instance
+from .. import hologram, instance
 from ..brain import AstraBrain, friendly_error, provider_of
 from ..config import PROJECT_ROOT, Config
 from ..research import ResearchManager
@@ -146,8 +147,10 @@ def create_app(
     brain_view: Any | None = None,
     preload_stt: bool = False,
     places: Any | None = None,
+    holograms: hologram.HologramManager | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
+    holograms = holograms or hologram.HologramManager(hub.broadcast)
     if brain_view is None and research is not None:
         # Brain-Treffer direkt im Recherche-Dashboard, ohne Sprachmodell (astra/brain_view.py)
         from ..brain_view import create_brain_view
@@ -176,7 +179,7 @@ def create_app(
         html = html.replace("<head>", "<head>\n  " + meta, 1)
         # Versionsnummer an CSS/JS hängen, damit der Browser nach einem Update
         # nicht die alte Datei aus dem Cache nimmt
-        for name in ("style.css", "app.js", "geo.js", "geo.css"):
+        for name in ("style.css", "app.js", "geo.js", "geo.css", "holo.js", "holo.css"):
             stamp = int((STATIC_DIR / name).stat().st_mtime)
             html = html.replace(f"/static/{name}\"", f"/static/{name}?v={stamp}\"")
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
@@ -433,10 +436,13 @@ def create_app(
                     brain.note_exchange(user_text, reply)
 
         async def fast_path(text: str) -> bool:
-            """Briefing und Brain-Ansicht kommen ohne Gemini aus – sie warten deshalb
+            """Briefing, Hologramme und Brain-Ansicht kommen ohne Gemini aus – sie warten deshalb
             auch nicht, bis eine gerade laufende Gemini-Antwort fertig ist."""
             if briefing is not None and briefing.match(text):
                 status, run, name = "stellt dein Briefing zusammen", briefing.show, "Briefing"
+            elif objekt := hologram.match(text):
+                status, name = "projiziert Hologramm", "Hologramm"
+                run = lambda: {"fazit": holograms.show(objekt, speak=True)["text"]}  # noqa: E731
             else:
                 query = brain_view.match(text) if brain_view is not None else None
                 if not query:
@@ -551,6 +557,7 @@ def run_web(
     tasks: Any | None = None,
     background: bool = False,
     places: Any | None = None,
+    holograms: hologram.HologramManager | None = None,
 ) -> Any:
     """Startet das HUD. background=True (Desktop-App): Server läuft in einem eigenen Thread,
     zurück kommt der uvicorn-Server (``server.should_exit = True`` beendet ihn)."""
@@ -558,7 +565,8 @@ def run_web(
 
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
-    app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks, places=places, preload_stt=True)
+    app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks, places=places,
+                     holograms=holograms, preload_stt=True)
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     if not background:
         from ..desktop import hud_url, port_in_use

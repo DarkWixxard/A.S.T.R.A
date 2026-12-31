@@ -141,18 +141,23 @@ def main(argv: list[str] | None = None) -> int:
 
         places = PlacesManager(config, emit=hub.broadcast)
         places.restore()
+        # 3D-Hologramme („Zeig mir das Sonnensystem“)
+        from .hologram import HologramManager
+
+        holograms = HologramManager(emit=hub.broadcast)
 
         def brain_factory() -> AstraBrain:
             registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler,
-                                      tasks=tasks, places=places)
+                                      tasks=tasks, places=places, holograms=holograms)
             return create_brain(config, registry, memory, channel="web", quick=True)
 
         if args.tray:
             from .desktop import run_desktop
 
             return run_desktop(config, lambda: run_web(config, brain_factory, hub, research, notifier,
-                                                       tasks=tasks, background=True, places=places), notifier)
-        run_web(config, brain_factory, hub, research, notifier, tasks=tasks, places=places)
+                                                       tasks=tasks, background=True, places=places,
+                                                       holograms=holograms), notifier)
+        run_web(config, brain_factory, hub, research, notifier, tasks=tasks, places=places, holograms=holograms)
         return 0
 
     if args.voice:

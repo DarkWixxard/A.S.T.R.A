@@ -31,6 +31,7 @@ from .registry import ToolRegistry
 log = logging.getLogger("astra.tools")
 
 if TYPE_CHECKING:
+    from ..hologram import HologramManager
     from ..places import PlacesManager
     from ..research import ResearchManager
     from ..scheduler import Scheduler
@@ -100,6 +101,7 @@ def build_registry(
     scheduler: "Scheduler | None" = None,
     tasks: "TaskManager | None" = None,
     places: "PlacesManager | None" = None,
+    holograms: "HologramManager | None" = None,
 ) -> ToolRegistry:
     """Erstellt die Registry mit allen eingebauten Werkzeugen.
 
@@ -624,6 +626,10 @@ def build_registry(
             places = PlacesManager(config, emit=places_emitter(notify))
         _register_place_tools(registry, places)
 
+    # ---------------------------------------------------------------- Hologramme (nur im HUD)
+    if holograms is not None:
+        _register_hologram_tools(registry, holograms)
+
     # ---------------------------------------------------------------- Recherche
     if str(config.data.get("provider", "gemini")).lower() == "gemini":
         if research is None:
@@ -883,6 +889,29 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
             return "Karte wieder eingeblendet." if places.reopen() else "Es gibt noch keine Suche zum Anzeigen."
         places.close()
         return "Karte geschlossen."
+
+
+def _register_hologram_tools(registry: ToolRegistry, holograms: "HologramManager") -> None:
+    from ..hologram import CATALOG
+
+    @registry.tool(
+        "show_hologram",
+        "Zeigt im HUD ein drehbares 3D-Hologramm: Sonnensystem, Sonne, Mond, einen Planeten, DNA oder ein Atom. "
+        "Benutze das, wenn der Benutzer eines davon sehen möchte („wie sieht der Saturn aus?“, „zeig mir die "
+        "Planeten“). Andere Objekte gibt es nicht. Orte auf der Erde zeigt die Karte, nicht das Hologramm.",
+        properties={"objekt": {"type": "string", "enum": list(CATALOG), "description": "Was gezeigt werden soll"}},
+        required=["objekt"],
+        status="projiziert Hologramm",
+    )
+    def show_hologram(objekt: str) -> dict:
+        item = holograms.show(objekt)
+        return {"gezeigt": item["name"], "fakten": dict(item["fakten"]),
+                "hinweis": "Das Hologramm ist jetzt zu sehen, die Fakten stehen daneben. Sag dazu nur 1–2 Sätze."}
+
+    @registry.tool("close_hologram", "Schließt das 3D-Hologramm im HUD.")
+    def close_hologram() -> str:
+        holograms.close()
+        return "Hologramm geschlossen."
 
 
 def describe_environment() -> str:

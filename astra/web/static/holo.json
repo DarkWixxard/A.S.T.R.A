@@ -1,0 +1,82 @@
+{
+  "sonnensystem": {
+    "name": "Sonnensystem", "art": "Stern mit acht Planeten",
+    "worte": ["sonnensystem", "planetensystem", "planeten", "alle planeten", "unser sonnensystem"],
+    "text": "Hier ist das Sonnensystem. Du kannst es drehen und einen Planeten anklicken.",
+    "fakten": [["Planeten", "8"], ["Alter", "4,6 Mrd. Jahre"], ["Sonnenmasse", "99,8 % der Gesamtmasse"],
+               ["Sonne – Neptun", "4,5 Mrd. km"], ["Zeitraffer", "1 Jahr = 24 s"]],
+    "hinweis": "Planeten stehen etwa wie heute. Größen und Abstände sind nicht maßstäblich."
+  },
+  "sonne": {
+    "name": "Sonne", "art": "Stern", "worte": ["sonne"],
+    "text": "Das ist die Sonne. Ihr Licht braucht gut acht Minuten bis zu uns.",
+    "fakten": [["Durchmesser", "1.392.700 km"], ["Oberfläche", "ca. 5.500 °C"], ["Alter", "4,6 Mrd. Jahre"],
+               ["Rotation", "ca. 25 Tage (Äquator)"], ["Licht bis zur Erde", "8 min 20 s"]]
+  },
+  "merkur": {
+    "name": "Merkur", "art": "Gesteinsplanet", "worte": ["merkur"],
+    "text": "Das ist Merkur, der kleinste Planet und der Sonne am nächsten.",
+    "fakten": [["Durchmesser", "4.879 km"], ["Abstand zur Sonne", "57,9 Mio. km"], ["Jahr", "88 Tage"],
+               ["Rotation", "58,6 Tage"], ["Temperatur", "−180 bis 430 °C"], ["Monde", "0"]]
+  },
+  "venus": {
+    "name": "Venus", "art": "Gesteinsplanet", "worte": ["venus"],
+    "text": "Das ist die Venus, mit rund 465 Grad der heißeste Planet.",
+    "fakten": [["Durchmesser", "12.104 km"], ["Abstand zur Sonne", "108,2 Mio. km"], ["Jahr", "225 Tage"],
+               ["Rotation", "243 Tage, rückwärts"], ["Temperatur", "ca. 465 °C"], ["Monde", "0"]]
+  },
+  "erde": {
+    "name": "Erde", "art": "Gesteinsplanet", "worte": ["erde", "erdkugel", "weltkugel"],
+    "text": "Das ist die Erde, unser Zuhause.",
+    "fakten": [["Durchmesser", "12.756 km"], ["Abstand zur Sonne", "149,6 Mio. km"], ["Jahr", "365,25 Tage"],
+               ["Rotation", "23 h 56 min"], ["Temperatur", "im Mittel ca. 15 °C"], ["Monde", "1"]]
+  },
+  "mond": {
+    "name": "Mond", "art": "Trabant der Erde", "worte": ["mond", "erdmond"],
+    "text": "Das ist der Mond. Er ist im Mittel 384.400 Kilometer entfernt.",
+    "fakten": [["Durchmesser", "3.475 km"], ["Abstand zur Erde", "384.400 km"], ["Umlauf", "27,3 Tage"],
+               ["Schwerkraft", "etwa 1/6 der Erde"], ["Temperatur", "ca. −170 bis 120 °C"]]
+  },
+  "mars": {
+    "name": "Mars", "art": "Gesteinsplanet", "worte": ["mars"],
+    "text": "Das ist der Mars, der rote Planet.",
+    "fakten": [["Durchmesser", "6.792 km"], ["Abstand zur Sonne", "227,9 Mio. km"], ["Jahr", "687 Tage"],
+               ["Rotation", "24 h 37 min"], ["Temperatur", "im Mittel ca. −65 °C"], ["Monde", "2"]]
+  },
+  "jupiter": {
+    "name": "Jupiter", "art": "Gasriese", "worte": ["jupiter"],
+    "text": "Das ist Jupiter, der größte Planet im Sonnensystem.",
+    "fakten": [["Durchmesser", "142.984 km"], ["Abstand zur Sonne", "778,5 Mio. km"], ["Jahr", "11,9 Jahre"],
+               ["Rotation", "9 h 56 min"], ["Temperatur", "ca. −110 °C"], ["Monde", "über 90"]]
+  },
+  "saturn": {
+    "name": "Saturn", "art": "Gasriese mit Ringen", "worte": ["saturn"],
+    "text": "Das ist Saturn. Seine Ringe bestehen vor allem aus Eis.",
+    "fakten": [["Durchmesser", "120.536 km"], ["Abstand zur Sonne", "1,43 Mrd. km"], ["Jahr", "29,5 Jahre"],
+               ["Rotation", "ca. 10,6 h"], ["Temperatur", "ca. −140 °C"], ["Monde", "über 270"]]
+  },
+  "uranus": {
+    "name": "Uranus", "art": "Eisriese", "worte": ["uranus"],
+    "text": "Das ist Uranus. Seine Achse ist so stark gekippt, dass er fast auf der Seite liegt.",
+    "fakten": [["Durchmesser", "51.118 km"], ["Abstand zur Sonne", "2,87 Mrd. km"], ["Jahr", "84 Jahre"],
+               ["Rotation", "17 h 14 min, rückwärts"], ["Achsneigung", "98°"], ["Monde", "über 25"]]
+  },
+  "neptun": {
+    "name": "Neptun", "art": "Eisriese", "worte": ["neptun"],
+    "text": "Das ist Neptun, der äußerste Planet.",
+    "fakten": [["Durchmesser", "49.528 km"], ["Abstand zur Sonne", "4,5 Mrd. km"], ["Jahr", "165 Jahre"],
+               ["Rotation", "ca. 16 h"], ["Temperatur", "ca. −200 °C"], ["Monde", "mindestens 16"]]
+  },
+  "dna": {
+    "name": "DNA", "art": "Doppelhelix", "worte": ["dna", "dns", "doppelhelix", "dna strang", "dns strang"],
+    "text": "Das ist die DNA, die Doppelhelix mit unserem Erbgut.",
+    "fakten": [["Basenpaare", "A–T und G–C"], ["Beim Menschen", "ca. 3,1 Mrd. Paare"], ["Durchmesser", "ca. 2 nm"],
+               ["Eine Windung", "ca. 10,5 Paare"], ["Länge je Zelle", "ca. 2 m"]]
+  },
+  "atom": {
+    "name": "Atom", "art": "Kohlenstoff, Schalenmodell", "worte": ["atom", "atommodell", "kohlenstoffatom"],
+    "text": "Das ist ein Kohlenstoffatom im Schalenmodell.",
+    "fakten": [["Protonen", "6"], ["Neutronen", "6"], ["Elektronen", "6 (2 innen, 4 außen)"], ["Masse", "ca. 12 u"]],
+    "hinweis": "Vereinfachtes Modell, nicht maßstäblich: Der Kern ist in echt winzig."
+  }
+}

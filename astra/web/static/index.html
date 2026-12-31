@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/static/themes.css">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/geo.css">
+  <link rel="stylesheet" href="/static/holo.css">
 </head>
 <body>
   <div class="grid-bg"></div>
@@ -58,6 +59,7 @@
         <button class="chip">Was gibt es Neues in der Technik-Welt?</button>
         <button class="chip">Recherchiere den aktuellen Stand von VR-Brillen</button>
         <button class="chip">Such mir Restaurants in der Nähe</button>
+        <button class="chip">Zeig mir das Sonnensystem</button>
         <button class="chip">Was heißt „Wo ist der Bahnhof?“ auf Spanisch?</button>
       </div>
     </section>
@@ -149,6 +151,25 @@
     <div class="geo-credits" id="geo-credits"></div>
   </section>
 
+  <!-- 3D-Hologramme: Sonnensystem, Planeten, DNA, Atom (static/holo.js) -->
+  <section class="holo" id="holo" aria-label="3D-Hologramm" hidden>
+    <canvas id="holo-canvas"></canvas>
+    <div class="holo-scan"></div>
+    <aside class="holo-card">
+      <div class="hc-tag">HOLOGRAMM</div>
+      <div class="hc-name" id="holo-name">–</div>
+      <div class="hc-kind" id="holo-kind">–</div>
+      <dl class="hc-facts" id="holo-facts"></dl>
+      <div class="hc-note" id="holo-note"></div>
+      <div class="hc-actions">
+        <button class="tb" id="holo-back" title="Zurück zum Sonnensystem" hidden>Sonnensystem</button>
+        <button class="tb" id="holo-spin" title="Bewegung an/aus">Drehung</button>
+        <button class="tb" id="holo-close" title="Schließen (Escape)">Schließen</button>
+      </div>
+      <div class="hc-help" id="holo-help"></div>
+    </aside>
+  </section>
+
   <div class="history-pop activity-pop" id="activity" hidden>
     <h3>Aufgaben</h3>
     <div id="act-tasks"></div>
@@ -199,6 +220,7 @@
 
   <div class="toast" id="toast" hidden></div>
   <script src="/static/geo.js"></script>
+  <script src="/static/holo.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
