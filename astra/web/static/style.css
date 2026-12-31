@@ -287,6 +287,9 @@ body.minimal .board { left: 24px; right: 24px; bottom: 14px; padding: 8px 176px 
 /* freies Layout (web.dashboard_layout: "frei"): feines Raster, Größe und Versatz setzt app.js */
 .board-grid.frei { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); grid-auto-rows: 8px;
   row-gap: 0; column-gap: 16px; align-items: start; padding-bottom: 20px; }
+/* Mosaik (web.dashboard_layout: "mosaik"): dicht gepackte Kacheln verschiedener Größe */
+.board-grid.frei.mosaik { grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); column-gap: 10px;
+  grid-auto-flow: row; }
 /* Grafiken groß: Diagramme, Bilder und Videos über zwei Spalten und drei Zeilen */
 .t-diagramm { grid-column: span 2; grid-row: span 3; }
 .t-bild, .t-video { grid-column: span 2; grid-row: span 3; padding: 0; }
