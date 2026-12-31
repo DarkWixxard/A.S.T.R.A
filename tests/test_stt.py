@@ -101,7 +101,7 @@ def test_transcriber_fast_settings_and_preload(config):
     t = Transcriber(config, model=SimpleNamespace(transcribe=transcribe))
     t.preload()                                   # Modell da -> nichts zu tun, kein Fehler
     assert t.transcribe(b"abc") == ""
-    assert seen["beam_size"] == 1 and seen["condition_on_previous_text"] is False
+    assert seen["beam_size"] == 5 and seen["condition_on_previous_text"] is False
 
 
 def test_whisper_phantoms_are_filtered():
@@ -146,3 +146,39 @@ def test_whisper_preload_only_on_real_start(config, monkeypatch):
             break
         time.sleep(0.01)
     assert len(started) == 1
+
+
+def test_vocabulary_includes_own_words_once(config):
+    from astra.voice.transcriber import vocabulary
+
+    words = vocabulary({"wake_word": "hey astra", "whisper_woerter": ["Kubernetes", "kernel", ""]})
+    assert words[0] == "Astra" and words[-1] == "Kubernetes"
+    assert [w.lower() for w in words].count("kernel") == 1
+    seen = {}
+    config.data["voice"]["whisper_woerter"] = ["Kemnath"]
+
+    def transcribe(audio, **kw):
+        seen.update(kw)
+        return [], SimpleNamespace(duration=0.5)
+    Transcriber(config, model=SimpleNamespace(transcribe=transcribe)).transcribe(b"abc")
+    assert "recherchiere" in seen["hotwords"] and "Kemnath" in seen["hotwords"]
+    assert "initial_prompt" not in seen
+
+
+def test_parroted_word_list_is_recognized_again(config):
+    calls = []
+
+    def transcribe(audio, **kw):
+        calls.append("hotwords" in kw)
+        text = "Astra, recherchiere, Kernel, Betriebssystem," if "hotwords" in kw else "Astra, wie spät ist es?"
+        return [SimpleNamespace(text=text)], SimpleNamespace(duration=0.5)
+    t = Transcriber(config, model=SimpleNamespace(transcribe=transcribe))
+    assert t.transcribe(b"abc") == "Astra, wie spät ist es?" and calls == [True, False]
+
+
+def test_real_command_is_not_taken_for_the_word_list():
+    from astra.voice.transcriber import DEFAULT_WORDS, is_parroted
+
+    words = ["Astra", *DEFAULT_WORDS]
+    assert not is_parroted("Astra, recherchiere über den Kernel, den man bei einem Betriebssystem verwendet", words)
+    assert not is_parroted("Astra, Kalender.", words)

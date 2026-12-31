@@ -123,6 +123,12 @@ voice:
   # tiny | base | small | medium | large-v3 – kleiner = schneller, aber mehr Verhörer.
   # "base" ist für Deutsch oft zu ungenau; mit guter Grafikkarte lohnt sich "medium".
   whisper_model: "small"
+  # Wie gründlich Whisper sucht: 1 = am schnellsten, 5 = genauer (kostet kaum Zeit)
+  whisper_genauigkeit: 5
+  # Eigene Wörter, die oft falsch verstanden werden: Fachbegriffe, Namen, Orte. Bleibt auf deinem
+  # Rechner. Nur einzelne Wörter, keine Sätze, und höchstens etwa 30.
+  # Schon dabei: Astra, recherchiere, Kernel, Betriebssystem, Software, Nextcloud, Kalender, Dashboard, Spotify
+  whisper_woerter: []             # z. B. ["Kubernetes", "Transistor", "Kemnath"]
   whisper_vorladen: true          # Whisper schon beim Start laden (sonst wartet die erste Frage darauf)
   # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online), "piper" (natürlich, offline)
   # oder "pyttsx3" (Stimme des Betriebssystems, offline)
