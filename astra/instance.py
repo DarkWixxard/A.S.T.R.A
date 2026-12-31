@@ -8,7 +8,9 @@ Jetzt gilt:
 - Jede Instanz kennt ihren Code-Stand (``STAMP``, Prüfsumme über astra/*.py) und
   meldet ihn unter ``/api/version``.
 - Auch eine geänderte ``.env`` (z. B. neues Passwort) löst die alte Instanz ab, denn die
-  wird nur beim Start gelesen (``ENV_STAMP``).
+  wird nur beim Start gelesen (``ENV_STAMP``). Dasselbe gilt für ``config.yaml``
+  (``Config.stamp``): Sonst öffnete sich nur das Fenster der alten Instanz, und neue
+  Einstellungen blieben ohne Hinweis wirkungslos.
 - Sie legt ``data/astra-instance.json`` mit Prozess-ID und einem Zufallsschlüssel an.
   Nur wer diese Datei lesen kann (also du auf deinem Rechner), darf sie über
   ``/api/shutdown`` beenden.
@@ -77,7 +79,8 @@ def register(config: Config, shutdown: Callable[[], None]) -> str:
     _shutdown = shutdown
     path = info_path(config)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"pid": os.getpid(), "stamp": STAMP, "env": ENV_STAMP, "token": _token}), encoding="utf-8")
+    path.write_text(json.dumps({"pid": os.getpid(), "stamp": STAMP, "env": ENV_STAMP, "config": config.stamp,
+                                "token": _token}), encoding="utf-8")
     return _token
 
 
@@ -169,7 +172,7 @@ def replace_outdated(
     wait: float = 10.0,
 ) -> str:
     """Prüft die laufende Instanz. Ergebnis:
-    "same"     – gleicher Code mit gleicher .env läuft schon (nur Fenster öffnen)
+    "same"     – gleicher Code mit gleicher .env und config.yaml läuft schon (nur Fenster öffnen)
     "replaced" – alte Instanz wurde beendet, jetzt neu starten
     "stuck"    – alte Instanz ließ sich nicht beenden
     """
@@ -178,8 +181,11 @@ def replace_outdated(
         info = json.loads(info_path(config).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         info = {}
-    if stamp == STAMP and info.get("env", ENV_STAMP) == ENV_STAMP:
+    if (stamp == STAMP and info.get("env", ENV_STAMP) == ENV_STAMP
+            and info.get("config", config.stamp) == config.stamp):
+        log.info("ASTRA läuft schon mit gleichem Stand – es wird nichts neu gestartet")
         return "same"
+    log.info("Laufende ASTRA hat einen anderen Stand (Code, .env oder config.yaml) – sie wird abgelöst")
     stopped = False
     if stamp:
         token = info.get("token", "")

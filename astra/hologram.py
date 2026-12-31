@@ -24,18 +24,21 @@ _WORDS = {word: key for key, item in CATALOG.items() for word in item["worte"]}
 # Nur ganze Sätze: „Zeig mir den Mars auf der Karte“ oder „Zeig mir alles über Saturn“ gehen ans Modell
 _LEAD = (r"(?:(?:hey|hallo|hi|ok|okay)\s+)?(?:astra\s+)?"
          r"(?:(?:bitte|mal|jetzt|(?:kannst|könntest|würdest) du)\s+)*")
-_FILL = r"(?:(?:bitte|mal|jetzt|doch|noch|mir|uns)\s+)*"
-_ART = r"(?:(?:das|den|die|der|dem|ein|eine|einen|einer|einem|unser|unsere|unseren)\s+)?"
+# Verhörer der Spracherkennung zählen mit: „zeigt mit der Sonnensystem im Hat“ (= zeig mir … im HUD)
+_SHOW = r"(?:zeig|zeige|zeigt|öffne|öffnet|projizier|projiziere)"
+_FILL = r"(?:(?:bitte|mal|jetzt|doch|noch|mir|mit|uns)\s+)*"
+_ART = r"(?:(?:das|dass|den|die|der|dem|ein|eine|einen|einer|einem|unser|unsere|unseren)\s+)?"
 _HOLO = r"(?:3d\s+)?(?:hologramm|modell)"
 _NAME = "(?P<name>" + "|".join(sorted(map(re.escape, _WORDS), key=len, reverse=True)) + ")"
-_TAIL = r"(?:\s+(?:bitte|mal|an|als\s+(?:3d\s+)?(?:hologramm|modell)|in\s+3d|im\s+hud))*"
+_TAIL = (r"(?:\s+(?:bitte|mal|an|als\s+(?:3d\s+)?(?:hologramm|modell)|in\s+3d|"
+         r"(?:(?:da|dort|hier)\s+)?(?:(?:drüben|drüber|oben)\s+)?(?:im|auf\s+dem)\s+(?:hud|hut|hat|hub)(?:\s+hat)?))*")
 _OBJECT = rf"{_ART}(?:{_HOLO}\s+(?:(?:von|vom|des|der)\s+)?{_ART})?{_NAME}"
 _PATTERNS = [re.compile(rf"^{_LEAD}{pattern}$") for pattern in (
-    rf"(?:zeig|zeige|öffne|projizier|projiziere)\s+{_FILL}{_OBJECT}{_TAIL}",
+    rf"{_SHOW}\s+{_FILL}{_OBJECT}{_TAIL}",
     rf"{_FILL}{_OBJECT}{_TAIL}\s+(?:zeigen|anzeigen|öffnen|projizieren)",
     rf"{_ART}{_HOLO}\s+(?:(?:von|vom|des|der)\s+)?{_ART}{_NAME}{_TAIL}",
 )]
-_ANY = re.compile(rf"^{_LEAD}(?:zeig|zeige|öffne)\s+{_FILL}(?:ein|das|dein)\s+{_HOLO}{_TAIL}$")
+_ANY = re.compile(rf"^{_LEAD}{_SHOW}\s+{_FILL}(?:ein|das|dein)\s+{_HOLO}{_TAIL}$")
 
 
 def match(text: str) -> str | None:

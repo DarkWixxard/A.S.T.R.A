@@ -150,19 +150,25 @@ def mark_unusable(model: str, exc: BaseException) -> None:
     gesperrt, und nach ein paar Recherchen war scheinbar jedes Reservemodell „leer“.
     """
     if is_overloaded(exc):
-        mark_busy(model, 300, f"überlastet (Fehler {getattr(exc, 'code', '')})")
+        reason = f"überlastet (Fehler {getattr(exc, 'code', '')})"
+        mark_busy(model, 300, reason)
     elif isinstance(exc, errors.ClientError) and exc.code == 404:
-        mark_exhausted(model, "unbekannt – Name prüfen (python -m astra --models)")
+        reason = "unbekannt – Name prüfen (python -m astra --models)"
+        mark_exhausted(model, reason)
     elif is_rate_limit(exc):
         info = quota_info(exc)
         if info["daily"]:
             limit = f" ({info['limit']} Anfragen)" if info["limit"] else ""
-            mark_exhausted(model, f"Tageslimit aufgebraucht{limit}")
+            reason = f"Tageslimit aufgebraucht{limit}"
+            mark_exhausted(model, reason)
         else:
             wait = max(10.0, min(120.0, info["retry"] or 60.0))
-            mark_busy(model, wait, "Minutenlimit – gleich wieder frei")
+            reason = "Minutenlimit – gleich wieder frei"
+            mark_busy(model, wait, reason)
     else:
-        mark_exhausted(model, "nicht nutzbar")
+        reason = "nicht nutzbar"
+        mark_exhausted(model, reason)
+    log.warning("Gemini-Modell %s wird vorerst übersprungen: %s", model, reason)
 
 
 # Höchstens so lange auf ein Minutenlimit warten, wenn kein Reservemodell mehr frei ist.

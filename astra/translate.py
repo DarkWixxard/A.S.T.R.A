@@ -105,7 +105,10 @@ _INTO = rf"(?:ins|in|auf|nach)\s+(?:das\s+)?{_LANG}"
 _POLITE = r"(?:(?:bitte|mal|doch|kurz|jetzt|kannst\s+du|könntest\s+du|würdest\s+du|du)\s+)*"
 _END = r"(?:\s+bitte)?"
 _VERB = r"(?:übersetz(?:e|t)?|dolmetsch(?:e|t)?)"
-_NOUN = r"(?:den\s+|der\s+|einen\s+)?(?:dolmetscher|übersetzer|übersetzungs)(?:[\s-]*modus)?"
+_NOUN = r"(?:den\s+|der\s+|die\s+|einen\s+)?(?:dolmetscher|dolmetschung|übersetzer|übersetzungs)(?:[\s-]*modus)?"
+# „Aktiviere die Übersetzung …“ meint den Dolmetscher; „die Übersetzung auf Spanisch“ allein nicht
+_NOUN_ON = rf"(?:{_NOUN}|(?:die\s+)?übersetzung)"
+_ACTIVATE = r"(?:starte?|aktivier(?:e|t)?|aktiere)"          # „aktiere“ = Verhörer
 _NOW = (r"(?:ab\s+jetzt|von\s+(?:jetzt|nun)\s+an|ab\s+sofort|jetzt|bitte|mal|alles|was\s+ich\s+sage|"
         r"für\s+mich|mich|live|weiter)")
 _NOW_BEFORE, _NOW_AFTER = rf"(?:{_NOW}\s*,?\s+)*", rf"(?:\s*,?\s+{_NOW})*"
@@ -117,7 +120,7 @@ def _full(pattern: str) -> re.Pattern[str]:
 
 _STOP = [_full(p) for p in (
     rf"{_NOUN}\s+(?:wieder\s+)?(?:aus|stopp?|ende|beenden|ausschalten|deaktivieren|abschalten){_END}",
-    rf"{_POLITE}(?:beende|stoppe?|deaktiviere)\s+{_NOUN}{_END}",
+    rf"{_POLITE}(?:beende|stoppe?|deaktiviere)\s+{_NOUN_ON}{_END}",
     rf"{_POLITE}(?:schalte?|mache?|stelle?)\s+{_NOUN}\s+(?:wieder\s+)?(?:aus|ab){_END}",
     rf"{_POLITE}hör(?:e)?\s+(?:bitte\s+)?auf\s+(?:zu\s+|mit\s+dem\s+)?(?:dolmetschen|übersetzen){_END}",
     rf"(?:nicht\s+mehr|stopp?|genug)\s+(?:dolmetschen|übersetzen|übersetzt|gedolmetscht){_END}",
@@ -132,13 +135,14 @@ _START = [_full(p) for p in (
     # „Übersetze ab jetzt alles ins Spanische“ (ohne solche Wörter fehlt der Text)
     rf"{_POLITE}übersetz(?:e|t)?\s+(?=.*(?:ab\s+jetzt|von\s+(?:jetzt|nun)\s+an|ab\s+sofort|alles|was\s+ich\s+sage))"
     rf"{_NOW_BEFORE}{_INTO}{_NOW_AFTER}",
-    rf"{_NOUN}\s+(?:(?:an|ein|starten)\s*,?\s+)?(?:(?:auf|für|ins|in)\s+)?{_LANG}(?:\s+(?:an|ein|starten|einschalten))?{_END}",
-    rf"{_POLITE}(?:starte?|aktiviere|schalte?|mache?|stelle?)\s+{_NOUN}\s+(?:(?:an|ein)\s+)?(?:auf|für|ins|in)\s+{_LANG}"
+    rf"{_NOUN}\s+(?:(?:an|ein|starten)\s*,?\s+)?(?:(?:auf|für|ins|in|nach)\s+)?{_LANG}(?:\s+(?:an|ein|starten|einschalten))?{_END}",
+    rf"{_POLITE}(?:{_ACTIVATE}\s+{_NOUN_ON}|(?:schalte?|mache?|stelle?)\s+{_NOUN})"
+    rf"\s+(?:(?:an|ein)\s+)?(?:auf|für|ins|in|nach)\s+(?:das\s+)?{_LANG}"
     rf"(?:\s+(?:an|ein))?{_END}",
 )]
 _ASK = [_full(p) for p in (
     rf"{_NOUN}(?:\s+(?:an|ein|starten|einschalten))?{_END}",
-    rf"{_POLITE}(?:starte?|aktiviere|schalte?|mache?)\s+{_NOUN}(?:\s+(?:an|ein))?{_END}",
+    rf"{_POLITE}(?:{_ACTIVATE}\s+{_NOUN_ON}|(?:schalte?|mache?)\s+{_NOUN})(?:\s+(?:an|ein))?{_END}",
 )]
 
 _TEXT = r"(?P<text>.+?)"

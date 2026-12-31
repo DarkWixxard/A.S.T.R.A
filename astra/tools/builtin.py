@@ -801,7 +801,8 @@ def _register_place_tools(registry: ToolRegistry, places: "PlacesManager") -> No
         "Zeigt einen bestimmten Ort auf der 3D-Karte im HUD: Stadt, Adresse, Gebäude, Sehenswürdigkeit, Berg, "
         "See … Benutze das bei „öffne mir Kemnath auf der Karte“, „zeig mir den Kölner Dom auf der Karte“, "
         "„wo liegt der Rauhe Kulm?“, „zeig mir die Hauptstraße 5 in Weiden“. Zum Suchen MEHRERER Orte "
-        "(Restaurants, Cafés …) find_places, für Wanderwege find_trails. Danach geht auch place_route.",
+        "(Restaurants, Cafés …) find_places, für Wanderwege find_trails. Danach geht auch place_route. "
+        "NUR Orte auf der Erde: Sonnensystem, Sonne, Mond und Planeten zeigt show_hologram.",
         properties={"ort": {"type": "string", "description": "Ort, Adresse oder Sehenswürdigkeit, möglichst mit Stadt"}},
         status="zeigt Ort auf der Karte",
     )

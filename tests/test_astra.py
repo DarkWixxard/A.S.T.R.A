@@ -1128,3 +1128,17 @@ def test_gemini_chat_retries_once_after_network_hang(gemini_config, registry, me
         brain.ask("zeig mir Malaga")
     assert len(models.calls) == 2
     gemini_models.reset()
+
+
+def test_skipped_model_and_reason_are_logged(caplog):
+    from google.genai import errors
+    from astra import gemini_models
+    from astra.brain_gemini import mark_unusable
+    gemini_models.reset()
+    with caplog.at_level("WARNING", logger="astra.brain"):
+        mark_unusable("modell-a", errors.ClientError(404, {"error": {"code": 404, "message": "not found"}}))
+        mark_unusable("modell-b", errors.ServerError(503, {"error": {"code": 503, "message": "overloaded"}}))
+    lines = [r.getMessage() for r in caplog.records]
+    assert "modell-a" in lines[0] and "unbekannt" in lines[0]
+    assert "modell-b" in lines[1] and "503" in lines[1]
+    gemini_models.reset()
