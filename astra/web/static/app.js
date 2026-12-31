@@ -1364,7 +1364,7 @@ const Research = {
       head.append(lbl, this.el("span", null, block.art === "diagramm" && block.einheit ? block.einheit : ""));
       tile.appendChild(head);
       if (block.art === "zahl") tile.appendChild(this.el("div", "big", block.wert));
-      tile.appendChild(this.el("h4", null, block.titel));
+      tile.appendChild(this.breakable(this.el("h4"), block.titel));
       if (block.art === "diagramm") tile.appendChild(this.chart(block));
       if (block.text) tile.appendChild(this.textBody(block.text));
       tile.appendChild(this.footer(block, index));
@@ -1377,6 +1377,9 @@ const Research = {
     });
     $("board-grid").appendChild(tile);
     this.fit(tile);
+    // Eine breite Karte kann die anderen schmaler machen – danach alle noch einmal anpassen
+    cancelAnimationFrame(this._refit);
+    this._refit = requestAnimationFrame(() => this.refit());
     if (animate) $("board").scrollTo({ top: $("board").scrollHeight, behavior: "smooth" });
   },
 
@@ -1440,13 +1443,19 @@ const Research = {
     if (this._zoomed) this.zoom(this._zoomed.block, this._zoomed.index);
   },
 
+  /* Text einfügen, der nach „/“ und „_“ umbrechen darf (lange Pfade und Dateinamen) */
+  breakable(el, text) {
+    String(text ?? "").split(/(?<=[/_])/).forEach((part, i) => el.append(...(i ? [this.el("wbr"), part] : [part])));
+    return el;
+  },
+
   /* Text mit Absätzen; Zusatzzeilen (Verknüpfungen usw.) etwas dezenter */
   textBody(text) {
     const p = this.el("p");
     const extra = /^(Verknüpft mit:|Gefunden über:|\(noch nicht von dir bestätigt\))/;
     String(text).split("\n").forEach((line, i) => {
-      if (extra.test(line)) p.appendChild(this.el("span", "more", line));
-      else p.append(i ? "\n" + line : line);
+      if (extra.test(line)) p.appendChild(this.breakable(this.el("span", "more"), line));
+      else this.breakable(p, i ? "\n" + line : line);
     });
     return p;
   },
@@ -1458,10 +1467,14 @@ const Research = {
     const chart = tile.querySelector(".chart");
     if (chart && tile.offsetParent) this.drawChart(chart);
     const p = tile.querySelector("p");
+    if (chart && p && tile.offsetParent) {            // langer Text unter dem Diagramm: Karte wächst mit
+      for (let rows = 3; rows < 12 && chart.clientHeight < 170;) tile.style.gridRow = `span ${++rows}`;
+      this.drawChart(chart);
+    }
     if (!p || !tile.offsetParent || !/^(text|zahl)$/.test(tile.dataset.art)) return;
     let rows = 2;
     tile.style.gridRow = "span 2";
-    while (rows < 7 && p.scrollHeight > p.clientHeight + 2) {
+    while (rows < 40 && p.scrollHeight > p.clientHeight + 2) {
       rows += 1;
       tile.style.gridRow = `span ${rows}`;
     }
@@ -1507,12 +1520,14 @@ const Research = {
       if (p) { p.style.flex = "none"; p.style.overflow = "visible"; }
       h = tile.offsetHeight;
       if (p) { p.style.flex = ""; p.style.overflow = ""; }
-      h = Math.min(Math.max(art === "zahl" ? 170 : 150, h + Math.round(r() * 46)), 640);
+      // Keine Obergrenze: Der Text ist schon gekürzt und soll ohne Scrollen ganz zu sehen sein
+      h = Math.max(art === "zahl" ? 170 : 150, h + 2 + Math.round(r() * 46));
     } else {
       // Grafiken: Höhe passend zur Breite (etwa 3:2 bis 4:3), Diagramme etwas höher
       const w = tile.offsetWidth;
       h = Math.round(w * (art === "diagramm" ? 0.72 : 0.6) + r() * 50);
       h = Math.max(art === "diagramm" ? 250 : 200, Math.min(h, 460));
+      if (art === "diagramm") h += Math.max(0, (tile.querySelector("p")?.offsetHeight || 0) - 60);
     }
     tile.style.height = `${h}px`;
     tile.style.gridRow = `span ${Math.ceil((h + top + 18) / 8)}`;
@@ -1944,5 +1959,9 @@ init();
 {
   let t;
   window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => { Research.refit(); Research.refitZoom(); }, 150); });
-  if (document.fonts) document.fonts.ready.then(() => Research.refit());
+  if (document.fonts) {
+    document.fonts.ready.then(() => Research.refit());
+    // Schriften laden erst bei der ersten Karte – danach stimmen die gemessenen Höhen nicht mehr
+    document.fonts.addEventListener("loadingdone", () => Research.refit());
+  }
 }
