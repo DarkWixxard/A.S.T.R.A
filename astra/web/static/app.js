@@ -1026,7 +1026,9 @@ function setupServerRecognition() {
           }
           return onEnd();
         }
-        setOrb("thinking", "erkennt Sprache");
+        // Im Aktivierungswort-Modus still prüfen: Sonst weckt jedes Geräusch den Kern, und die
+        // Anzeige springt ständig zwischen „schläft“, „erkennt Sprache“ und „bereit“
+        if (listensFreely()) setOrb("thinking", "erkennt Sprache");
         try {
           const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
           const res = await fetch("/api/stt", { method: "POST", body: blob,
