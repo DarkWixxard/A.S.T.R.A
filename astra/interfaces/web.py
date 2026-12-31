@@ -1,7 +1,7 @@
 """Web-HUD: Futuristische Oberfläche im Browser (http://127.0.0.1:8765).
 
-Spracheingabe und -ausgabe laufen hier direkt im Browser (Web Speech API),
-deshalb sind für diesen Modus keine Audio-Pakete in Python nötig.
+Spracheingabe und -ausgabe laufen im Browser (Web Speech API) oder auf diesem Rechner:
+Whisper (voice.web_stt) und Piper (voice.web_tts).
 
 WebSocket-Protokoll (/ws), alles JSON:
   Browser -> Server: {"type": "message", "text": "..."}
@@ -30,6 +30,7 @@ diesem Token (?token=...) und vom eigenen Origin an, sonst Code 1008.
 Zusätzlich werden nur bekannte Host-Header akzeptiert (Schutz vor DNS-Rebinding).
 
 REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X-Astra-Token)
+       POST /api/tts               Text -> WAV (lokal mit Piper, Header X-Astra-Token)
        POST /api/upload            Bild/PDF anhängen (Header X-Astra-Token, X-Filename)
        GET /api/research          Verlauf der Recherchen
        GET /api/research/current  laufende Recherche (falls vorhanden)
@@ -53,7 +54,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .. import hologram, instance
@@ -62,10 +63,12 @@ from ..config import PROJECT_ROOT, Config
 from ..research import ResearchManager
 from ..notify import Notifier
 from ..privacy import local_only
+from ..voice.tts import PiperUnavailable, PiperVoices
 from ..wake import pattern_from_config
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
 ASSETS_DIR = PROJECT_ROOT / "assets"
+MAX_TTS_CHARS = 3000
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 
 log = logging.getLogger("astra.web")
@@ -91,6 +94,14 @@ def web_stt_mode(config: Config) -> str:
     """'server' = Whisper auf diesem Rechner, 'browser' = Spracherkennung des Browsers."""
     mode = str(config.voice.get("web_stt", "browser")).lower()
     return "server" if mode == "server" or local_only(config) else "browser"
+
+
+def web_tts_mode(config: Config, piper: PiperVoices | None = None) -> str:
+    """'server' = Piper auf diesem Rechner, 'browser' = Stimmen des Browsers.
+    Nur-lokal-Modus: Piper, sobald es eingerichtet ist (sonst lokale Browser-Stimmen)."""
+    if str(config.voice.get("web_tts", "browser")).lower() == "server":
+        return "server"
+    return "server" if local_only(config) and (piper or PiperVoices(config)).ready() else "browser"
 
 
 def _host_name(host_header: str) -> str:
@@ -146,6 +157,7 @@ def create_app(
     tasks: Any | None = None,
     brain_view: Any | None = None,
     preload_stt: bool = False,
+    preload_tts: bool = False,
     places: Any | None = None,
     holograms: hologram.HologramManager | None = None,
 ) -> FastAPI:
@@ -179,7 +191,7 @@ def create_app(
         html = html.replace("<head>", "<head>\n  " + meta, 1)
         # Versionsnummer an CSS/JS hängen, damit der Browser nach einem Update
         # nicht die alte Datei aus dem Cache nimmt
-        for name in ("style.css", "app.js", "geo.js", "geo.css", "holo.js", "holo.css"):
+        for name in ("style.css", "app.js", "tts.js", "geo.js", "geo.css", "holo.js", "holo.css"):
             stamp = int((STATIC_DIR / name).stat().st_mtime)
             html = html.replace(f"/static/{name}\"", f"/static/{name}?v={stamp}\"")
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
@@ -194,6 +206,11 @@ def create_app(
         if not instance.check_token(request.headers.get(instance.TOKEN_HEADER)):
             return JSONResponse({"ok": False}, status_code=403)
         return JSONResponse({"ok": instance.trigger_shutdown()})
+
+    piper = PiperVoices(config)
+    tts_mode = web_tts_mode(config, piper)
+    if preload_tts and tts_mode == "server":
+        threading.Thread(target=piper.preload, name="piper-vorladen", daemon=True).start()
 
     @app.get("/api/config")
     async def ui_config() -> JSONResponse:
@@ -219,6 +236,8 @@ def create_app(
             "provider": "Lokal" if provider_of(config) == "ollama" else provider_of(config).capitalize(),
             "local_only": local_only(config),
             "web_stt": web_stt_mode(config),
+            "web_tts": tts_mode,
+            "tts_langs": sorted(piper.others) if tts_mode == "server" else [],
             "orte": {
                 "cesium_url": config.section("orte").get("cesium_url", ""),
                 "satellit_url": config.section("orte").get("satellit_url", ""),
@@ -262,6 +281,32 @@ def create_app(
             log.exception("Spracherkennung fehlgeschlagen")
             raise HTTPException(500, "Spracherkennung fehlgeschlagen") from exc
         return JSONResponse({"text": text})
+
+    @app.post("/api/tts")
+    async def text_to_speech(request: Request) -> Response:
+        """Lokale Sprachausgabe für das HUD (voice.web_tts: "server"). Body: {text, lang?, tempo?}."""
+        if not secrets.compare_digest(request.headers.get("x-astra-token", "").encode(), token.encode()):
+            raise HTTPException(403, "Kein gültiges Token")
+        if tts_mode != "server":
+            raise HTTPException(404, "Server-Sprachausgabe ist aus (voice.web_tts)")
+        try:
+            body = await request.json()
+            text, lang = str(body["text"]), str(body.get("lang") or "") or None
+            tempo = min(2.0, max(0.5, float(body.get("tempo") or 1.0)))
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise HTTPException(400, "Ungültige Anfrage") from exc
+        if len(text) > MAX_TTS_CHARS:
+            raise HTTPException(413, "Text zu lang.")
+        try:
+            wav = await asyncio.to_thread(piper.wav, text, lang, tempo)
+        except PiperUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except Exception as exc:
+            log.exception("Sprachausgabe mit Piper fehlgeschlagen")
+            raise HTTPException(500, "Sprachausgabe fehlgeschlagen") from exc
+        if not wav:
+            return Response(status_code=204)
+        return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/research")
     async def research_history() -> JSONResponse:
@@ -566,7 +611,7 @@ def run_web(
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
     app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks, places=places,
-                     holograms=holograms, preload_stt=True)
+                     holograms=holograms, preload_stt=True, preload_tts=True)
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     if not background:
         from ..desktop import hud_url, port_in_use

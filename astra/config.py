@@ -60,6 +60,7 @@ DEFAULTS: dict[str, Any] = {
         "piper_model": "",
         "piper_stimmen": {},
         "web_stt": "browser",
+        "web_tts": "browser",
         "piper_speed": 1.0,
         "wake_word": "astra",
         "wake_word_variants": ["aster", "astro", "estra", "austra", "astral"],

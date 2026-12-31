@@ -139,6 +139,11 @@ voice:
   # "server" (Whisper auf diesem Rechner, privat; pip install faster-whisper).
   # Im Nur-lokal-Modus immer "server".
   web_stt: "server"
+  # Stimme im HUD: "browser" (Stimmen von Chrome/Edge, siehe unten) oder
+  # "server" (Piper auf diesem Rechner, offline; braucht piper-tts und piper_model, docs/LOKAL.md).
+  # Fehlt Piper oder die Stimme, spricht weiter der Browser. Tempo mit Piper: piper_speed.
+  # Im Nur-lokal-Modus automatisch "server", sobald Piper eingerichtet ist.
+  web_tts: "browser"
   # --- Stimme im Web-HUD (Browser-Stimmen) ---
   # Teil des Namens, z. B. "Katja", "Conrad", "Seraphina", "Florian". Leer = automatisch.
   # Einfacher: im HUD links unter "Optionen -> Stimme" auswählen (wird im Browser gemerkt).
