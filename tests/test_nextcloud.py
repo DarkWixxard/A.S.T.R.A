@@ -346,3 +346,16 @@ def test_all_calendars_broken_is_an_error(service):
     now = datetime.now(TZ)
     with pytest.raises(NextcloudError, match="405"):
         service.events_between(now, now + timedelta(days=1))
+
+
+def test_dav_urls_with_subfolder_and_copied_browser_address():
+    c = DavClient("https://example.de/nextcloud/", "astra", PASSWORD)
+    assert c.url_for("/remote.php/dav/calendars/astra/") == "https://example.de/nextcloud/remote.php/dav/calendars/astra/"
+    # href aus der Server-Antwort enthält den Unterordner schon – nicht doppelt anhängen
+    assert c.url_for("/nextcloud/remote.php/dav/calendars/astra/personal/") == \
+        "https://example.de/nextcloud/remote.php/dav/calendars/astra/personal/"
+    # aus der Browserzeile kopiert
+    assert DavClient("https://cloud.example.de/index.php/apps/calendar/", "astra", PASSWORD).base == "https://cloud.example.de"
+    assert DavClient("https://example.de/nextcloud/remote.php/dav", "astra", PASSWORD).base == "https://example.de/nextcloud"
+    plain = DavClient("https://cloud.example.de", "astra", PASSWORD)
+    assert plain.url_for("/remote.php/dav/x/") == "https://cloud.example.de/remote.php/dav/x/"
