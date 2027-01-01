@@ -20,6 +20,7 @@ from typing import Any, Callable
 from .config import Config
 from .log import audit
 from .tools import ToolRegistry
+from .tools.wled import COLORS
 from .translate import Outcome, Translator
 from .whatsapp import WhatsApp
 
@@ -74,6 +75,35 @@ _PLAY_SPOTIFY = re.compile(rf"^{_LEAD}spiel(?:e)?\s+(.{{2,60}}?)\s+(?:auf|bei|ü
 _COMPILED = [(re.compile(rf"^{_LEAD}(?:{pat}){_TAIL}$", re.IGNORECASE), tool, args) for pat, tool, args in _COMMANDS]
 
 
+# Lichtleiste (WLED): "Licht an", "Mach das Licht blau", "Dimm die Lichtleiste auf 30 Prozent".
+# Effekte und Stimmungen ("Licht wie am Meer") entscheidet das Modell.
+_LIGHT = (r"(?:(?:schalte?|mache?|stelle?|drehe?|dimme?|setze?)\s+)?(?:(?:das|die|den|mein|meine|meinen)\s+)?"
+          r"(?:licht(?:er)?|(?:licht|leds?)[\s-]?(?:leiste|streifen|band|strip)|leds?|wled)")
+_LIGHT_COLOR = "|".join(sorted(COLORS, key=len, reverse=True))
+_LIGHT_CMD = re.compile(
+    rf"^{_LEAD}{_LIGHT}(?:\s+(?:"
+    r"(?P<on>an|ein)(?:schalten|machen)?|(?P<off>aus)(?:schalten|machen)?|"
+    r"auf\s+(?P<level>\d{1,3})\s*(?:%|prozent)?|(?P<level2>\d{1,3})\s*(?:%|prozent)|"
+    r"(?:(?:etwas|ein\s+bisschen|bisschen|noch)\s+)*(?P<strong>viel\s+|deutlich\s+)?(?P<step>heller|dunkler)|"
+    rf"(?:auf\s+|in\s+)?(?P<color>{_LIGHT_COLOR})"
+    r")(?:\s+(?:machen|stellen|dimmen|schalten))?)(?:\s+(?:bitte|mal|danke))*$", re.IGNORECASE)
+
+
+def _match_light(cleaned: str) -> tuple[str, dict[str, Any]] | None:
+    m = _LIGHT_CMD.match(cleaned)
+    if not m:
+        return None
+    if m["on"] or m["off"]:
+        return "wled_control", {"on": bool(m["on"])}
+    if m["color"]:
+        return "wled_control", {"color": m["color"]}
+    if m["step"]:
+        step = 40 if m["strong"] else 20
+        return "wled_control", {"brightness_change": step if m["step"] == "heller" else -step}
+    level = int(m["level"] or m["level2"])
+    return ("wled_control", {"brightness": level}) if level <= 100 else None
+
+
 def _clean(text: str) -> str:
     text = text.strip().lower()
     text = re.sub(r"[.!?…]+$", "", text).strip()
@@ -88,6 +118,9 @@ def match(text: str) -> tuple[str, dict[str, Any]] | None:
     for pattern, tool, args in _COMPILED:
         if pattern.match(cleaned):
             return tool, dict(args)
+    light = _match_light(cleaned)
+    if light:
+        return light
     m = _PLAY_SPOTIFY.match(cleaned)
     if m and not re.fullmatch(r"(?:die\s+)?musik|weiter", m.group(1)):
         return "music_play", {"query": m.group(1).strip(" „“\"'")}

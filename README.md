@@ -217,6 +217,7 @@ Zum Beenden des Gesprächs: *„Stopp“*. Programm beenden: `Strg+C`.
 - „Wie geht es meinem Computer?“ → CPU, RAM, Akku, Speicher
 - „Wird es morgen in Hamburg regnen?“
 - „Öffne YouTube“ / „Starte Spotify“
+- „Mach das Licht blau“ / „Licht auf 30 Prozent“ / „Mach die Lichtleiste wie ein Kaminfeuer“ → WLED
 - „Stell einen Timer auf 10 Minuten für die Pizza“
 - „Erinner mich werktags um 9 Uhr an das Stand-up“
 - „Merk dir, dass meine Schwester am 3. März Geburtstag hat“
@@ -256,6 +257,7 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `find_places` / `find_trails` / `show_on_map` / `show_place` / `place_route` / `close_map` | Restaurants & Co., Wanderwege oder einen bestimmten Ort auf einer 3D-Karte finden, zeigen, Route mit Dauer → [docs/ORTE.md](docs/ORTE.md) | – |
 | `show_hologram` / `close_hologram` | Drehbares 3D-Hologramm im HUD: Sonnensystem, Planeten, Sonne, Mond, DNA, Atom (siehe unten) | – |
 | `desk_sensor` | Schreibtischsensor (ESP32 + BME280): messen, starten, stoppen, Status | – |
+| `wled_control` / `wled_status` | Lichtleiste mit WLED: an/aus, Helligkeit, Farbe, Effekt, Preset → [docs/WLED.md](docs/WLED.md) | – |
 
 ### Schreibtischsensor (ESP32 + BME280)
 
@@ -453,6 +455,7 @@ Alles steht in [`config.yaml`](config.yaml) und ist kommentiert. Die wichtigsten
 | `whatsapp.enabled` | WhatsApp vorbereiten, ohne dass die KI Text oder Kontakte sieht – Anleitung in [docs/WHATSAPP.md](docs/WHATSAPP.md) |
 | `voice.wake_word` | Aktivierungswort (Standard `hey astra`); Verhörer in `voice.wake_word_variants` |
 | `voice.ins_wort_fallen` | Im HUD dazwischenreden: `true` (jeder Satz), `"astra"` (nur mit Aktivierungswort) oder `false` |
+| `wled.url` | Adresse deiner WLED-Lichtleiste (oder `WLED_URL` in der `.env`), siehe [docs/WLED.md](docs/WLED.md) |
 | `orte.heimat` | Startpunkt für „Restaurants in der Nähe“ und für Routen (Adresse oder „Breite, Länge“) |
 | `tools.blocked_paths` | Weitere gesperrte Ordner/Dateimuster (Schlüssel, `.env`, Browser-Profile sind immer gesperrt) |
 | `provider: "ollama"` + `privacy.local_only` | Lokaler Modus ohne Cloud – Anleitung in [docs/LOKAL.md](docs/LOKAL.md) |
