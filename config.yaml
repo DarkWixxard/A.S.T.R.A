@@ -132,9 +132,9 @@ voice:
   whisper_vorladen: true          # Whisper schon beim Start laden (sonst wartet die erste Frage darauf)
   # Sprachausgabe: "edge" (natürliche Neural-Stimmen, online), "piper" (natürlich, offline)
   # oder "pyttsx3" (Stimme des Betriebssystems, offline)
-  tts_engine: "piper"
+  tts_engine: "edge"
   # Piper-Stimme (Datei .onnx, daneben die .onnx.json), siehe docs/LOKAL.md
-  piper_model: "data/piper/de_DE-kerstin-medium.onnx"
+  piper_model: "data/piper/de_DE-ramona-low.onnx"
   piper_speed: 1.0
   # Piper-Stimmen für Übersetzungen (nur mit tts_engine "piper"), Sprachkürzel: Datei
   piper_stimmen: {}               # z. B. {es: "data/piper/es_ES-davefx-medium.onnx"}
@@ -147,12 +147,12 @@ voice:
   # Spracheingabe im HUD: "browser" (Chrome/Edge, Aufnahme geht an Google) oder
   # "server" (Whisper auf diesem Rechner, privat; pip install faster-whisper).
   # Im Nur-lokal-Modus immer "server".
-  web_stt: "server"
+  web_stt: "browser"
   # Stimme im HUD: "browser" (Stimmen von Chrome/Edge, siehe unten) oder
   # "server" (Piper auf diesem Rechner, offline; braucht piper-tts und piper_model, docs/LOKAL.md).
   # Fehlt Piper oder die Stimme, spricht weiter der Browser. Tempo mit Piper: piper_speed.
   # Im Nur-lokal-Modus automatisch "server", sobald Piper eingerichtet ist.
-  web_tts: "server"
+  web_tts: "browser"
   # --- Stimme im Web-HUD (Browser-Stimmen) ---
   # Teil des Namens, z. B. "Katja", "Conrad", "Seraphina", "Florian". Leer = automatisch.
   # Einfacher: im HUD links unter "Optionen -> Stimme" auswählen (wird im Browser gemerkt).
