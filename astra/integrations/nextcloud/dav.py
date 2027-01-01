@@ -51,7 +51,15 @@ class DavClient:
         parts = urllib.parse.urlsplit(url)
         if parts.scheme != "https" and not allow_http:
             raise NextcloudError("Nextcloud nur über HTTPS (nextcloud.url mit https:// angeben).")
-        self.base = url.rstrip("/")
+        # Häufig wird die Adresse aus der Browserzeile kopiert („…/index.php/apps/calendar“
+        # oder „…/remote.php/dav“). Gemeint ist immer die Nextcloud selbst -> Rest abschneiden.
+        path = parts.path
+        for marker in ("/index.php", "/remote.php", "/apps/", "/login"):
+            if marker in path:
+                path = path[: path.index(marker)]
+        self.base = urllib.parse.urlunsplit((parts.scheme, parts.netloc, path.rstrip("/"), "", ""))
+        self._origin = urllib.parse.urlunsplit((parts.scheme, parts.netloc, "", "", ""))
+        self._prefix = path.rstrip("/")            # z. B. "/nextcloud", wenn sie in einem Unterordner liegt
         self.user = user
         self._auth = "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
         self.timeout = timeout
@@ -60,7 +68,7 @@ class DavClient:
     # ------------------------------------------------------------------ HTTP
     def request(self, method: str, path: str, body: bytes | None = None,
                 headers: dict[str, str] | None = None) -> tuple[int, bytes, dict[str, str]]:
-        url = path if path.startswith("http") else self.base + path
+        url = self.url_for(path)
         if not url.startswith(self.base):
             raise NextcloudError("Adresse außerhalb der Nextcloud abgelehnt.")
         req = urllib.request.Request(url, data=body, method=method)
@@ -86,6 +94,12 @@ class DavClient:
                 raise NextcloudError("Keine Berechtigung (schreibgeschützt oder nicht freigegeben).") from None
             if exc.code == 404:
                 raise NextcloudError("Nicht gefunden (oder für den Benutzer nicht freigegeben).") from None
+            if exc.code == 405:
+                raise NextcloudError(
+                    f"Nextcloud meldet Fehler 405 (bei {method}): Diese Art Anfrage ist an der Adresse nicht "
+                    "erlaubt. Meist stimmt NEXTCLOUD_URL nicht ganz (nur die Startadresse der Nextcloud, z. B. "
+                    "https://cloud.example.de oder https://example.de/nextcloud) oder ein Proxy/Hoster sperrt "
+                    "WebDAV-Anfragen wie REPORT.") from None
             raise NextcloudError(f"Nextcloud meldet Fehler {exc.code} (bei {method}).") from None
         except ssl.SSLError as exc:
             raise NextcloudUnreachable(f"Zertifikat der Nextcloud wird nicht vertraut ({exc.reason}). "
@@ -93,6 +107,16 @@ class DavClient:
         except (urllib.error.URLError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
             raise NextcloudUnreachable(f"Nextcloud nicht erreichbar ({reason}).") from None
+
+    def url_for(self, path: str) -> str:
+        """Pfad -> volle Adresse. Adressen aus Server-Antworten (href) beginnen schon mit dem
+        Unterordner der Nextcloud („/nextcloud/remote.php/…“) und dürfen ihn nicht doppelt
+        bekommen – sonst antwortet der Server z. B. mit Fehler 405 auf REPORT."""
+        if path.startswith("http"):
+            return path
+        if self._prefix and (path == self._prefix or path.startswith(self._prefix + "/")):
+            return self._origin + path
+        return self.base + path
 
     def get_json(self, path: str) -> Any:
         _status, body, _h = self.request("GET", path)
