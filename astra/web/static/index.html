@@ -23,6 +23,7 @@
     </div>
     <div class="top-right">
       <nav class="toolbar" id="toolbar">
+        <button class="tb" id="tb-todo" title="Was du noch machen musst oder möchtest">ToDo<span class="badge" id="todo-badge" hidden>0</span></button>
         <button class="tb" id="tb-tasks" title="Hintergrund-Aufgaben, Erinnerungen, Meldungen">Aufgaben<span class="badge" id="tasks-badge" hidden>0</span></button>
         <button class="tb" id="tb-history" title="Frühere Recherchen">Verlauf</button>
         <button class="tb" id="tb-tidy" title="Dashboard nach Art sortieren" disabled>Aufräumen</button>
@@ -170,6 +171,17 @@
       <div class="hc-help" id="holo-help"></div>
     </aside>
   </section>
+
+  <div class="history-pop activity-pop todo-pop" id="todo" hidden>
+    <button class="act-cancel todo-close" id="todo-close" aria-label="ToDo-Liste schließen">✕</button>
+    <h3>ToDo-Liste</h3>
+    <form class="todo-new" id="todo-new">
+      <input id="todo-text" type="text" maxlength="300" placeholder="Neuer Punkt …" autocomplete="off" aria-label="Neuer Punkt">
+      <select id="todo-kind" aria-label="Art"><option value="soll">Muss</option><option value="moechte">Möchte</option></select>
+      <button class="act-cancel" type="submit">Dazu</button>
+    </form>
+    <div id="todo-list"></div>
+  </div>
 
   <div class="history-pop activity-pop" id="activity" hidden>
     <h3>Aufgaben</h3>

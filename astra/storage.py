@@ -12,6 +12,7 @@ Tabellen
   reminders      Erinnerungen (für den Scheduler, Phase 2.2)
   tasks          Hintergrund-Aufgaben (Phase 3.1)
   notifications  Benachrichtigungs-Ausgang (Phase 2.3)
+  todos          persönliche ToDo-Liste (astra/todo.py)
 """
 
 from __future__ import annotations
@@ -85,6 +86,15 @@ CREATE TABLE IF NOT EXISTS notifications (
     source     TEXT NOT NULL DEFAULT '',
     created    TEXT NOT NULL,
     delivered  TEXT
+);
+CREATE TABLE IF NOT EXISTS todos (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    text       TEXT NOT NULL,
+    art        TEXT NOT NULL DEFAULT 'soll',
+    faellig    TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL DEFAULT 'offen',
+    created    TEXT NOT NULL,
+    updated    TEXT NOT NULL
 );
 """
 
@@ -282,6 +292,39 @@ class Storage:
         with self.connect() as db:
             rows = db.execute("SELECT * FROM notifications ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
+
+    # --------------------------------------------------------------- ToDo-Liste
+    _TODO = "SELECT id, text, art, faellig, status FROM todos"
+
+    def add_todo(self, text: str, art: str, faellig: str = "") -> dict:
+        now = _now()
+        with self.connect() as db:
+            cur = db.execute("INSERT INTO todos(text, art, faellig, created, updated) VALUES (?, ?, ?, ?, ?)",
+                             (text, art, faellig, now, now))
+            return {"id": cur.lastrowid, "text": text, "art": art, "faellig": faellig, "status": "offen"}
+
+    def todo(self, todo_id: int) -> dict | None:
+        with self.connect() as db:
+            row = db.execute(f"{self._TODO} WHERE id = ?", (todo_id,)).fetchone()
+        return dict(row) if row else None
+
+    def todos(self, status: str = "offen", limit: int = -1) -> list[dict]:
+        """Offene: Pflichten vor Wünschen, Dringendes zuerst. Andere: zuletzt geänderte zuerst."""
+        order = "art = 'moechte', faellig = '', faellig, id" if status == "offen" else "updated DESC, id DESC"
+        with self.connect() as db:
+            rows = db.execute(f"{self._TODO} WHERE status = ? ORDER BY {order} LIMIT ?", (status, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def update_todo(self, todo_id: int, text: str, art: str, faellig: str, status: str) -> bool:
+        with self.connect() as db:
+            cur = db.execute("UPDATE todos SET text = ?, art = ?, faellig = ?, status = ?, updated = ? WHERE id = ?",
+                             (text, art, faellig, status, _now(), todo_id))
+            return cur.rowcount > 0
+
+    def clear_done_todos(self) -> int:
+        with self.connect() as db:
+            return db.execute("UPDATE todos SET status = 'geloescht', updated = ? WHERE status = 'erledigt'",
+                              (_now(),)).rowcount
 
     # ------------------------------------------------------- Hintergrund-Aufgaben
     def add_task(self, kind: str, goal: str, state: dict | None = None) -> dict:

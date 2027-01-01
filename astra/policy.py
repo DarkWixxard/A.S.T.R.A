@@ -27,6 +27,7 @@ OUTBOUND_TOOLS = frozenset({"open_url", "fetch_url", "web_search", "start_resear
                             "music_play", "find_places", "find_trails", "place_route", "show_on_map"})
 WRITE_TOOLS = frozenset({
     "run_shell_command", "write_text_file", "open_application", "remember", "forget",
+    "todo_add", "todo_done", "todo_update", "todo_delete",
     "remind_at", "cancel_reminder", "set_timer", "cancel_timer",
     "start_background_task", "cancel_background_task",
     # Nextcloud schreiben / E-Mail (Phase 3.7/3.8)

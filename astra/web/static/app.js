@@ -179,7 +179,11 @@ function speakOne(clean, onEnd, opts = {}) {
     }
     onEnd?.();
   };
-  u.onerror = () => onEnd?.();
+  u.onerror = () => {
+    // Sprachausgabe ging nicht: Der Kern darf nicht auf „denkt nach“ stehen bleiben
+    if (!state.busy && !Tts.speaking && !Tts.pending && ["thinking", "speaking"].includes(orb.dataset.state)) setOrb("idle");
+    onEnd?.();
+  };
   Tts.speak(u);
 }
 
@@ -258,6 +262,10 @@ function handle(msg) {
     case "status":
       if (msg.text === "bereit") break;
       if (!Tts.speaking) setOrb("thinking", msg.text);
+      break;
+    case "todos":
+      Todo.update(msg.items);
+      if (msg.show) Todo.open();
       break;
     case "task":
       Activity.update(msg);
@@ -402,6 +410,14 @@ function send(text) {
   // „schließ die Recherche“ / „zeig die Recherche wieder“ – ebenfalls ohne KI
   const rc = !own ? null : researchCommand(text);
   if (rc && Research.command(rc)) {
+    input.value = "";
+    $("transcript").textContent = "";
+    state.followUpUntil = Date.now() + 8000;
+    return;
+  }
+  // „zeig meine ToDo-Liste“ / „schließ die ToDo-Liste“
+  const td = !own ? null : todoCommand(text);
+  if (td && Todo.command(td)) {
     input.value = "";
     $("transcript").textContent = "";
     state.followUpUntil = Date.now() + 8000;
@@ -633,6 +649,131 @@ const Activity = {
     try { await this.load(); } catch { toast("Aufgaben konnten nicht geladen werden."); }
   },
 };
+
+/* ------------------------------------------------------------ ToDo-Liste */
+// Gefüllt von ASTRA (Werkzeug todo_add) oder von Hand; gespeichert auf dem Server (astra/todo.py).
+const Todo = {
+  items: [],
+  KIND: { soll: "Muss ich", moechte: "Möchte ich" },
+
+  get openItems() { return this.items.filter((t) => t.status === "offen"); },
+  isOpen() { return !$("todo").hidden; },
+  open() {
+    $("activity").hidden = $("history").hidden = true;
+    $("todo").hidden = false;
+  },
+  close() {
+    const was = this.isOpen();
+    $("todo").hidden = true;
+    return was;
+  },
+  async toggle() {
+    if (this.close()) return;
+    this.open();
+    try { await this.load(); } catch { toast("ToDo-Liste konnte nicht geladen werden."); }
+  },
+  async load() { this.update(await Activity.api("/api/todos")); },
+  async post(path, body) {
+    try {
+      await Activity.api("/api/todos" + path, { method: "POST", body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json" } });
+      await this.load();
+      return true;
+    } catch {
+      toast("ToDo-Liste konnte nicht geändert werden.");
+      this.render();                     // Häkchen wieder auf den echten Stand
+      return false;
+    }
+  },
+
+  update(items) {
+    this.items = items || [];
+    const n = this.openItems.length;
+    $("todo-badge").textContent = n;
+    $("todo-badge").hidden = !n;
+    this.render();
+  },
+  render() {
+    const box = $("todo-list");
+    const el = Activity.el;
+    const top = $("todo").scrollTop;
+    box.innerHTML = "";
+    for (const [kind, title] of Object.entries(this.KIND)) {
+      const part = this.openItems.filter((t) => t.art === kind);
+      if (part.length) box.append(el("h3", null, title), ...part.map((t) => this.row(t)));
+    }
+    if (!box.children.length) {
+      box.append(el("div", "act-empty", "Nichts offen. Sag z. B. „Erstelle mir eine ToDo-Liste von den Sachen, die ich noch machen soll oder möchte“."));
+    }
+    const done = this.items.filter((t) => t.status === "erledigt");
+    if (done.length) {
+      const clear = el("button", "act-cancel", "Erledigte entfernen");
+      clear.onclick = () => this.post("/aufraeumen", {});
+      box.append(el("h3", null, "Erledigt"), ...done.map((t) => this.row(t)), clear);
+    }
+    $("todo").scrollTop = top;
+  },
+  row(t) {
+    const el = Activity.el;
+    const done = t.status === "erledigt";
+    const item = el("div", "todo-item" + (done ? " done" : ""));
+    const label = el("label");
+    const check = el("input");
+    check.type = "checkbox";
+    check.checked = done;
+    check.onchange = () => this.post(`/${t.id}`, { status: check.checked ? "erledigt" : "offen" });
+    label.append(check, el("span", null, t.text));
+    item.append(label);
+    if (t.faellig && !done) {
+      const d = new Date();
+      const today = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-");
+      const [y, m, day] = t.faellig.split("-");
+      const when = t.faellig === today ? "heute" : `${day}.${m}.${y}`;
+      item.append(el("span", "due" + (t.faellig <= today ? " late" : ""), t.faellig < today ? `überfällig (${when})` : when));
+    }
+    const del = el("button", "act-cancel", "✕");
+    del.title = "Streichen";
+    del.setAttribute("aria-label", `„${t.text}“ streichen`);
+    del.onclick = () => this.post(`/${t.id}`, { status: "geloescht" });
+    item.append(del);
+    return item;
+  },
+
+  // „Zeig meine ToDo-Liste“ / „Schließ die ToDo-Liste“ – erledigt das HUD selbst, ohne KI
+  command(action) {
+    if (action === "close") {
+      if (!this.close()) return false;
+      speak("Okay.");
+      return true;
+    }
+    this.open();
+    const n = this.openItems.length;
+    speak(n ? `Hier ist deine Liste. ${n === 1 ? "Ein Punkt ist" : n + " Punkte sind"} offen.` : "Deine Liste ist leer.");
+    return true;
+  },
+  setup() {
+    $("tb-todo").onclick = () => this.toggle();
+    $("todo-close").onclick = () => this.close();
+    $("todo-new").onsubmit = async (e) => {
+      e.preventDefault();
+      const text = $("todo-text").value.trim();
+      if (text && await this.post("", { text, art: $("todo-kind").value })) $("todo-text").value = "";
+    };
+    // Leertaste, H und Enter gehören hier der Liste, nicht dem Mikrofon oder der Ansicht
+    $("todo").addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") this.close();
+    });
+  },
+};
+
+function todoCommand(text) {
+  const t = commandText(text);
+  const list = "(die |meine |mir die |mir meine )?(to[ -]?do|tu[ -]?du)s?[ -]?(liste|list)";
+  if (new RegExp(`^(zeig|zeige|öffne|oeffne) ${list}( an| wieder)?$`).test(t)) return "open";
+  if (new RegExp(`^((schließ|schließe|schliess|schliesse|versteck|verstecke) ${list}( wieder)?|(mach|mache) ${list} (wieder )?zu|${list} (zu|schließen|weg))$`).test(t)) return "close";
+  return null;
+}
 
 // Solange ASTRA antwortet, wird „Senden“ zu „Stopp“ (Escape geht auch).
 function setBusy(n) {
@@ -1003,6 +1144,7 @@ function closeCommandWithoutWake(text) {
   if (rc?.action === "close" && Research.isOpen() && Research.command(rc)) return true;
   const mc = typeof mapCommand === "function" ? mapCommand(text) : null;
   if (mc === "close" && Geo.isOpen?.() && Geo.command(mc)) return true;
+  if (Todo.isOpen() && todoCommand(text) === "close") return Todo.command("close");
   if (Holo.isOpen() && holoCommand(text) === "close") return Holo.command("close");
   return false;
 }
@@ -2127,8 +2269,10 @@ async function init() {
   $("tr-end").onclick = () => Translate.end();
   $("tr-close").onclick = () => Translate.hide();
   $("btn-mute").onclick = () => Meter.toggleMute();
-  $("tb-history").onclick = () => { $("activity").hidden = true; Research.toggleHistory(); };
-  $("tb-tasks").onclick = () => Activity.toggle();
+  $("tb-history").onclick = () => { $("activity").hidden = true; Todo.close(); Research.toggleHistory(); };
+  $("tb-tasks").onclick = () => { Todo.close(); Activity.toggle(); };
+  Todo.setup();
+  Todo.load().catch(() => { /* Server evtl. noch nicht bereit */ });
   Activity.load().catch(() => { /* Server evtl. noch nicht bereit */ });
   $("tb-tidy").onclick = () => Research.tidy();
   $("tb-clear").onclick = () => Research.toggleClear();
