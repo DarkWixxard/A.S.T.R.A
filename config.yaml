@@ -341,6 +341,17 @@ schreibtisch:
   url: "http://schreibtisch.local"
   timeout: 5
 
+# ------------------------------------------------------------
+#  Lichtleiste mit WLED („Astra, mach das Licht blau“) – Details: docs/WLED.md
+#  Läuft nur im eigenen WLAN, ohne Konto und ohne Cloud.
+# ------------------------------------------------------------
+wled:
+  aktiv: true
+  # Adresse der Lichtleiste, z. B. "http://192.168.178.60" oder "http://wled-abc123.local".
+  # Leer = aus. Geht auch in der .env:  WLED_URL=...
+  url: ""
+  timeout: 5
+
 logging:
   # Pro Tag eine Logdatei (astra-JJJJ-MM-TT.log) und Audit-Log aller Werkzeugaufrufe (audit.jsonl)
   path: "data/logs"

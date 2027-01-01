@@ -134,6 +134,7 @@ DEFAULTS: dict[str, Any] = {
                      "page_chars": 6000, "model": "", "path": "data/reports"},
     },
     "schreibtisch": {"aktiv": True, "url": "http://schreibtisch.local", "timeout": 5},
+    "wled": {"aktiv": True, "url": "", "timeout": 5},
     "orte": {
         "aktiv": True,
         "heimat": "",
@@ -247,6 +248,7 @@ ENV_OVERRIDES: list[tuple[str, str, str, bool]] = [
     ("MAIL_SMTP_HOST", "mail", "smtp_host", False),
     ("MAIL_SEND_ALLOWLIST", "mail", "send_allowlist", True),
     ("SPOTIFY_CLIENT_ID", "spotify", "client_id", False),
+    ("WLED_URL", "wled", "url", False),
     ("NTFY_URL", "notifications", "ntfy_url", False),
     ("ASTRA_BRAIN_URL", "brain", "url", False),
     ("BRIEFING_FEED", "briefing", "nachrichten_feed", False),

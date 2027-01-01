@@ -576,6 +576,11 @@ def build_registry(
 
     register_desk_sensor(registry, config)
 
+    # ------------------------------------------------------- Lichtleiste (WLED)
+    from .wled import register_wled_tools
+
+    register_wled_tools(registry, config)
+
     # ---------------------------------------------------------------- Nextcloud
     _register_nextcloud(registry, config, memory, scheduler, research)
 
