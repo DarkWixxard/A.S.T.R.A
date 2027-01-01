@@ -250,12 +250,30 @@ Gemini entscheidet selbst, wann ein Werkzeug hilft. Alle Werkzeuge stehen in
 | `set_timer` / `cancel_timer` | Timer (überleben einen Neustart) | – |
 | `remind_at` / `list_reminders` / `cancel_reminder` | Erinnerungen zu festen Zeiten, auch wiederkehrend | – |
 | `fetch_url` | Webseite vollständig als Text lesen | – |
+| `todo_list` / `todo_add` / `todo_done` / `todo_update` / `todo_delete` | ToDo-Liste (siehe unten) | – |
 | `remember` / `recall` / `forget` | Langzeitgedächtnis | – |
 | `web_search` | Websuche über Google | – |
 | `start_research` / `stop_research` | Recherche-Agent mit Live-Dashboard im HUD (siehe unten) | – |
 | `find_places` / `find_trails` / `show_on_map` / `show_place` / `place_route` / `close_map` | Restaurants & Co., Wanderwege oder einen bestimmten Ort auf einer 3D-Karte finden, zeigen, Route mit Dauer → [docs/ORTE.md](docs/ORTE.md) | – |
 | `show_hologram` / `close_hologram` | Drehbares 3D-Hologramm im HUD: Sonnensystem, Planeten, Sonne, Mond, DNA, Atom (siehe unten) | – |
 | `desk_sensor` | Schreibtischsensor (ESP32 + BME280): messen, starten, stoppen, Status | – |
+
+### ToDo-Liste
+
+*„Erstelle mir eine ToDo-Liste von den Sachen, die ich noch machen soll oder möchte“* – ASTRA
+sammelt, was du im Gespräch gesagt hast, was im Gedächtnis und in den Erinnerungen steht (und in den
+Nextcloud-Aufgaben, falls eingerichtet), und sortiert es nach **Muss ich** und **Möchte ich**.
+
+| Was | Wie |
+|---|---|
+| Dazuschreiben | „Setz Milch kaufen auf die Liste“ · „Ich muss bis Freitag die Steuer machen“ · Feld im Fenster |
+| Abhaken | „Die Steuer ist erledigt“ · Häkchen im Fenster |
+| Ändern / streichen | „Verschieb die Steuer auf Montag“ · „Streich Milch von der Liste“ · ✕ |
+| Zeigen / schließen | „Zeig meine ToDo-Liste“ · „Schließ die ToDo-Liste“ (ohne KI) · Knopf **ToDo** oben |
+
+Die Liste liegt nur auf deinem Rechner (`data/astra.db`) und bleibt nach einem Neustart erhalten. Beim
+Sprechen darüber sieht das KI-Modell die Punkte. Ein Datum erinnert dich nicht von selbst – sag dafür
+„erinner mich daran“.
 
 ### Schreibtischsensor (ESP32 + BME280)
 
