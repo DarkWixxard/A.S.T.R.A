@@ -146,9 +146,14 @@ def main(argv: list[str] | None = None) -> int:
 
         holograms = HologramManager(emit=hub.broadcast)
 
+        # Eine gemeinsame ToDo-Liste: Änderungen erscheinen in allen Fenstern
+        from .todo import TodoList
+
+        todos = TodoList(storage, emit=hub.broadcast)
+
         def brain_factory() -> AstraBrain:
             registry = build_registry(config, memory, notify=notifier, research=research, scheduler=scheduler,
-                                      tasks=tasks, places=places, holograms=holograms)
+                                      tasks=tasks, places=places, holograms=holograms, todos=todos)
             return create_brain(config, registry, memory, channel="web", quick=True)
 
         if args.tray:
@@ -156,8 +161,9 @@ def main(argv: list[str] | None = None) -> int:
 
             return run_desktop(config, lambda: run_web(config, brain_factory, hub, research, notifier,
                                                        tasks=tasks, background=True, places=places,
-                                                       holograms=holograms), notifier)
-        run_web(config, brain_factory, hub, research, notifier, tasks=tasks, places=places, holograms=holograms)
+                                                       holograms=holograms, todos=todos), notifier)
+        run_web(config, brain_factory, hub, research, notifier, tasks=tasks, places=places, holograms=holograms,
+                todos=todos)
         return 0
 
     if args.voice:

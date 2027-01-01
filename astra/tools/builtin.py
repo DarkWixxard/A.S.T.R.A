@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from ..research import ResearchManager
     from ..scheduler import Scheduler
     from ..tasks import TaskManager
+    from ..todo import TodoList
 
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -102,6 +103,7 @@ def build_registry(
     tasks: "TaskManager | None" = None,
     places: "PlacesManager | None" = None,
     holograms: "HologramManager | None" = None,
+    todos: "TodoList | None" = None,
 ) -> ToolRegistry:
     """Erstellt die Registry mit allen eingebauten Werkzeugen.
 
@@ -109,7 +111,8 @@ def build_registry(
     der sein Ergebnis über notify meldet (Terminal- und Sprachmodus).
     scheduler: gemeinsamer Scheduler für Erinnerungen und Timer. Fehlt er, wird einer
     gestartet, der über notify meldet.
-    places: gemeinsame Orte-Suche mit Karte (Web-HUD). Fehlt sie, gibt es die Suche ohne Karte."""
+    places: gemeinsame Orte-Suche mit Karte (Web-HUD). Fehlt sie, gibt es die Suche ohne Karte.
+    todos: gemeinsame ToDo-Liste (Web-HUD). Fehlt sie, gibt es die Liste ohne Anzeige."""
     registry = ToolRegistry()
     tools_cfg = config.tools
     # Läuft die Orte-Karte im HUD, öffnet open_url keine Karten-Links im Browser
@@ -525,6 +528,11 @@ def build_registry(
         if scheduler.cancel(reminder_id):
             return f"Erinnerung {reminder_id} gelöscht."
         return f"Keine offene Erinnerung mit ID {reminder_id}."
+
+    # ---------------------------------------------------------------- ToDo-Liste
+    from .. import todo
+
+    todo.register(registry, todos or todo.TodoList(memory.storage))
 
     # ---------------------------------------------------------------- Gedächtnis
     @registry.tool(

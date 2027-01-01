@@ -424,6 +424,23 @@ body.dragging .inputbar input { border-color: var(--primary); }
 .act-cancel:hover { border-color: var(--primary); color: var(--primary); }
 .act-empty { color: var(--muted); font-size: 13px; padding: 4px 2px; }
 
+/* ToDo-Liste */
+.todo-pop { z-index: 12; max-width: calc(100vw - 24px); }
+.todo-close { float: right; }
+.todo-new { display: flex; gap: 6px; margin-bottom: 10px; }
+.todo-new input, .todo-new select { min-width: 0; background: transparent; color: var(--text); border: 1px solid var(--line);
+  border-radius: 3px; padding: 5px 8px; font: inherit; font-size: 14px; }
+.todo-new input { flex: 1; }
+.todo-new select option { background: var(--bg); }
+.todo-new input:focus, .todo-new select:focus { outline: none; border-color: var(--primary); }
+.todo-item { display: flex; align-items: flex-start; gap: 10px; border-bottom: 1px dashed var(--line); padding: 8px 2px; font-size: 14px; }
+.todo-item label { display: flex; gap: 10px; flex: 1; min-width: 0; cursor: pointer; color: var(--text); overflow-wrap: anywhere; }
+.todo-item input { accent-color: var(--primary); flex: none; margin-top: 3px; }
+.todo-item .due { flex: none; font-size: 12px; color: var(--muted); }
+.todo-item .due.late { color: var(--primary); font-weight: bold; }
+.todo-item.done label { color: var(--muted); text-decoration: line-through; }
+@media (max-width: 1100px) { .todo-pop { right: 12px; } }
+
 /* ------------------------------------------------------- Minimal-Ansicht
    Nur der ASTRA-Kern ist zu sehen. Was gesagt wird, erscheint als Untertitel.
    „Hey Astra, zeig das HUD“ / Taste H blendet alles wieder ein. */

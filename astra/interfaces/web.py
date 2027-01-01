@@ -38,6 +38,7 @@ REST:  POST /api/stt               Aufnahme -> Text (lokal mit Whisper, Header X
        GET /api/research/current  laufende Recherche (falls vorhanden)
        GET /api/research/{id}     eine gespeicherte Recherche
        GET /api/orte/current      letzte Orts- oder Wanderweg-Suche (Karte)
+       GET /api/todos             ToDo-Liste; POST legt an, POST /api/todos/{id} ändert (X-Astra-Token)
        POST /api/orte/close       Karte schließen / POST /api/orte/reopen wieder zeigen (X-Astra-Token)
 """
 
@@ -172,6 +173,7 @@ def create_app(
     preload_tts: bool = False,
     places: Any | None = None,
     holograms: hologram.HologramManager | None = None,
+    todos: Any | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.S.T.R.A")
     holograms = holograms or hologram.HologramManager(hub.broadcast)
@@ -429,6 +431,38 @@ def create_app(
                           for n in storage.recent_notifications(15)],
         })
 
+    @app.get("/api/todos")
+    async def todo_items(request: Request) -> JSONResponse:
+        _check_token(request)
+        return JSONResponse(todos.items() if todos is not None else [])
+
+    async def _todo_change(request: Request, change: Callable[[dict], Any]) -> JSONResponse:
+        """Klick in der ToDo-Liste im HUD; danach bekommen alle Fenster den neuen Stand."""
+        _check_token(request)
+        if todos is None:
+            raise HTTPException(404, "Keine ToDo-Liste")
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("Ungültige Anfrage")
+            result = change(body)
+        except ValueError as exc:  # auch TodoError und kaputtes JSON
+            raise HTTPException(400, str(exc)) from exc
+        return JSONResponse(result)
+
+    @app.post("/api/todos")
+    async def todo_add(request: Request) -> JSONResponse:
+        return await _todo_change(request, lambda body: todos.add([body]))
+
+    @app.post("/api/todos/aufraeumen")
+    async def todo_clear(request: Request) -> JSONResponse:
+        return await _todo_change(request, lambda body: {"entfernt": todos.clear_done()})
+
+    @app.post("/api/todos/{todo_id}")
+    async def todo_update(todo_id: int, request: Request) -> JSONResponse:
+        return await _todo_change(request, lambda body: todos.update(
+            todo_id, **{k: body[k] for k in ("text", "art", "faellig", "status") if k in body}))
+
     @app.post("/api/tasks/{task_id}/cancel")
     async def cancel_task(task_id: int, request: Request) -> JSONResponse:
         _check_token(request)
@@ -660,6 +694,7 @@ def run_web(
     background: bool = False,
     places: Any | None = None,
     holograms: hologram.HologramManager | None = None,
+    todos: Any | None = None,
 ) -> Any:
     """Startet das HUD. background=True (Desktop-App): Server läuft in einem eigenen Thread,
     zurück kommt der uvicorn-Server (``server.should_exit = True`` beendet ihn)."""
@@ -668,7 +703,7 @@ def run_web(
     host = config.web.get("host", "127.0.0.1")
     port = int(config.web.get("port", 8765))
     app = create_app(config, brain_factory, hub, research, notifier, tasks=tasks, places=places,
-                     holograms=holograms, preload_stt=True, preload_tts=True)
+                     holograms=holograms, todos=todos, preload_stt=True, preload_tts=True)
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     if not background:
         from ..desktop import hud_url, port_in_use

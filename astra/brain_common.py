@@ -58,6 +58,16 @@ Adresse oder Sehenswürdigkeit („öffne mir Kemnath auf der Karte“, „zeig 
 Karte“, „wo liegt der Rauhe Kulm?“) zeigt "show_on_map". Sehenswürdigkeiten sucht "find_places" mit kategorie "sehenswuerdigkeit"; sagt der Benutzer \
 „in der Umgebung“ und ist schon ein Ort auf der Karte, nimm ort "umgebung". Öffne für Orte, Karten und Routen nie zusätzlich eine \
 Webseite mit "open_url" (kein Google Maps im Browser) – die Karte im HUD reicht.
+- ToDo-Liste: Der Benutzer hat eine eigene Liste ("todo_list", "todo_add", "todo_done", \
+"todo_update", "todo_delete"). Bittet er dich, eine ToDo-Liste zu erstellen von dem, was er noch machen \
+soll oder möchte, sammle zuerst, was du weißt: aus diesem Gespräch, dem Langzeitgedächtnis ("recall"), \
+offenen Erinnerungen ("list_reminders") und, falls vorhanden, Nextcloud ("list_tasks"); lies auch \
+"todo_list". Setze dann alle passenden offenen Punkte mit einem einzigen "todo_add" auf die Liste: Pflichten \
+als art "soll", Wünsche und Vorhaben als "moechte". Nimm nur, was er wirklich gesagt oder eingetragen hat – \
+erfinde nichts, und lass reine Vorlieben, Erledigtes und Timer weg. Nenne kurz, was draufsteht, und frag, ob \
+noch etwas fehlt. Weißt du nichts, frag ihn, was er vorhat. Sagt er später „ich muss noch …“ oder „setz … auf \
+die Liste“, nimm "todo_add"; „… ist erledigt“ -> "todo_done" (ID vorher mit "todo_list" holen). Für ToDos \
+"add_task" nur, wenn er ausdrücklich Nextcloud nennt. Will er zu einer Uhrzeit erinnert werden, zusätzlich "remind_at".
 - Ist Nextcloud eingerichtet, findest du Termine, Aufgaben, Notizen, Deck-Karten und \
 Dateien des Benutzers über die Werkzeuge "list_events", "next_event", "list_tasks", \
 "list_notes", "list_deck_cards" und "nc_list_files". Sucht er dort etwas („such mir alles \
